@@ -101,6 +101,8 @@ beforeAll(async () => {
   await db.exec(read('supabase/migrations/0002_functions.sql'))
   await db.exec(read('supabase/migrations/0003_allowlist.sql'))
   await db.exec(read('supabase/seed.sql'))
+  // La migración del reparto real debe poder aplicarse sobre un plano ya creado.
+  await db.exec(read('supabase/migrations/0004_layout_750.sql'))
 
   // El registro está cerrado: sin estos correos, ni siquiera las pruebas podrían
   // crear cuentas. `baja@falla.test` existe pero desactivado.
@@ -757,5 +759,42 @@ describe('privacidad: descargar los datos propios y purgar al año', () => {
       "select * from public.admin_purge_expired_editions(true, '2030-01-01')",
     )
     expect(again.rows[0].people).toBe(0)
+  })
+})
+
+describe('reparto del plano', () => {
+  // Las pruebas de administración modifican el plano; se vuelve a aplicar la
+  // migración para comprobar que es idempotente y deja el reparto intacto.
+  beforeAll(async () => {
+    await db.exec(read('supabase/migrations/0004_layout_750.sql'))
+  })
+
+  it('son 750 plazas: Infantil 150, Familias 200, Mujeres 200, Hombres 200', async () => {
+    const rows = await db.query<{ slug: string; n: number }>(
+      `select z.slug, count(s.id)::int as n
+         from public.zone z
+         join public.seat_row r on r.zone_id = z.id
+         join public.seat s on s.row_id = r.id
+        where z.slug in ('infantil', 'familias', 'mujeres', 'hombres')
+        group by z.slug`,
+    )
+    const bySlug = Object.fromEntries(rows.rows.map((r) => [r.slug, r.n]))
+    expect(bySlug).toEqual({ infantil: 150, familias: 200, mujeres: 200, hombres: 200 })
+    expect(rows.rows.reduce((sum, r) => sum + r.n, 0)).toBe(750)
+  })
+
+  it('todas las filas tienen 10 plazas y su recuento coincide', async () => {
+    const bad = await db.query<{ n: number }>(
+      `select count(*)::int as n from (
+         select r.id
+           from public.seat_row r
+           join public.zone z on z.id = r.zone_id
+           join public.seat s on s.row_id = r.id
+          where z.slug in ('infantil', 'familias', 'mujeres', 'hombres')
+          group by r.id, r.seat_count
+         having count(*) <> 10 or count(*) <> r.seat_count
+       ) t`,
+    )
+    expect(bad.rows[0].n).toBe(0)
   })
 })

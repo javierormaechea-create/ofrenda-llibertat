@@ -1,7 +1,7 @@
 -- ============================================================================
--- Datos iniciales: edición 2027 con cuatro zonas y una distribución de ejemplo
--- (Infantil 2×6, Familias 3×6, Mujeres 4×6, Hombres 4×6). Todo editable desde
--- el panel de administración.
+-- Datos iniciales: edición 2027 con cuatro zonas y el reparto real de plazas
+-- (Infantil 150, Familias 200, Mujeres 200, Hombres 200; filas de 10). Son 750
+-- plazas, una por fallero. Todo editable desde el panel de administración.
 -- ============================================================================
 
 insert into public.edition (year, title, status, max_per_user, same_zone_rule, rules_json)
@@ -29,8 +29,8 @@ declare
 begin
   for v_zone in
     select z.id,
-           case z.slug when 'infantil' then 2 when 'familias' then 3 else 4 end as nrows,
-           6 as nseats
+           case z.slug when 'infantil' then 15 when 'familias' then 20 else 20 end as nrows,
+           10 as nseats
       from public.zone z
       join public.edition e on e.id = z.edition_id
      where e.year = 2027

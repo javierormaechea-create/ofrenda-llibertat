@@ -14,6 +14,7 @@ const FILES = [
   'supabase/migrations/0001_schema.sql',
   'supabase/migrations/0002_functions.sql',
   'supabase/migrations/0003_allowlist.sql',
+  'supabase/migrations/0004_layout_750.sql',
   'supabase/seed.sql',
 ];
 
@@ -58,6 +59,11 @@ const checks = [
   ['zonas', `select count(*)::int as n from public.zone`],
   ['filas', `select count(*)::int as n from public.seat_row`],
   ['plazas', `select count(*)::int as n from public.seat`],
+  ['plazas por zona', `select string_agg(z.name || '=' || c.n, ' · ' order by z.sort_order) as n
+                         from public.zone z
+                         join (select r.zone_id, count(s.id)::int as n
+                                 from public.seat_row r join public.seat s on s.row_id = r.id
+                                group by r.zone_id) c on c.zone_id = z.id`],
   ['funciones', `select count(*)::int as n from pg_proc where pronamespace = 'public'::regnamespace and proname in ('hold_seats','confirm_inscription','my_data','release_my_holds')`],
   ['vista seat_map', `select count(*)::int as n from pg_class where relnamespace = 'public'::regnamespace and relname = 'seat_map' and relkind = 'v'`],
   ['trigger allowlist', `select count(*)::int as n from pg_trigger where tgname = 'enforce_member_allowlist'`],
