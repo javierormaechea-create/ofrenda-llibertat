@@ -147,11 +147,16 @@ export function AdminPage({
       .map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(';'))
       .join('\r\n')
     const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
+    link.href = url
     link.download = `ofrenda-${plan.edition.year}-por-plazas.csv`
+    // El enlace tiene que estar en el documento y la URL no se puede revocar
+    // en el mismo instante: en varios navegadores eso cancela la descarga.
+    document.body.appendChild(link)
     link.click()
-    URL.revokeObjectURL(link.href)
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 0)
   }
 
   function freeSeatsFor(inscription: AdminInscription): PlanSeat[] {
@@ -159,7 +164,7 @@ export function AdminPage({
     if (!zone) return []
     return zone.rows
       .flatMap((row) => row.seats)
-      .filter((seat) => !seat.participantId && !seat.blocked)
+      .filter((seat) => !seat.participantId && !seat.blocked && !seat.holdUserId)
   }
 
   const needle = query.trim().toLowerCase()

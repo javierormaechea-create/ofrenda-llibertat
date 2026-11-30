@@ -48,11 +48,16 @@ export function MiInscripcion() {
     try {
       const data = await backend.myData()
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
-      link.href = URL.createObjectURL(blob)
+      link.href = url
       link.download = `mis-datos-ofrenda-${inscription?.code ?? 'ofrenda'}.json`
+      // En el documento y con la URL viva un instante: si se revoca en el acto,
+      // algunos navegadores cancelan la descarga.
+      document.body.appendChild(link)
       link.click()
-      URL.revokeObjectURL(link.href)
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
     } catch (err) {
       setDataError(describeError(err))
     }

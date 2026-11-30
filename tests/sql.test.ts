@@ -624,6 +624,69 @@ describe('reubicar, corregir nombres y gestionar cuentas', () => {
   })
 })
 
+describe('las plazas pertenecen a su edición', () => {
+  const E = '77777777-7777-4777-8777-777777777777'
+  let otherSeat = ''
+
+  it('prepara otra edición con su propia butaca y una cuenta nueva', async () => {
+    const ed = await db.query<{ id: string }>(
+      `insert into public.edition (year, title, status)
+       values (2029, 'Ensayo 2029', 'open') returning id`,
+    )
+    const zone = await db.query<{ id: string }>(
+      `insert into public.zone (edition_id, name, slug, color_bg, color_fg, sort_order)
+       values ($1, 'Ensayo', 'ensayo', '#ffffff', '#000000', 1) returning id`,
+      [ed.rows[0].id],
+    )
+    const row = await db.query<{ id: string }>(
+      `insert into public.seat_row (zone_id, label, seat_count, sort_order)
+       values ($1, 'Fila 1', 2, 1) returning id`,
+      [zone.rows[0].id],
+    )
+    const seat = await db.query<{ id: string }>(
+      'insert into public.seat (row_id, position) values ($1, 1) returning id',
+      [row.rows[0].id],
+    )
+    otherSeat = seat.rows[0].id
+
+    await db.exec(`
+      insert into public.member_allowlist (email) values ('eva@falla.test');
+      insert into auth.users (id, email) values ('${E}', 'eva@falla.test');
+    `)
+  })
+
+  it('no retiene butacas de otra edición', async () => {
+    await as(E)
+    await expectCode(() => hold([otherSeat]), 'LL422')
+  })
+
+  it('no confirma una inscripción con butacas de otra edición', async () => {
+    await as(E)
+    await db.query('select public.release_my_holds()')
+    await db.query(
+      `insert into public.seat_hold (seat_id, user_id, expires_at)
+       values ($1, $2, now() + interval '10 minutes')`,
+      [otherSeat, E],
+    )
+    await expectCode(() => confirm([otherSeat], crypto.randomUUID()), 'LL422')
+    await db.query('delete from public.seat_hold where user_id = $1', [E])
+  })
+
+  it('admite 6 integrantes si la edición sube el máximo', async () => {
+    await db.query('update public.edition set max_per_user = 6 where id = $1', [edition])
+    const free = (await seatsOf('familias')).rows.map((r) => r.id).slice(0, 6)
+
+    await as(E)
+    await db.query('delete from public.hold_event where user_id = $1', [E])
+    await db.query('select public.release_my_holds()')
+    await hold(free)
+    const res = await confirm(free, crypto.randomUUID(), people(free, 'Eva'))
+    expect(res.rows[0].code).toMatch(/^LLI-2027-/)
+
+    await db.query('update public.edition set max_per_user = 5 where id = $1', [edition])
+  })
+})
+
 describe('privacidad: descargar los datos propios y purgar al año', () => {
   it('my_data devuelve solo lo propio, con la inscripción y sus personas', async () => {
     await as(C)

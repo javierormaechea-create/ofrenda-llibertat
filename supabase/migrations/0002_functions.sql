@@ -47,6 +47,16 @@ begin
   end if;
   if v_n < 1 or v_n > v_max then raise exception 'bad_count' using errcode = 'LL422'; end if;
 
+  -- Las butacas tienen que ser de la edición con la que se llama: sin esto una
+  -- petición directa podría retener plazas de otro año y gastar la cuota de esta.
+  if (select count(*)
+        from public.seat s
+        join public.seat_row r on r.id = s.row_id
+        join public.zone z     on z.id = r.zone_id
+       where s.id = any(p_seat_ids) and z.edition_id = p_edition) <> v_n then
+    raise exception 'seat_not_found' using errcode = 'LL422';
+  end if;
+
   -- Cuota anti-acaparamiento. Se cuenta solo lo concedido en la última hora:
   -- quien renueva cada 10 minutos necesita 6 intentos por hora y aquí se queda
   -- en 5. El intento rechazado sí deja intacta la retención anterior.
@@ -161,6 +171,16 @@ begin
     join public.seat_row r on r.id = s.row_id
     join public.zone z     on z.id = r.zone_id
    where s.id = any(p_seat_ids);
+  -- La inscripción apunta a una edición: sus butacas no pueden ser de otra.
+  if exists (
+    select 1
+      from public.seat s
+      join public.seat_row r on r.id = s.row_id
+      join public.zone z     on z.id = r.zone_id
+     where s.id = any(p_seat_ids) and z.edition_id is distinct from p_edition
+  ) then
+    raise exception 'seat_not_found' using errcode = 'LL422';
+  end if;
   if v_same and v_zones > 1 then raise exception 'cross_zone' using errcode = 'LL422'; end if;
   if exists (select 1 from public.participant where seat_id = any(p_seat_ids)) then
     raise exception 'seat_taken' using errcode = 'LL409';
@@ -689,6 +709,7 @@ alter table public.seat_hold   replica identity full;
 do $do$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
-    execute 'alter publication supabase_realtime add table public.participant, public.seat_hold';
+    -- `seat` va incluida: bloquear una plaza también tiene que verse al momento.
+    execute 'alter publication supabase_realtime add table public.participant, public.seat_hold, public.seat';
   end if;
 end $do$;

@@ -24,6 +24,12 @@ button {
   font-size: 16px;
 }
 
+/* El foco tiene que verse en el plano: quien navega con teclado no tiene otra pista. */
+g.seat:focus-visible rect {
+  stroke: #1e3a8a;
+  stroke-width: 3;
+}
+
 @media print {
   .no-print {
     display: none !important;

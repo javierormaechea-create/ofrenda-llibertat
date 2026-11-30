@@ -122,7 +122,9 @@ create table public.inscription (
   zone_id         uuid not null references public.zone(id),
   status          text not null default 'confirmed' check (status in ('confirmed','cancelled')),
   review_flag     boolean not null default false,
-  seat_count      int not null check (seat_count between 1 and 5),
+  -- El máximo real lo pone `edition.max_per_user` y lo comprueba la función;
+  -- aquí solo se exige que haya al menos una persona.
+  seat_count      int not null check (seat_count > 0),
   idempotency_key uuid not null,
   created_at      timestamptz not null default now(),
   cancelled_at    timestamptz,

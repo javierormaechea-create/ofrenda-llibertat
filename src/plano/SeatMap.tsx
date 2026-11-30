@@ -13,7 +13,7 @@ const ZONE_GAP = 18
 const FILL: Record<SeatState, string> = {
   free: '#2e9e5b',
   selected: '#2f6fed',
-  mine: '#2f6fed',
+  mine: '#0f766e',
   held: 'url(#held)',
   taken: '#c9453d',
   blocked: '#9aa3ad',
@@ -22,12 +22,14 @@ const FILL: Record<SeatState, string> = {
 export function seatState(
   seat: PlanSeat,
   selected: string[],
-  _userId: string | null,
+  userId: string | null,
 ): SeatState {
   if (selected.includes(seat.seatId)) return 'selected'
   if (seat.participantId) return 'taken'
   if (seat.blocked) return 'blocked'
-  if (seat.holdUserId) return 'held'
+  // Distinguir la retención propia de la ajena: si no, al recargar el plano
+  // tus propias butacas aparecen como de otra persona y no dejan elegirlas.
+  if (seat.holdUserId) return userId && seat.holdUserId === userId ? 'mine' : 'held'
   return 'free'
 }
 
@@ -35,6 +37,7 @@ function ariaLabel(seat: PlanSeat, state: SeatState) {
   const base = `${seat.zoneName}, ${seat.rowLabel}, plaza ${seat.position}`
   if (state === 'taken' && seat.name) return `${base}, ocupada por ${seat.name}`
   if (state === 'selected') return `${base}, seleccionada`
+  if (state === 'mine') return `${base}, retenida por ti`
   if (state === 'blocked') return `${base}, bloqueada`
   if (state === 'held') return `${base}, retenida por otra persona`
   return `${base}, libre`
@@ -187,7 +190,7 @@ export function SeatMap({ plan, userId, selected, onSeatClick }: Props) {
                               onSeatClick(seat)
                             }
                           }}
-                          className="cursor-pointer focus:outline-none"
+                          className="seat cursor-pointer focus:outline-none"
                         >
                           <title>{ariaLabel(seat, state)}</title>
                           <rect
@@ -232,6 +235,7 @@ function Legend() {
     ['blocked', 'Bloqueada'],
     ['held', 'Retenida'],
     ['selected', 'Tu selección'],
+    ['mine', 'Tu reserva'],
   ]
   return (
     <ul className="flex flex-wrap items-center gap-3 text-xs text-stone-600">

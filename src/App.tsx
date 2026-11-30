@@ -54,6 +54,12 @@ function Shell() {
     }
   }, [user, backend, loadPlan])
 
+  // Si la cuenta deja de ser administradora (o se recarga sin serlo), la pestaña
+  // de administración no puede quedarse seleccionada mostrando un hueco vacío.
+  useEffect(() => {
+    if (plan && tab === 'admin' && !plan.isAdmin) setTab('plano')
+  }, [plan, tab])
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center text-sm text-stone-500">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { BackendError, describeError } from '../lib/backend'
 import type { Person, Plan, PlanSeat } from '../lib/types'
@@ -37,6 +37,7 @@ export function PlanPage({
   const [detail, setDetail] = useState<PlanSeat | null>(null)
   const [receipt, setReceipt] = useState<{ code: string; people: Person[] } | null>(null)
   const [key] = useState(() => crypto.randomUUID())
+  const hasHold = useRef(false)
 
   const max = plan.edition.maxPerUser
   const selectedSeats = useMemo(
@@ -55,6 +56,15 @@ export function PlanPage({
     const timer = window.setInterval(tick, 1000)
     return () => window.clearInterval(timer)
   }, [expiresAt])
+
+  // Al salir del plano no se dejan butacas retenidas: bloquearían a los demás
+  // diez minutos y gastarían cuota en el siguiente intento.
+  useEffect(
+    () => () => {
+      if (hasHold.current) void backend.releaseHolds()
+    },
+    [backend],
+  )
 
   // Si otra persona ocupa una plaza que tenías seleccionada, la quitamos
   useEffect(() => {
@@ -122,6 +132,7 @@ export function PlanPage({
           isHolder: index === 0,
         })),
       )
+      hasHold.current = true
       setStep('people')
     } catch (err) {
       setError(describeError(err))
@@ -162,6 +173,7 @@ export function PlanPage({
       setSelected([])
       setAccepted(false)
       setExpiresAt(null)
+      hasHold.current = false
       await onRefresh()
     } catch (err) {
       setError(describeError(err))

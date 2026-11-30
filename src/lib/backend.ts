@@ -39,11 +39,32 @@ export function describeError(error: unknown): string {
     return 'Tu reserva temporal caducó mientras rellenabas los datos. Vuelve a elegir las plazas; no hemos perdido nada de lo que escribiste.'
   }
   if (message.includes('cross_zone')) return 'Todas las plazas deben ser de la misma zona.'
-  if (message.includes('too_many')) return 'No puedes inscribir a más de 5 personas por cuenta.'
+  if (message.includes('too_many')) {
+    return 'No puedes inscribir a más personas de las que permite esta edición.'
+  }
   if (message.includes('seat_blocked')) return 'Esa plaza está bloqueada por la organización.'
   if (message.includes('edition_closed')) return 'Las inscripciones de esta edición están cerradas.'
   if (message.includes('seat_not_found')) return 'Esa plaza ya no existe. Actualiza el plano.'
   if (message.includes('bad_name')) return 'El nombre y el primer apellido no pueden quedar vacíos.'
+  if (message.includes('bad_count')) return 'Número de plazas no válido para esta edición.'
+  if (message.includes('people_mismatch')) {
+    return 'Los datos de los integrantes no cuadran con las plazas elegidas. Vuelve a repasarlos.'
+  }
+  if (message.includes('bad_size')) {
+    return 'Una fila no puede tener más de 200 plazas ni menos de una.'
+  }
+  if (message.includes('zone_not_empty')) {
+    return 'No se puede borrar una zona que todavía tiene filas.'
+  }
+  if (message.includes('missing_name')) return 'El nombre de la cuenta no puede quedar vacío.'
+  if (message.includes('missing_message')) return 'Escribe qué necesitas cambiar.'
+  if (message.includes('bad_status') || message.includes('bad_role')) {
+    return 'Ese valor no es válido. Recarga la página y vuelve a intentarlo.'
+  }
+  if (message.includes('auth_required')) return 'Tu sesión ha caducado. Vuelve a entrar.'
+  if (message.includes('seat_occupied')) {
+    return 'Esa plaza está ocupada: mueve antes a quien la ocupa.'
+  }
   if (message.includes('participant_not_found')) return 'Esa persona ya no está en la inscripción. Recarga la lista.'
   if (message.includes('self_deactivate')) return 'No puedes desactivar tu propia cuenta.'
   if (message.includes('request_closed')) return 'Esa solicitud ya estaba resuelta. Recarga la bandeja.'

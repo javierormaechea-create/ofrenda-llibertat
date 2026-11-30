@@ -168,8 +168,28 @@ export const demoBackend: Backend = {
 
   async signIn(email, password) {
     const state = read()
-    const user = state.users.find((u) => u.email.toLowerCase() === email.toLowerCase())
-    if (!user || user.password !== password) {
+    const normalized = email.trim().toLowerCase()
+    if (!normalized || password.length < 6) {
+      throw new BackendError(
+        'AUTH',
+        'Escribe tu email y una contraseña de al menos 6 caracteres.',
+      )
+    }
+    if (state.disabled.includes(normalized)) {
+      throw new BackendError('LL403', 'Tu cuenta está desactivada. Habla con la organización.')
+    }
+    // En demo no hay servidor de cuentas: la primera vez que entra un correo se
+    // crea la cuenta, que es justo lo que promete la tarjeta de la entrada.
+    let user = state.users.find((u) => u.email.toLowerCase() === normalized)
+    if (!user) {
+      user = {
+        id: `u-${Date.now()}`,
+        email: normalized,
+        fullName: normalized.split('@')[0],
+        password,
+      }
+      state.users.push(user)
+    } else if (user.password !== password) {
       throw new BackendError('AUTH', 'Email o contraseña incorrectos.')
     }
     state.currentUserId = user.id
@@ -376,7 +396,7 @@ export const demoBackend: Backend = {
       }
     }
     rows.splice(index, 1)
-    state.layout[slug] = rows.length ? rows : [0]
+    state.layout[slug] = rows
     notify(state)
   },
 

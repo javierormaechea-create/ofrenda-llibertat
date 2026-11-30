@@ -76,7 +76,11 @@ export const supabaseBackend: Backend = {
 
   onAuthChange(callback) {
     const { data } = db().auth.onAuthStateChange(() => {
-      void this.getSession().then(callback)
+      // Supabase desaconseja llamar a la API de auth dentro del callback (puede
+      // quedarse esperando a sí misma), así que se difiere al siguiente tick.
+      window.setTimeout(() => {
+        void this.getSession().then(callback)
+      }, 0)
     })
     return () => data.subscription.unsubscribe()
   },
@@ -227,6 +231,7 @@ export const supabaseBackend: Backend = {
       .channel('plano')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'participant' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'seat_hold' }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'seat' }, onChange)
       .subscribe()
     return () => {
       void db().removeChannel(channel)
@@ -270,11 +275,18 @@ export const supabaseBackend: Backend = {
   },
 
   async myInscription(): Promise<MyInscription | null> {
+    // Filtrado por `user_id` a propósito: la política de lectura deja ver a un
+    // admin TODAS las inscripciones, así que sin este filtro «Mi inscripción»
+    // le devolvería la última de cualquier fallero en lugar de la suya.
+    const { data: auth } = await db().auth.getUser()
+    const userId = auth.user?.id
+    if (!userId) return null
     const { data, error } = await db()
       .from('inscription')
       .select(
         'id, code, created_at, zone:zone_id(name), participant(first_name, last_name1, last_name2, is_holder, seat:seat_id(position, seat_row:row_id(label)))',
       )
+      .eq('user_id', userId)
       .eq('status', 'confirmed')
       .order('created_at', { ascending: false })
       .limit(1)
