@@ -71,6 +71,16 @@ export type MyInscription = {
   people: { name: string; seatLabel: string }[]
 }
 
+export type AdminPerson = {
+  id: string
+  seatId: string
+  firstName: string
+  lastName1: string
+  lastName2: string
+  name: string
+  seatLabel: string
+}
+
 export type AdminInscription = {
   id: string
   code: string
@@ -80,7 +90,29 @@ export type AdminInscription = {
   userEmail: string
   userName: string
   zoneName: string
-  people: { name: string; seatLabel: string }[]
+  people: AdminPerson[]
+}
+
+export type AdminUser = {
+  id: string
+  email: string
+  fullName: string
+  phone: string | null
+  role: 'fallero' | 'admin'
+  isActive: boolean
+  createdAt: string
+  inscriptionCode: string | null
+}
+
+export type AdminRequest = {
+  id: string
+  inscriptionCode: string
+  userName: string
+  userEmail: string
+  message: string
+  status: 'open' | 'done' | 'rejected'
+  createdAt: string
+  resolvedAt: string | null
 }
 
 export type SeatState = 'free' | 'selected' | 'mine' | 'held' | 'taken' | 'blocked'

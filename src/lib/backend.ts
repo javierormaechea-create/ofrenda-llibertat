@@ -1,5 +1,7 @@
 import type {
   AdminInscription,
+  AdminRequest,
+  AdminUser,
   AuthUser,
   MyInscription,
   Person,
@@ -39,6 +41,13 @@ export function describeError(error: unknown): string {
   if (message.includes('too_many')) return 'No puedes inscribir a más de 5 personas por cuenta.'
   if (message.includes('seat_blocked')) return 'Esa plaza está bloqueada por la organización.'
   if (message.includes('edition_closed')) return 'Las inscripciones de esta edición están cerradas.'
+  if (message.includes('seat_not_found')) return 'Esa plaza ya no existe. Actualiza el plano.'
+  if (message.includes('bad_name')) return 'El nombre y el primer apellido no pueden quedar vacíos.'
+  if (message.includes('participant_not_found')) return 'Esa persona ya no está en la inscripción. Recarga la lista.'
+  if (message.includes('self_deactivate')) return 'No puedes desactivar tu propia cuenta.'
+  if (message.includes('request_closed')) return 'Esa solicitud ya estaba resuelta. Recarga la bandeja.'
+  if (message.includes('request_not_found')) return 'Esa solicitud ya no existe.'
+  if (message.includes('user_not_found')) return 'Esa cuenta ya no existe.'
   if (message.includes('seats_occupied')) {
     return 'No se puede reducir: una de las plazas que se quitarían está ocupada. Reubica antes a esa persona.'
   }
@@ -96,4 +105,14 @@ export type Backend = {
   adminCancelInscription: (id: string) => Promise<void>
   adminSetEditionStatus: (status: 'draft' | 'open' | 'closed') => Promise<void>
   adminListInscriptions: () => Promise<AdminInscription[]>
+  adminMoveParticipant: (participantId: string, seatId: string) => Promise<void>
+  adminUpdateParticipant: (
+    participantId: string,
+    person: { firstName: string; lastName1: string; lastName2: string },
+  ) => Promise<void>
+  adminListUsers: () => Promise<AdminUser[]>
+  adminSetUserRole: (userId: string, role: 'fallero' | 'admin') => Promise<void>
+  adminSetUserActive: (userId: string, active: boolean) => Promise<void>
+  adminListRequests: () => Promise<AdminRequest[]>
+  adminResolveRequest: (requestId: string, status: 'done' | 'rejected') => Promise<void>
 }

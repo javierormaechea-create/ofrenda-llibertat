@@ -5,6 +5,8 @@
  */
 import type {
   AdminInscription,
+  AdminRequest,
+  AdminUser,
   AuthUser,
   MyInscription,
   Plan,
@@ -15,7 +17,7 @@ import { BackendError, describeError, type Backend } from './backend'
 
 const STORAGE = 'ofrenda-demo-v2'
 
-type Occupied = { name: string; email: string }
+type Occupied = { name: string; email: string; participantId?: string }
 
 type DemoState = {
   users: Array<AuthUser & { password: string }>
@@ -24,6 +26,9 @@ type DemoState = {
   taken: Record<string, Occupied>
   blocked: Record<string, string>
   inscriptions: AdminInscription[]
+  requests: AdminRequest[]
+  disabled: string[]
+  roles: Record<string, 'fallero' | 'admin'>
   sequence: number
 }
 
@@ -44,6 +49,9 @@ const emptyState = (): DemoState => ({
   taken: {},
   blocked: {},
   inscriptions: [],
+  requests: [],
+  disabled: [],
+  roles: {},
   sequence: 0,
 })
 
@@ -134,7 +142,7 @@ function buildPlan(state: DemoState): Plan {
       sameZoneRule: true,
     },
     zones,
-    isAdmin: me?.email === 'admin@falla.test',
+    isAdmin: me ? (state.roles[me.email] ?? (me.email === 'admin@falla.test' ? 'admin' : 'fallero')) === 'admin' : false,
   }
 }
 
@@ -268,12 +276,23 @@ export const demoBackend: Backend = {
       userName: me.fullName,
       zoneName: zone,
       people: people.map((p) => ({
+        id: `p-${p.seatId}`,
+        seatId: p.seatId,
+        firstName: p.firstName,
+        lastName1: p.lastName1,
+        lastName2: p.lastName2,
         name: [p.firstName, p.lastName1, p.lastName2].filter(Boolean).join(' '),
         seatLabel: seatLabel(p.seatId),
       })),
     }
     state.inscriptions.unshift(inscription)
-    for (const person of people) state.taken[person.seatId] = { name: me.fullName, email: me.email }
+    for (const person of people) {
+      state.taken[person.seatId] = {
+        name: [person.firstName, person.lastName1, person.lastName2].filter(Boolean).join(' '),
+        email: me.email,
+        participantId: `p-${person.seatId}`,
+      }
+    }
     notify(state)
     return { code: inscription.code }
   },
@@ -298,6 +317,23 @@ export const demoBackend: Backend = {
 
   async requestChange(message) {
     if (!message.trim()) throw new BackendError('LL422', 'Escribe qué necesitas cambiar.')
+    const state = read()
+    const me = currentUser(state)
+    const mine = state.inscriptions.find(
+      (i) => i.userEmail === me?.email && i.status === 'confirmed',
+    )
+    if (!mine) throw new BackendError('LL422', 'No tienes inscripción activa.')
+    state.requests.unshift({
+      id: `req-${Date.now()}`,
+      inscriptionCode: mine.code,
+      userName: mine.userName,
+      userEmail: mine.userEmail,
+      message: message.trim(),
+      status: 'open',
+      createdAt: new Date().toISOString(),
+      resolvedAt: null,
+    })
+    notify(state)
   },
 
   async adminAddRow(zone, label, seats) {
@@ -373,5 +409,114 @@ export const demoBackend: Backend = {
 
   async adminListInscriptions() {
     return read().inscriptions
+  },
+
+  async adminMoveParticipant(participantId, seat) {
+    const state = read()
+    const inscription = state.inscriptions.find((i) =>
+      i.people.some((p) => p.id === participantId),
+    )
+    const person = inscription?.people.find((p) => p.id === participantId)
+    if (!inscription || !person) {
+      throw new BackendError('LL422', describeError({ message: 'participant_not_found' }))
+    }
+    if (state.taken[seat]) {
+      throw new BackendError('LL409', describeError({ message: 'seat_taken' }))
+    }
+    if (state.blocked[seat]) {
+      throw new BackendError('LL422', describeError({ message: 'seat_blocked' }))
+    }
+    if (seat.split('-')[1] !== person.seatId.split('-')[1]) {
+      throw new BackendError('LL422', describeError({ message: 'cross_zone' }))
+    }
+    delete state.taken[person.seatId]
+    state.taken[seat] = { name: person.name, email: inscription.userEmail, participantId }
+    person.seatId = seat
+    person.seatLabel = seatLabel(seat)
+    notify(state)
+  },
+
+  async adminUpdateParticipant(participantId, values) {
+    const state = read()
+    const inscription = state.inscriptions.find((i) =>
+      i.people.some((p) => p.id === participantId),
+    )
+    const person = inscription?.people.find((p) => p.id === participantId)
+    if (!inscription || !person) {
+      throw new BackendError('LL422', describeError({ message: 'participant_not_found' }))
+    }
+    const firstName = values.firstName.trim()
+    const lastName1 = values.lastName1.trim()
+    const lastName2 = values.lastName2.trim()
+    if (!firstName || !lastName1) {
+      throw new BackendError('LL422', describeError({ message: 'bad_name' }))
+    }
+    person.firstName = firstName
+    person.lastName1 = lastName1
+    person.lastName2 = lastName2
+    person.name = [firstName, lastName1, lastName2].filter(Boolean).join(' ')
+    const occupant = state.taken[person.seatId]
+    if (occupant) occupant.name = person.name
+    notify(state)
+  },
+
+  async adminListUsers(): Promise<AdminUser[]> {
+    const state = read()
+    return state.users.map((user) => {
+      const inscription = state.inscriptions.find(
+        (i) => i.userEmail === user.email && i.status === 'confirmed',
+      )
+      const role =
+        state.roles[user.email] ?? (user.email === 'admin@falla.test' ? 'admin' : 'fallero')
+      return {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        phone: null,
+        role,
+        isActive: !state.disabled.includes(user.email),
+        createdAt: new Date().toISOString(),
+        inscriptionCode: inscription?.code ?? null,
+      }
+    })
+  },
+
+  async adminSetUserRole(userId, role) {
+    const state = read()
+    const user = state.users.find((u) => u.id === userId)
+    if (!user) throw new BackendError('LL422', describeError({ message: 'user_not_found' }))
+    state.roles[user.email] = role
+    notify(state)
+  },
+
+  async adminSetUserActive(userId, active) {
+    const state = read()
+    const me = currentUser(state)
+    const user = state.users.find((u) => u.id === userId)
+    if (!user) throw new BackendError('LL422', describeError({ message: 'user_not_found' }))
+    if (!active && user.id === me?.id) {
+      throw new BackendError('LL422', describeError({ message: 'self_deactivate' }))
+    }
+    const disabled = new Set(state.disabled)
+    if (active) disabled.delete(user.email)
+    else disabled.add(user.email)
+    state.disabled = [...disabled]
+    notify(state)
+  },
+
+  async adminListRequests() {
+    return read().requests
+  },
+
+  async adminResolveRequest(requestId, status) {
+    const state = read()
+    const request = state.requests.find((r) => r.id === requestId)
+    if (!request) throw new BackendError('LL422', describeError({ message: 'request_not_found' }))
+    if (request.status !== 'open') {
+      throw new BackendError('LL422', describeError({ message: 'request_closed' }))
+    }
+    request.status = status
+    request.resolvedAt = new Date().toISOString()
+    notify(state)
   },
 }

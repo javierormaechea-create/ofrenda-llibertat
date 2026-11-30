@@ -373,20 +373,67 @@ end $$;
 
 create function public.admin_move_participant(p_participant uuid, p_seat uuid)
 returns void language plpgsql security definer set search_path = public as $$
-declare v_old uuid;
+declare v_old uuid; v_zone uuid; v_new_zone uuid;
 begin
   if not public.is_admin() then raise exception 'forbidden' using errcode = 'LL403'; end if;
-  select seat_id into v_old from public.participant where id = p_participant for update;
+  select p.seat_id, i.zone_id into v_old, v_zone
+    from public.participant p
+    join public.inscription i on i.id = p.inscription_id
+   where p.id = p_participant
+   for update of p;
   if v_old is null then raise exception 'participant_not_found' using errcode = 'LL422'; end if;
+  if p_seat = v_old then return; end if;
+
+  select z.id into v_new_zone
+    from public.seat s
+    join public.seat_row r on r.id = s.row_id
+    join public.zone z on z.id = r.zone_id
+   where s.id = p_seat;
+  if v_new_zone is null then raise exception 'seat_not_found' using errcode = 'LL422'; end if;
+  -- Mover a otra zona rompería la regla de "una sola zona por inscripción".
+  if v_new_zone is distinct from v_zone then
+    raise exception 'cross_zone' using errcode = 'LL422';
+  end if;
   if exists (select 1 from public.participant where seat_id = p_seat) then
     raise exception 'seat_taken' using errcode = 'LL409';
   end if;
   if exists (select 1 from public.seat where id = p_seat and blocked) then
     raise exception 'seat_blocked' using errcode = 'LL422';
   end if;
+
   update public.participant set seat_id = p_seat where id = p_participant;
   perform public.log_audit('participant.move', 'participant', p_participant::text,
     jsonb_build_object('seat', v_old), jsonb_build_object('seat', p_seat));
+end $$;
+
+-- Corregir un nombre mal escrito sin tocar la plaza ni el código de resguardo.
+create function public.admin_update_participant(
+  p_participant uuid, p_first text, p_last1 text, p_last2 text
+) returns void language plpgsql security definer set search_path = public as $$
+declare v_before jsonb; v_first text; v_last1 text; v_last2 text;
+begin
+  if not public.is_admin() then raise exception 'forbidden' using errcode = 'LL403'; end if;
+  v_first := btrim(coalesce(p_first, ''));
+  v_last1 := btrim(coalesce(p_last1, ''));
+  v_last2 := nullif(btrim(coalesce(p_last2, '')), '');
+  if v_first = '' or v_last1 = '' then
+    raise exception 'bad_name' using errcode = 'LL422';
+  end if;
+
+  select jsonb_build_object('first', first_name, 'last1', last_name1, 'last2', last_name2)
+    into v_before
+    from public.participant where id = p_participant for update;
+  if v_before is null then raise exception 'participant_not_found' using errcode = 'LL422'; end if;
+
+  update public.participant
+     set first_name = v_first,
+         last_name1 = v_last1,
+         last_name2 = v_last2,
+         normalized = lower(concat_ws(' ', v_first, v_last1, coalesce(v_last2, '')))
+   where id = p_participant;
+
+  perform public.log_audit('participant.rename', 'participant', p_participant::text,
+    v_before, jsonb_build_object('first', v_first, 'last1', v_last1, 'last2', v_last2));
 end $$;
 
 create function public.admin_cancel_inscription(p_inscription uuid)
@@ -437,14 +484,72 @@ end $$;
 
 create function public.admin_resolve_change_request(p_id uuid, p_status text)
 returns void language plpgsql security definer set search_path = public as $$
+declare v_old text;
 begin
   if not public.is_admin() then raise exception 'forbidden' using errcode = 'LL403'; end if;
   if p_status not in ('done', 'rejected') then
     raise exception 'bad_status' using errcode = 'LL422';
   end if;
+  select status into v_old from public.change_request where id = p_id for update;
+  if v_old is null then raise exception 'request_not_found' using errcode = 'LL422'; end if;
+  if v_old <> 'open' then raise exception 'request_closed' using errcode = 'LL422'; end if;
   update public.change_request
      set status = p_status, resolved_by = auth.uid(), resolved_at = now()
    where id = p_id;
+  perform public.log_audit('request.resolve', 'change_request', p_id::text,
+    jsonb_build_object('status', v_old), jsonb_build_object('status', p_status));
+end $$;
+
+-- Bandeja de solicitudes: lo abierto primero, y con el código del resguardo a mano.
+create function public.admin_list_change_requests()
+returns table (
+  id uuid, inscription_code text, user_name text, user_email text,
+  message text, status text, created_at timestamptz, resolved_at timestamptz
+) language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden' using errcode = 'LL403'; end if;
+  return query
+    select c.id, i.code, p.full_name, p.email, c.message, c.status, c.created_at, c.resolved_at
+      from public.change_request c
+      join public.inscription i on i.id = c.inscription_id
+      join public.profile p on p.id = c.user_id
+     order by (c.status = 'open') desc, c.created_at desc;
+end $$;
+
+-- Gestión de cuentas: quién entra, con qué rol y si sigue activo.
+create function public.admin_list_users()
+returns table (
+  id uuid, email text, full_name text, phone text, role text,
+  is_active boolean, created_at timestamptz, inscription_code text
+) language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden' using errcode = 'LL403'; end if;
+  return query
+    select p.id, p.email, p.full_name, p.phone, p.role, p.is_active, p.created_at,
+           (select i.code from public.inscription i
+             where i.user_id = p.id and i.status = 'confirmed'
+             limit 1)
+      from public.profile p
+     order by p.created_at;
+end $$;
+
+create function public.admin_set_user_active(p_user uuid, p_active boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_old boolean; v_role text;
+begin
+  if not public.is_admin() then raise exception 'forbidden' using errcode = 'LL403'; end if;
+  if p_user = auth.uid() and not p_active then
+    raise exception 'self_deactivate' using errcode = 'LL422';
+  end if;
+  select is_active, role into v_old, v_role from public.profile where id = p_user;
+  if not found then raise exception 'user_not_found' using errcode = 'LL422'; end if;
+  if not p_active and v_role = 'admin'
+     and (select count(*) from public.profile where role = 'admin' and is_active) <= 1 then
+    raise exception 'last_admin' using errcode = 'LL422';
+  end if;
+  update public.profile set is_active = p_active where id = p_user;
+  perform public.log_audit('profile.active', 'profile', p_user::text,
+    jsonb_build_object('active', v_old), jsonb_build_object('active', p_active));
 end $$;
 
 -- ---------------------------------------------------------------------------
@@ -467,6 +572,14 @@ grant execute on function public.admin_add_row(uuid, text, int, numeric, int) to
 grant execute on function public.admin_set_row_seats(uuid, int) to authenticated;
 grant execute on function public.admin_delete_row(uuid) to authenticated;
 grant execute on function public.admin_move_row(uuid, uuid, int) to authenticated;
+revoke all on function public.admin_update_participant(uuid, text, text, text) from public, anon;
+revoke all on function public.admin_list_change_requests() from public, anon;
+revoke all on function public.admin_list_users() from public, anon;
+revoke all on function public.admin_set_user_active(uuid, boolean) from public, anon;
+grant execute on function public.admin_update_participant(uuid, text, text, text) to authenticated;
+grant execute on function public.admin_list_change_requests() to authenticated;
+grant execute on function public.admin_list_users() to authenticated;
+grant execute on function public.admin_set_user_active(uuid, boolean) to authenticated;
 grant execute on function public.admin_block_seat(uuid, boolean, text) to authenticated;
 grant execute on function public.admin_move_participant(uuid, uuid) to authenticated;
 grant execute on function public.admin_cancel_inscription(uuid) to authenticated;

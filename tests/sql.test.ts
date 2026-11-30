@@ -447,3 +447,179 @@ describe('administración', () => {
     expect(audit.rows[0].n).toBe(1)
   })
 })
+
+describe('reubicar, corregir nombres y gestionar cuentas', () => {
+  const peopleIds: string[] = []
+  let menFree: string[] = []
+  let carlaInscription = ''
+
+  it('prepara una inscripción de Carla para mover y editar', async () => {
+    await as(C)
+    await db.query('select public.release_my_holds()')
+    await db.query('delete from public.hold_event where user_id = $1', [C])
+
+    menFree = (await seatsOf('hombres')).rows.map((r) => r.id)
+    await hold([menFree[10], menFree[11]])
+    const res = await confirm(
+      [menFree[10], menFree[11]],
+      crypto.randomUUID(),
+      people([menFree[10], menFree[11]], 'Carla'),
+    )
+    carlaInscription = res.rows[0].inscription_id
+
+    const rows = await db.query<{ id: string }>(
+      'select id from public.participant where inscription_id = $1 order by seat_id',
+      [carlaInscription],
+    )
+    peopleIds.push(...rows.rows.map((r) => r.id))
+    expect(peopleIds).toHaveLength(2)
+  })
+
+  it('mueve a una persona a una butaca libre de la misma zona y lo audita', async () => {
+    await as(A)
+    await db.query('select public.admin_move_participant($1::uuid, $2::uuid)', [
+      peopleIds[0],
+      menFree[14],
+    ])
+    const moved = await db.query<{ seat_id: string }>(
+      'select seat_id from public.participant where id = $1',
+      [peopleIds[0]],
+    )
+    expect(moved.rows[0].seat_id).toBe(menFree[14])
+
+    const audit = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.audit_log where action = 'participant.move'",
+    )
+    expect(audit.rows[0].n).toBe(1)
+  })
+
+  it('no mueve a una plaza ocupada ni a otra zona', async () => {
+    await as(A)
+    await expectCode(
+      () =>
+        db.query('select public.admin_move_participant($1::uuid, $2::uuid)', [
+          peopleIds[1],
+          menFree[14],
+        ]),
+      'LL409',
+    )
+    const women = (await seatsOf('mujeres')).rows.map((r) => r.id)
+    await expectCode(
+      () =>
+        db.query('select public.admin_move_participant($1::uuid, $2::uuid)', [
+          peopleIds[1],
+          women[0],
+        ]),
+      'LL422',
+    )
+  })
+
+  it('corrige el nombre y recalcula el índice de búsqueda', async () => {
+    await as(A)
+    await db.query('select public.admin_update_participant($1::uuid, $2::text, $3::text, $4::text)', [
+      peopleIds[1],
+      '  Carla ',
+      'Mir',
+      'Sanz',
+    ])
+    const row = await db.query<{ first_name: string; last_name2: string; normalized: string }>(
+      'select first_name, last_name2, normalized from public.participant where id = $1',
+      [peopleIds[1]],
+    )
+    expect(row.rows[0].first_name).toBe('Carla')
+    expect(row.rows[0].last_name2).toBe('Sanz')
+    expect(row.rows[0].normalized).toContain('carla mir sanz')
+  })
+
+  it('rechaza un nombre vacío y no deja editar a un fallero', async () => {
+    await as(A)
+    await expectCode(
+      () =>
+        db.query('select public.admin_update_participant($1::uuid, $2::text, $3::text, $4::text)', [
+          peopleIds[1],
+          '   ',
+          'Mir',
+          null,
+        ]),
+      'LL422',
+    )
+    await as(C)
+    await expectCode(
+      () =>
+        db.query('select public.admin_update_participant($1::uuid, $2::text, $3::text, $4::text)', [
+          peopleIds[1],
+          'Otra',
+          'Mir',
+          null,
+        ]),
+      'LL403',
+    )
+  })
+
+  it('lista las cuentas solo para la administración', async () => {
+    await as(A)
+    const rows = await db.query<{ n: number }>(
+      'select count(*)::int as n from public.admin_list_users()',
+    )
+    expect(rows.rows[0].n).toBeGreaterThanOrEqual(3)
+
+    await as(C)
+    await expectCode(() => db.query('select * from public.admin_list_users()'), 'LL403')
+    await expectCode(() => db.query('select * from public.admin_list_change_requests()'), 'LL403')
+  })
+
+  it('desactivar una cuenta le impide reservar y nadie puede desactivarse a sí mismo', async () => {
+    await as(A)
+    await db.query('select public.admin_set_user_active($1::uuid, false)', [C])
+
+    await as(C)
+    await expectCode(() => hold([menFree[1]]), 'LL403')
+
+    await as(A)
+    await db.query('select public.admin_set_user_active($1::uuid, true)', [C])
+    await expectCode(
+      () => db.query('select public.admin_set_user_active($1::uuid, false)', [A]),
+      'LL422',
+    )
+  })
+
+  it('la bandeja lista las solicitudes y solo se resuelven una vez', async () => {
+    await as(C)
+    await db.query('select public.create_change_request($1::uuid, $2::text)', [
+      carlaInscription,
+      'Queremos cambiar a la niña de fila para estar juntos',
+    ])
+
+    await as(A)
+    const list = await db.query<{ id: string; status: string; inscription_code: string }>(
+      'select id, status, inscription_code from public.admin_list_change_requests()',
+    )
+    expect(list.rows[0].status).toBe('open')
+    expect(list.rows[0].inscription_code).toMatch(/^LLI-/)
+
+    const requestId = list.rows[0].id
+    await db.query('select public.admin_resolve_change_request($1::uuid, $2::text)', [
+      requestId,
+      'done',
+    ])
+    const resolved = await db.query<{ status: string; resolved_by: string | null }>(
+      'select status, resolved_by from public.change_request where id = $1',
+      [requestId],
+    )
+    expect(resolved.rows[0].status).toBe('done')
+    expect(resolved.rows[0].resolved_by).toBe(A)
+
+    await expectCode(
+      () =>
+        db.query('select public.admin_resolve_change_request($1::uuid, $2::text)', [
+          requestId,
+          'rejected',
+        ]),
+      'LL422',
+    )
+    const audit = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.audit_log where action = 'request.resolve'",
+    )
+    expect(audit.rows[0].n).toBe(1)
+  })
+})

@@ -363,7 +363,7 @@ export const supabaseBackend: Backend = {
     const { data, error } = await db()
       .from('inscription')
       .select(
-        'id, code, created_at, status, review_flag, user:user_id(full_name, email), zone:zone_id(name), participant(first_name, last_name1, last_name2, seat:seat_id(position, seat_row:row_id(label)))',
+        'id, code, created_at, status, review_flag, user:user_id(full_name, email), zone:zone_id(name), participant(id, seat_id, first_name, last_name1, last_name2, seat:seat_id(position, seat_row:row_id(label)))',
       )
       .order('created_at', { ascending: false })
     if (error) fail(error)
@@ -376,6 +376,8 @@ export const supabaseBackend: Backend = {
       user: { full_name: string; email: string } | null
       zone: { name: string } | null
       participant: Array<{
+        id: string
+        seat_id: string
         first_name: string
         last_name1: string
         last_name2: string | null
@@ -392,9 +394,103 @@ export const supabaseBackend: Backend = {
       userName: row.user?.full_name ?? '',
       zoneName: row.zone?.name ?? '',
       people: (row.participant ?? []).map((p) => ({
+        id: p.id,
+        seatId: p.seat_id,
+        firstName: p.first_name,
+        lastName1: p.last_name1,
+        lastName2: p.last_name2 ?? '',
         name: [p.first_name, p.last_name1, p.last_name2].filter(Boolean).join(' '),
         seatLabel: `${p.seat?.seat_row?.label ?? ''} · ${p.seat?.position ?? ''}`,
       })),
     }))
+  },
+
+  async adminMoveParticipant(participantId, seatId) {
+    const { error } = await db().rpc('admin_move_participant', {
+      p_participant: participantId,
+      p_seat: seatId,
+    })
+    if (error) fail(error)
+  },
+
+  async adminUpdateParticipant(participantId, person) {
+    const { error } = await db().rpc('admin_update_participant', {
+      p_participant: participantId,
+      p_first: person.firstName,
+      p_last1: person.lastName1,
+      p_last2: person.lastName2,
+    })
+    if (error) fail(error)
+  },
+
+  async adminListUsers() {
+    const { data, error } = await db().rpc('admin_list_users')
+    if (error) fail(error)
+    const rows = (data ?? []) as Array<{
+      id: string
+      email: string
+      full_name: string
+      phone: string | null
+      role: 'fallero' | 'admin'
+      is_active: boolean
+      created_at: string
+      inscription_code: string | null
+    }>
+    return rows.map((row) => ({
+      id: row.id,
+      email: row.email,
+      fullName: row.full_name,
+      phone: row.phone,
+      role: row.role,
+      isActive: row.is_active,
+      createdAt: row.created_at,
+      inscriptionCode: row.inscription_code,
+    }))
+  },
+
+  async adminSetUserRole(userId, role) {
+    const { error } = await db().rpc('admin_set_role', { p_user: userId, p_role: role })
+    if (error) fail(error)
+  },
+
+  async adminSetUserActive(userId, active) {
+    const { error } = await db().rpc('admin_set_user_active', {
+      p_user: userId,
+      p_active: active,
+    })
+    if (error) fail(error)
+  },
+
+  async adminListRequests() {
+    const { data, error } = await db().rpc('admin_list_change_requests')
+    if (error) fail(error)
+    const rows = (data ?? []) as Array<{
+      id: string
+      inscription_code: string
+      user_name: string
+      user_email: string
+      message: string
+      status: 'open' | 'done' | 'rejected'
+      created_at: string
+      resolved_at: string | null
+    }>
+    return rows.map((row) => ({
+      id: row.id,
+      inscriptionCode: row.inscription_code,
+      userName: row.user_name,
+      userEmail: row.user_email,
+      message: row.message,
+      status: row.status,
+      createdAt: row.created_at,
+      resolvedAt: row.resolved_at,
+    }))
+  },
+
+  async adminResolveRequest(requestId, status) {
+    const { error } = await db().rpc('admin_resolve_change_request', {
+      p_id: requestId,
+      p_status: status,
+    })
+    if (error) fail(error)
   },
 }

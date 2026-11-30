@@ -1,6 +1,6 @@
 # Ofrenda de Flores · Falla Llibertat
 
-Plataforma privada para repartir las plazas de las filas de la Ofrenda con un plano interactivo: los falleros eligen butaca, inscriben hasta cinco personas de su familia y confirman dos veces. La administración diseña las filas, resuelve incidencias y exporta el listado definitivo.
+Plataforma privada para repartir las plazas de las filas de la Ofrenda con un plano interactivo: los falleros eligen butaca, inscriben hasta cinco personas de su familia y confirman dos veces. La administración diseña las filas, reubica y corrige nombres, atiende las solicitudes de cambio, gestiona las cuentas y exporta el listado definitivo.
 
 **Stack:** React + TypeScript + Vite + Tailwind en el navegador, **Supabase** (Postgres, Auth, RLS, Realtime) como única base de datos y **GitHub Pages** para publicar. Sin servidores propios y sin servicios de pago.
 
@@ -15,7 +15,7 @@ npm run dev
 Sin credenciales la app arranca en **modo demo**: los datos viven en el navegador y no hace falta ningún servicio. Entra con cualquier email y contraseña; `admin@falla.test` abre el panel de administración.
 
 ```bash
-npm test        # 24 pruebas del núcleo contra Postgres real (PGlite)
+npm test        # 32 pruebas del núcleo contra Postgres real (PGlite)
 npm run build   # typecheck + build de producción
 ```
 
