@@ -6,6 +6,7 @@
 --   LL409  conflicto (plaza ocupada, inscripción duplicada, ya inscrito)
 --   LL410  retención caducada
 --   LL422  regla incumplida
+--   LL429  demasiadas retenciones en la última hora (anti-acaparamiento)
 -- ============================================================================
 
 -- Auditoría interna
@@ -30,6 +31,8 @@ declare
   v_user uuid := auth.uid();
   v_n    int  := coalesce(array_length(p_seat_ids, 1), 0);
   v_max  int;
+  v_limit int;
+  v_recent int;
   v_got  int;
 begin
   if v_user is null then raise exception 'auth_required' using errcode = 'LL403'; end if;
@@ -37,11 +40,25 @@ begin
     raise exception 'account_disabled' using errcode = 'LL403';
   end if;
 
-  select max_per_user into v_max from public.edition where id = p_edition;
+  select max_per_user, hold_limit_per_hour into v_max, v_limit
+    from public.edition where id = p_edition;
   if not found or (select status from public.edition where id = p_edition) is distinct from 'open' then
     raise exception 'edition_closed' using errcode = 'LL422';
   end if;
   if v_n < 1 or v_n > v_max then raise exception 'bad_count' using errcode = 'LL422'; end if;
+
+  -- Cuota anti-acaparamiento. Se cuenta solo lo concedido en la última hora:
+  -- quien renueva cada 10 minutos necesita 6 intentos por hora y aquí se queda
+  -- en 5. El intento rechazado sí deja intacta la retención anterior.
+  select count(*) into v_recent
+    from public.hold_event e
+   where e.user_id = v_user
+     and e.created_at > now() - interval '1 hour';
+  if v_recent >= v_limit then
+    raise exception 'hold_rate_limited'
+      using errcode = 'LL429',
+            hint = format('Máximo %s retenciones por hora y llevas %s. Espera unos minutos o confirma la inscripción.', v_limit, v_recent);
+  end if;
 
   delete from public.seat_hold sh where sh.expires_at < now();
   delete from public.seat_hold sh where sh.user_id = v_user;
@@ -58,6 +75,9 @@ begin
   if v_got <> v_n then
     raise exception 'seat_taken' using errcode = 'LL409';
   end if;
+
+  insert into public.hold_event (user_id, seat_count) values (v_user, v_n);
+  delete from public.hold_event where created_at < now() - interval '2 hours';
 
   return query
     select h.seat_id, h.expires_at from public.seat_hold h

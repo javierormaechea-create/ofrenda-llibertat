@@ -29,6 +29,9 @@ export function describeError(error: unknown): string {
     }
     return 'Alguien acaba de ocupar una de las plazas. Hemos actualizado el plano: elige otras.'
   }
+  if (message.includes('hold_rate_limited') || code === 'LL429') {
+    return 'Has cambiado de plazas demasiadas veces en la última hora. Espera unos minutos y vuelve a intentarlo: las plazas que habías retenido se liberan solas.'
+  }
   if (message.includes('hold_expired') || code === 'LL410') {
     return 'Tu reserva temporal caducó mientras rellenabas los datos. Vuelve a elegir las plazas; no hemos perdido nada de lo que escribiste.'
   }

@@ -124,6 +124,10 @@ beforeAll(async () => {
   const ed = await db.query<{ id: string }>('select id from public.edition where year = 2027')
   edition = ed.rows[0].id
 
+  // La cuota anti-acaparamiento se prueba en su propio bloque, con el límite
+  // bajado a propósito para no depender de cuántas retenciones haga cada test.
+  await db.query('update public.edition set hold_limit_per_hour = 50')
+
   const row = await db.query<{ id: string }>(`
     select r.id from public.seat_row r
       join public.zone z on z.id = r.zone_id
@@ -302,6 +306,79 @@ describe('registro cerrado a la lista de falleros', () => {
     expect(mine.rows[0].n).toBe(0)
     await db.exec('reset role')
     await as(null)
+  })
+})
+
+describe('cuota de retenciones por hora', () => {
+  it('el límite por defecto es 5, configurable por edición', async () => {
+    const def = await db.query<{ column_default: string }>(
+      `select column_default from information_schema.columns
+        where table_schema = 'public' and table_name = 'edition'
+          and column_name = 'hold_limit_per_hour'`,
+    )
+    expect(def.rows[0].column_default).toContain('5')
+  })
+
+  it('rechaza la retención que supera el límite y respeta la anterior', async () => {
+    await db.query('update public.edition set hold_limit_per_hour = 3')
+    await as(C)
+    await db.query('delete from public.hold_event where user_id = $1', [C])
+    await db.query('select public.release_my_holds()')
+
+    const free = (await seatsOf('hombres')).rows.map((r) => r.id)
+    await hold([free[0]])
+    await hold([free[1]])
+    await hold([free[2]])
+    await expectCode(() => hold([free[3]]), 'LL429')
+
+    // El intento rechazado no rompe nada: sigue retenida la última válida.
+    const held = await db.query<{ seat_id: string }>(
+      'select seat_id from public.seat_hold where user_id = $1',
+      [C],
+    )
+    expect(held.rows).toHaveLength(1)
+    expect(held.rows[0].seat_id).toBe(free[2])
+
+    await db.query('update public.edition set hold_limit_per_hour = 50')
+    await db.query('select public.release_my_holds()')
+  })
+
+  it('las retenciones de hace más de una hora ya no cuentan', async () => {
+    await db.query('update public.edition set hold_limit_per_hour = 1')
+    await as(C)
+    await db.query('delete from public.hold_event where user_id = $1', [C])
+    await db.query('select public.release_my_holds()')
+    await db.query(
+      `insert into public.hold_event (user_id, seat_count, created_at)
+       values ($1, 1, now() - interval '90 minutes')`,
+      [C],
+    )
+
+    const free = (await seatsOf('hombres')).rows.map((r) => r.id)
+    const got = await hold([free[0]])
+    expect(got.rows).toHaveLength(1)
+
+    await db.query('update public.edition set hold_limit_per_hour = 50')
+    await db.query('select public.release_my_holds()')
+  })
+
+  it('la cuota es por cuenta: agotarla no bloquea a otra persona', async () => {
+    await db.query('update public.edition set hold_limit_per_hour = 1')
+    const free = (await seatsOf('hombres')).rows.map((r) => r.id)
+
+    await as(C)
+    await db.query('delete from public.hold_event where user_id = $1', [C])
+    await hold([free[0]])
+    await expectCode(() => hold([free[1]]), 'LL429')
+
+    await as(B)
+    await db.query('delete from public.hold_event where user_id = $1', [B])
+    await db.query('select public.release_my_holds()')
+    const ok = await hold([free[2]])
+    expect(ok.rows).toHaveLength(1)
+
+    await db.query('update public.edition set hold_limit_per_hour = 50')
+    await db.query('select public.release_my_holds()')
   })
 })
 

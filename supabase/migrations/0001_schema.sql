@@ -46,6 +46,9 @@ create table public.edition (
   title          text not null,
   status         text not null default 'draft' check (status in ('draft','open','closed')),
   max_per_user   int not null default 5,
+  -- Retenciones que una misma cuenta puede crear por hora. Con 10 minutos de
+  -- vida, renovar sin parar exige 6/hora: con 5 nadie puede encadenar.
+  hold_limit_per_hour int not null default 5 check (hold_limit_per_hour between 1 and 60),
   same_zone_rule boolean not null default true,
   rules_json     jsonb not null default '{}'::jsonb,
   created_at     timestamptz not null default now()
@@ -95,6 +98,16 @@ create table public.seat_hold (
 );
 create index seat_hold_exp on public.seat_hold (expires_at);
 create index seat_hold_user on public.seat_hold (user_id);
+
+-- Registro de retenciones concedidas (solo crece desde hold_seats). Sirve para
+-- la cuota por hora: los fallos no se apuntan, porque no ocupan ninguna butaca.
+create table public.hold_event (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null references public.profile(id) on delete cascade,
+  seat_count int not null,
+  created_at timestamptz not null default now()
+);
+create index hold_event_user_time on public.hold_event (user_id, created_at desc);
 
 -- ---------------------------------------------------------------------------
 -- Inscripción (una activa por cuenta y edición) e integrantes
@@ -200,6 +213,7 @@ alter table public.zone           enable row level security;
 alter table public.seat_row       enable row level security;
 alter table public.seat           enable row level security;
 alter table public.seat_hold      enable row level security;
+alter table public.hold_event     enable row level security;
 alter table public.inscription    enable row level security;
 alter table public.participant    enable row level security;
 alter table public.change_request enable row level security;

@@ -15,7 +15,7 @@ npm run dev
 Sin credenciales la app arranca en **modo demo**: los datos viven en el navegador y no hace falta ningún servicio. Entra con cualquier email y contraseña; `admin@falla.test` abre el panel de administración.
 
 ```bash
-npm test        # 20 pruebas del núcleo contra Postgres real (PGlite)
+npm test        # 24 pruebas del núcleo contra Postgres real (PGlite)
 npm run build   # typecheck + build de producción
 ```
 
@@ -58,6 +58,7 @@ Las pruebas **no necesitan Docker**: PGlite es Postgres compilado a WebAssembly.
 
 ## Cómo está protegido
 
+- **Cuota de retenciones.** Cada cuenta puede retener como mucho `hold_limit_per_hour` veces por hora (5 por defecto, configurable en `edition`). Con retenciones de 10 minutos, renovar sin soltar las plazas exige 6 llamadas/hora: la sexta se rechaza con `LL429`, así que una butaca retenida acaba caducando.
 - **El registro está cerrado.** Solo pueden crearse cuentas los correos de `member_allowlist`: un trigger `BEFORE INSERT` sobre `auth.users` rechaza cualquier otro, también si se llama a la API de Supabase directamente sin pasar por la web. Desactivar una entrada (`active = false`) bloquea altas nuevas sin borrar la cuenta existente.
 - **RLS en todas las tablas**: solo hay políticas de lectura. Ninguna tabla concede `INSERT/UPDATE/DELETE` a `anon` ni a `authenticated`.
 - Toda escritura pasa por funciones `SECURITY DEFINER` (`hold_seats`, `confirm_inscription`, `admin_*`) que comprueban `auth.uid()` y el rol.
