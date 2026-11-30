@@ -73,6 +73,12 @@ export function describeError(error: unknown): string {
   if (message.includes('seats_occupied')) {
     return 'No se puede reducir: una de las plazas que se quitarían está ocupada. Reubica antes a esa persona.'
   }
+  if (message.includes('jcf_row_size')) {
+    return 'La ofrenda se desfila en filas de 5. Solo la última fila puede tener 3 o 4 plazas.'
+  }
+  if (message.includes('short_row_last')) {
+    return 'Las filas de 3 o 4 plazas solo pueden ser la última de la zona, y solo una.'
+  }
   if (message.includes('last_admin')) return 'No puedes dejar la comisión sin ningún administrador activo.'
   if (message.includes('account_disabled')) return 'Tu cuenta está desactivada. Habla con la organización.'
   if (code === 'LL403' || message.includes('forbidden')) return 'No tienes permiso para hacer eso.'

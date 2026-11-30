@@ -28,10 +28,11 @@ Las pruebas **no necesitan Docker**: PGlite es Postgres compilado a WebAssembly.
    - `supabase/migrations/0001_schema.sql` — tablas, vista del plano y RLS
    - `supabase/migrations/0002_functions.sql` — retención, confirmación y administración
    - `supabase/migrations/0003_allowlist.sql` — registro cerrado a la lista de falleros
-   - `supabase/migrations/0004_layout_750.sql` — reparto real: 750 plazas en filas de 10 (Infantil 150, Familias 200, Mujeres 200, Hombres 200)
+   - `supabase/migrations/0004_layout_750.sql` — reparto real: 750 plazas en 150 filas de 5 (Infantil 150, Familias 200, Mujeres 200, Hombres 200)
+   - `supabase/migrations/0005_filas_jcf.sql` — norma de la ofrenda: filas de 5 y, solo al final, una de 3 o 4
    - `supabase/seed.sql` — edición 2027 con las cuatro zonas y sus 750 plazas
 
-   El reparto se puede cambiar después desde la pestaña *Plano* del panel (añadir filas, cambiar plazas por fila) sin volver a ejecutar migraciones.
+   El reparto se puede cambiar después desde la pestaña *Plano* del panel (añadir filas, cambiar plazas por fila) sin volver a ejecutar migraciones. La base rechaza filas de menos de 3 o más de 5 plazas, y las de 3 o 4 solo se admiten como última fila de la zona.
 3. Copia **Project URL** y **anon public key** en `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
 4. Da de alta tu correo en la lista de autorizados **antes** de registrarte. Sin este paso el alta se rechaza:
 

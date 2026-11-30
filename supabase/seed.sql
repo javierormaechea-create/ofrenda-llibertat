@@ -1,7 +1,8 @@
 -- ============================================================================
 -- Datos iniciales: edición 2027 con cuatro zonas y el reparto real de plazas
--- (Infantil 150, Familias 200, Mujeres 200, Hombres 200; filas de 10). Son 750
--- plazas, una por fallero. Todo editable desde el panel de administración.
+-- (Infantil 150, Familias 200, Mujeres 200, Hombres 200). Son 750 plazas en
+-- filas de 5, como manda la norma de desfile de la Ofrenda (JCF). Todo
+-- editable desde el panel de administración.
 -- ============================================================================
 
 insert into public.edition (year, title, status, max_per_user, same_zone_rule, rules_json)
@@ -29,8 +30,8 @@ declare
 begin
   for v_zone in
     select z.id,
-           case z.slug when 'infantil' then 15 when 'familias' then 20 else 20 end as nrows,
-           10 as nseats
+           case z.slug when 'infantil' then 30 when 'familias' then 40 else 40 end as nrows,
+           5 as nseats
       from public.zone z
       join public.edition e on e.id = z.edition_id
      where e.year = 2027

@@ -32,11 +32,14 @@ type DemoState = {
   sequence: number
 }
 
+// Norma de la ofrenda: filas de 5 (750 plazas en total).
+const rowsOf = (count: number) => Array.from({ length: count }, () => 5)
+
 const ZONE_DEFS = [
-  { slug: 'infantil', name: 'Infantil', bg: '#eaf7ef', fg: '#17603c', rows: [6, 6] },
-  { slug: 'familias', name: 'Familias', bg: '#eaf1fb', fg: '#1d4f8f', rows: [6, 6, 6] },
-  { slug: 'mujeres', name: 'Mujeres', bg: '#fdeef3', fg: '#8c2a4f', rows: [6, 6, 6, 6] },
-  { slug: 'hombres', name: 'Hombres', bg: '#fdf3e6', fg: '#8a5115', rows: [6, 6, 6, 6] },
+  { slug: 'infantil', name: 'Infantil', bg: '#eaf7ef', fg: '#17603c', rows: rowsOf(30) },
+  { slug: 'familias', name: 'Familias', bg: '#eaf1fb', fg: '#1d4f8f', rows: rowsOf(40) },
+  { slug: 'mujeres', name: 'Mujeres', bg: '#fdeef3', fg: '#8c2a4f', rows: rowsOf(40) },
+  { slug: 'hombres', name: 'Hombres', bg: '#fdf3e6', fg: '#8a5115', rows: rowsOf(40) },
 ]
 
 const defaultLayout = () =>
@@ -357,21 +360,36 @@ export const demoBackend: Backend = {
   },
 
   async adminAddRow(zone, label, seats) {
+    if (seats < 3 || seats > 5) {
+      throw new BackendError('LL422', describeError({ message: 'jcf_row_size' }))
+    }
     const state = read()
     const slug = zone.replace('zona-', '')
     const rows = state.layout[slug] ?? []
+    if (seats < 5 && rows.some((count) => count < 5)) {
+      throw new BackendError('LL422', describeError({ message: 'short_row_last' }))
+    }
     state.layout[slug] = [...rows, seats]
     notify(state)
     void label
   },
 
   async adminSetRowSeats(row, seats) {
+    if (seats < 3 || seats > 5) {
+      throw new BackendError('LL422', describeError({ message: 'jcf_row_size' }))
+    }
     const state = read()
     const [, slug, rowNumber] = row.split('-')
     const index = Number(rowNumber) - 1
     const rows = state.layout[slug] ?? []
     const current = rows[index]
     if (current === undefined) throw new BackendError('LL422', 'Fila desconocida.')
+    if (
+      seats < 5 &&
+      (index !== rows.length - 1 || rows.some((count, i) => i !== index && count < 5))
+    ) {
+      throw new BackendError('LL422', describeError({ message: 'short_row_last' }))
+    }
     if (seats < current) {
       for (let position = seats + 1; position <= current; position += 1) {
         if (state.taken[seatId(slug, Number(rowNumber), position)]) {

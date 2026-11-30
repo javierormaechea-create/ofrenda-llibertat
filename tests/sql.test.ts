@@ -101,8 +101,9 @@ beforeAll(async () => {
   await db.exec(read('supabase/migrations/0002_functions.sql'))
   await db.exec(read('supabase/migrations/0003_allowlist.sql'))
   await db.exec(read('supabase/seed.sql'))
-  // La migración del reparto real debe poder aplicarse sobre un plano ya creado.
+  // Las migraciones del reparto real deben poder aplicarse sobre un plano ya creado.
   await db.exec(read('supabase/migrations/0004_layout_750.sql'))
+  await db.exec(read('supabase/migrations/0005_filas_jcf.sql'))
 
   // El registro está cerrado: sin estos correos, ni siquiera las pruebas podrían
   // crear cuentas. `baja@falla.test` existe pero desactivado.
@@ -393,17 +394,95 @@ describe('administración', () => {
     )
   })
 
-  it('no reduce una fila si la plaza a quitar está ocupada', async () => {
+  it('no admite filas fuera de la norma de la ofrenda: de 3 a 5 plazas', async () => {
     await db.exec(`update public.profile set role = 'admin' where id = '${A}'`)
     await as(A)
-    await expectCode(
-      () => db.query('select public.admin_set_row_seats($1::uuid, $2::int)', [rowId, 1]),
-      'LL422',
-    )
-    await db.query('select public.admin_set_row_seats($1::uuid, $2::int)', [rowId, 5])
+    for (const size of [1, 2, 6, 10]) {
+      await expectCode(
+        () => db.query('select public.admin_set_row_seats($1::uuid, $2::int)', [rowId, size]),
+        'LL422',
+      )
+    }
     const n = await db.query<{ n: number }>(
       'select count(*)::int as n from public.seat where row_id = $1',
       [rowId],
+    )
+    expect(n.rows[0].n).toBe(5)
+  })
+
+  it('no reduce una fila si la plaza a quitar está ocupada', async () => {
+    // Una cuenta nueva ocupa la última butaca; la prueba es del guardia de tamaño.
+    const G = '88888888-8888-4888-8888-888888888888'
+    await db.exec(`
+      insert into public.member_allowlist (email) values ('guarda@falla.test');
+      insert into auth.users (id, email) values ('${G}', 'guarda@falla.test');
+    `)
+    const last = await db.query<{ id: string }>(
+      `select r.id from public.seat_row r
+         join public.zone z on z.id = r.zone_id
+        where z.slug = 'infantil'
+        order by r.sort_order desc limit 1`,
+    )
+    const lastRow = last.rows[0].id
+    const lastSeats = (
+      await db.query<{ id: string }>(
+        'select id from public.seat where row_id = $1 order by position',
+        [lastRow],
+      )
+    ).rows.map((r) => r.id)
+
+    await as(G)
+    await hold([lastSeats[4]])
+    await confirm([lastSeats[4]], crypto.randomUUID())
+
+    await as(A)
+    await expectCode(
+      () => db.query('select public.admin_set_row_seats($1::uuid, $2::int)', [lastRow, 4]),
+      'LL422',
+    )
+    const left = await db.query<{ n: number }>(
+      'select count(*)::int as n from public.participant where seat_id = $1',
+      [lastSeats[4]],
+    )
+    expect(left.rows[0].n).toBe(1)
+
+    // Deja el plano como estaba para las pruebas siguientes.
+    await db.query('delete from public.participant where seat_id = $1', [lastSeats[4]])
+  })
+
+  it('deja una fila de 4 solo al final y como mucho una', async () => {
+    await as(A)
+    const last = await db.query<{ id: string }>(
+      `select r.id from public.seat_row r
+         join public.zone z on z.id = r.zone_id
+        where z.slug = 'infantil'
+        order by r.sort_order desc limit 1`,
+    )
+    const lastRow = last.rows[0].id
+
+    await expectCode(
+      () => db.query('select public.admin_set_row_seats($1::uuid, $2::int)', [rowId, 4]),
+      'LL422',
+    )
+    await db.query('select public.admin_set_row_seats($1::uuid, $2::int)', [lastRow, 4])
+
+    const zone = await db.query<{ id: string }>(
+      `select z.id from public.zone z where z.slug = 'infantil'`,
+    )
+    await expectCode(
+      () =>
+        db.query('select public.admin_add_row($1::uuid, $2::text, $3::int)', [
+          zone.rows[0].id,
+          'Fila extra',
+          4,
+        ]),
+      'LL422',
+    )
+
+    await db.query('select public.admin_set_row_seats($1::uuid, $2::int)', [lastRow, 5])
+    const n = await db.query<{ n: number }>(
+      'select count(*)::int as n from public.seat where row_id = $1',
+      [lastRow],
     )
     expect(n.rows[0].n).toBe(5)
   })
@@ -642,14 +721,15 @@ describe('las plazas pertenecen a su edición', () => {
     )
     const row = await db.query<{ id: string }>(
       `insert into public.seat_row (zone_id, label, seat_count, sort_order)
-       values ($1, 'Fila 1', 2, 1) returning id`,
+       values ($1, 'Fila 1', 3, 1) returning id`,
       [zone.rows[0].id],
     )
-    const seat = await db.query<{ id: string }>(
-      'insert into public.seat (row_id, position) values ($1, 1) returning id',
+    const seats = await db.query<{ id: string }>(
+      `insert into public.seat (row_id, position)
+       values ($1, 1), ($1, 2), ($1, 3) returning id`,
       [row.rows[0].id],
     )
-    otherSeat = seat.rows[0].id
+    otherSeat = seats.rows[0].id
 
     await db.exec(`
       insert into public.member_allowlist (email) values ('eva@falla.test');
@@ -781,9 +861,16 @@ describe('reparto del plano', () => {
     const bySlug = Object.fromEntries(rows.rows.map((r) => [r.slug, r.n]))
     expect(bySlug).toEqual({ infantil: 150, familias: 200, mujeres: 200, hombres: 200 })
     expect(rows.rows.reduce((sum, r) => sum + r.n, 0)).toBe(750)
+
+    const filas = await db.query<{ n: number }>(
+      `select count(*)::int as n from public.seat_row r
+         join public.zone z on z.id = r.zone_id
+        where z.slug in ('infantil', 'familias', 'mujeres', 'hombres')`,
+    )
+    expect(filas.rows[0].n).toBe(150)
   })
 
-  it('todas las filas tienen 10 plazas y su recuento coincide', async () => {
+  it('todas las filas tienen 5 plazas y su recuento coincide', async () => {
     const bad = await db.query<{ n: number }>(
       `select count(*)::int as n from (
          select r.id
@@ -792,7 +879,7 @@ describe('reparto del plano', () => {
            join public.seat s on s.row_id = r.id
           where z.slug in ('infantil', 'familias', 'mujeres', 'hombres')
           group by r.id, r.seat_count
-         having count(*) <> 10 or count(*) <> r.seat_count
+         having count(*) <> 5 or count(*) <> r.seat_count
        ) t`,
     )
     expect(bad.rows[0].n).toBe(0)

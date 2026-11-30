@@ -38,7 +38,7 @@ export function AdminPage({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [blockMode, setBlockMode] = useState(false)
-  const [newRowSeats, setNewRowSeats] = useState(6)
+  const [newRowSeats, setNewRowSeats] = useState(5)
   const [zoneForRow, setZoneForRow] = useState(plan.zones[0]?.id ?? '')
   const [query, setQuery] = useState('')
   const [purge, setPurge] = useState<PurgeReport[] | null>(null)
@@ -286,12 +286,13 @@ export function AdminPage({
               </select>
               <input
                 type="number"
-                min={1}
-                max={200}
+                min={3}
+                max={5}
                 value={newRowSeats}
                 onChange={(e) => setNewRowSeats(Number(e.target.value))}
                 className="w-20 rounded-lg border border-stone-300 px-2 py-1.5"
                 aria-label="Plazas de la fila nueva"
+                title="Norma de la ofrenda: 5 plazas por fila (3 o 4 solo al final)"
               />
               <button
                 type="button"
@@ -303,6 +304,10 @@ export function AdminPage({
               </button>
             </div>
           </div>
+          <p className="mb-3 text-xs text-stone-500">
+            Norma de la ofrenda: filas de 5. Solo la última fila de cada zona puede
+            tener 3 o 4 plazas.
+          </p>
 
           <SeatMap plan={plan} userId={null} selected={[]} onSeatClick={onSeatClick} />
 
@@ -680,7 +685,7 @@ function ZoneRows({
             <span className="flex items-center gap-1">
               <button
                 type="button"
-                disabled={busy || row.seats.length <= 1}
+                disabled={busy || row.seats.length <= 3}
                 onClick={() => onResize(row.id, row.seats.length - 1)}
                 className="h-6 w-6 rounded border border-stone-300 text-stone-700 disabled:opacity-40"
                 aria-label={`Quitar una plaza a ${row.label}`}
@@ -689,7 +694,7 @@ function ZoneRows({
               </button>
               <button
                 type="button"
-                disabled={busy || row.seats.length >= 200}
+                disabled={busy || row.seats.length >= 5}
                 onClick={() => onResize(row.id, row.seats.length + 1)}
                 className="h-6 w-6 rounded border border-stone-300 text-stone-700 disabled:opacity-40"
                 aria-label={`Añadir una plaza a ${row.label}`}

@@ -15,6 +15,7 @@ const FILES = [
   'supabase/migrations/0002_functions.sql',
   'supabase/migrations/0003_allowlist.sql',
   'supabase/migrations/0004_layout_750.sql',
+  'supabase/migrations/0005_filas_jcf.sql',
   'supabase/seed.sql',
 ];
 
