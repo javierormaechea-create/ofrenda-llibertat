@@ -493,4 +493,19 @@ export const supabaseBackend: Backend = {
     })
     if (error) fail(error)
   },
+
+  async myData() {
+    const { data, error } = await db().rpc('my_data')
+    if (error) fail(error)
+    return (data ?? {}) as Record<string, unknown>
+  },
+
+  async adminPurge(apply) {
+    // Sin `p_apply` no borra: solo cuenta lo que se llevaría por delante.
+    const { data, error } = await db().rpc('admin_purge_expired_editions', { p_apply: apply })
+    if (error) fail(error)
+    return ((data ?? []) as Array<{ year: number; people: number; requests: number }>).map(
+      (row) => ({ year: row.year, people: row.people, requests: row.requests }),
+    )
+  },
 }

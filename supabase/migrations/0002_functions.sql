@@ -553,6 +553,95 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
+-- Derecho de acceso y portabilidad: todo lo tuyo, en un solo objeto JSON.
+-- ---------------------------------------------------------------------------
+create function public.my_data() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_user uuid := auth.uid(); v_out jsonb;
+begin
+  if v_user is null then raise exception 'auth_required' using errcode = 'LL403'; end if;
+
+  select jsonb_build_object(
+    'exported_at', now(),
+    'account', jsonb_build_object(
+      'email', p.email, 'full_name', p.full_name, 'phone', p.phone,
+      'role', p.role, 'is_active', p.is_active,
+      'consent_at', p.consent_at, 'consent_version', p.consent_version,
+      'created_at', p.created_at),
+    'inscriptions', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'code', i.code, 'status', i.status,
+               'created_at', i.created_at, 'cancelled_at', i.cancelled_at,
+               'edition', (select e.year from public.edition e where e.id = i.edition_id),
+               'zone', (select z.name from public.zone z where z.id = i.zone_id),
+               'people', coalesce((
+                 select jsonb_agg(jsonb_build_object(
+                          'first_name', pa.first_name,
+                          'last_name1', pa.last_name1,
+                          'last_name2', pa.last_name2,
+                          'row', (select r.label from public.seat_row r
+                                    join public.seat s on s.row_id = r.id
+                                   where s.id = pa.seat_id),
+                          'position', (select s.position from public.seat s
+                                        where s.id = pa.seat_id))
+                        order by pa.seat_id)
+                   from public.participant pa where pa.inscription_id = i.id), '[]'::jsonb))
+             order by i.created_at)
+        from public.inscription i where i.user_id = v_user), '[]'::jsonb),
+    'change_requests', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'message', c.message, 'status', c.status, 'created_at', c.created_at)
+             order by c.created_at)
+        from public.change_request c where c.user_id = v_user), '[]'::jsonb)
+  ) into v_out
+  from public.profile p where p.id = v_user;
+
+  if v_out is null then raise exception 'account_disabled' using errcode = 'LL403'; end if;
+  return v_out;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Purga: lo que la política promete, ejecutable sin cron.
+-- Una edición se considera cerrada cuando pasa un año desde el 31 de diciembre
+-- de su año. La simulación (p_apply = false) permite ver el alcance antes.
+-- ---------------------------------------------------------------------------
+create function public.admin_purge_expired_editions(
+  p_apply boolean default false, p_reference date default current_date
+) returns table (year int, people int, requests int)
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'forbidden' using errcode = 'LL403'; end if;
+
+  return query
+    select e.year,
+           (select count(*)::int
+              from public.participant pa
+              join public.inscription i on i.id = pa.inscription_id
+             where i.edition_id = e.id),
+           (select count(*)::int
+              from public.change_request c
+              join public.inscription i on i.id = c.inscription_id
+             where i.edition_id = e.id)
+      from public.edition e
+     where make_date(e.year, 12, 31) + interval '1 year' < p_reference;
+
+  if p_apply then
+    delete from public.change_request c
+      using public.inscription i, public.edition e
+     where i.id = c.inscription_id and e.id = i.edition_id
+       and make_date(e.year, 12, 31) + interval '1 year' < p_reference;
+
+    delete from public.participant pa
+      using public.inscription i, public.edition e
+     where pa.inscription_id = i.id and e.id = i.edition_id
+       and make_date(e.year, 12, 31) + interval '1 year' < p_reference;
+
+    perform public.log_audit('data.purge', 'edition', 'expired', null,
+      jsonb_build_object('reference', p_reference));
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------------
 -- Permisos de ejecución
 -- ---------------------------------------------------------------------------
 revoke all on function public.hold_seats(uuid[], uuid) from public, anon;
@@ -576,6 +665,10 @@ revoke all on function public.admin_update_participant(uuid, text, text, text) f
 revoke all on function public.admin_list_change_requests() from public, anon;
 revoke all on function public.admin_list_users() from public, anon;
 revoke all on function public.admin_set_user_active(uuid, boolean) from public, anon;
+revoke all on function public.my_data() from public, anon;
+revoke all on function public.admin_purge_expired_editions(boolean, date) from public, anon;
+grant execute on function public.my_data() to authenticated;
+grant execute on function public.admin_purge_expired_editions(boolean, date) to authenticated;
 grant execute on function public.admin_update_participant(uuid, text, text, text) to authenticated;
 grant execute on function public.admin_list_change_requests() to authenticated;
 grant execute on function public.admin_list_users() to authenticated;

@@ -623,3 +623,76 @@ describe('reubicar, corregir nombres y gestionar cuentas', () => {
     expect(audit.rows[0].n).toBe(1)
   })
 })
+
+describe('privacidad: descargar los datos propios y purgar al año', () => {
+  it('my_data devuelve solo lo propio, con la inscripción y sus personas', async () => {
+    await as(C)
+    const res = await db.query<{ d: Record<string, unknown> }>('select public.my_data() as d')
+    const text = JSON.stringify(res.rows[0].d)
+    expect(text).toContain('carla@falla.test')
+    expect(text).not.toContain('ana@falla.test')
+    expect(text).toContain('LLI-')
+    expect(text).toContain('change_requests')
+    expect(text).toContain('consent_version')
+  })
+
+  it('sin sesión no hay datos que descargar', async () => {
+    await as(null)
+    await expectCode(() => db.query('select public.my_data()'), 'LL403')
+  })
+
+  it('la comprobación de la purga cuenta sin borrar nada', async () => {
+    await as(A)
+    const dry = await db.query<{ year: number; people: number }>(
+      "select * from public.admin_purge_expired_editions(false, '2030-01-01')",
+    )
+    expect(dry.rows).toHaveLength(1)
+    expect(dry.rows[0].year).toBe(2027)
+    expect(dry.rows[0].people).toBeGreaterThan(0)
+
+    const left = await db.query<{ n: number }>('select count(*)::int as n from public.participant')
+    expect(left.rows[0].n).toBeGreaterThan(0)
+  })
+
+  it('con la fecha de hoy no hay nada caducado', async () => {
+    await as(A)
+    const now = await db.query('select * from public.admin_purge_expired_editions(false)')
+    expect(now.rows).toHaveLength(0)
+  })
+
+  it('un fallero no puede purgar', async () => {
+    await as(C)
+    await expectCode(
+      () =>
+        db.query(
+          "select * from public.admin_purge_expired_editions(true, '2030-01-01')",
+        ),
+      'LL403',
+    )
+  })
+
+  it('purgar borra nombres y solicitudes, deja auditoría y es idempotente', async () => {
+    await as(A)
+    const applied = await db.query<{ people: number }>(
+      "select * from public.admin_purge_expired_editions(true, '2030-01-01')",
+    )
+    expect(applied.rows[0].people).toBeGreaterThan(0)
+
+    const people = await db.query<{ n: number }>('select count(*)::int as n from public.participant')
+    expect(people.rows[0].n).toBe(0)
+    const requests = await db.query<{ n: number }>(
+      'select count(*)::int as n from public.change_request',
+    )
+    expect(requests.rows[0].n).toBe(0)
+
+    const audit = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.audit_log where action = 'data.purge'",
+    )
+    expect(audit.rows[0].n).toBe(1)
+
+    const again = await db.query<{ people: number }>(
+      "select * from public.admin_purge_expired_editions(true, '2030-01-01')",
+    )
+    expect(again.rows[0].people).toBe(0)
+  })
+})

@@ -10,6 +10,7 @@ export function MiInscripcion() {
   const [message, setMessage] = useState('')
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
+  const [dataError, setDataError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -40,6 +41,21 @@ export function MiInscripcion() {
         </p>
       </div>
     )
+  }
+
+  async function downloadData() {
+    setDataError('')
+    try {
+      const data = await backend.myData()
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(blob)
+      link.download = `mis-datos-ofrenda-${inscription?.code ?? 'ofrenda'}.json`
+      link.click()
+      URL.revokeObjectURL(link.href)
+    } catch (err) {
+      setDataError(describeError(err))
+    }
   }
 
   async function send() {
@@ -97,6 +113,22 @@ export function MiInscripcion() {
           Esta inscripción no se puede modificar ni borrar desde tu cuenta. Si algo no está
           bien, escribe a la organización con el formulario de abajo.
         </p>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void downloadData()}
+            className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700"
+          >
+            Descargar mis datos
+          </button>
+          <span className="text-xs text-stone-500">
+            Un archivo JSON con tu cuenta, tu inscripción y tus solicitudes.
+          </span>
+        </div>
+        {dataError && (
+          <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{dataError}</p>
+        )}
       </div>
 
       <div className="rounded-2xl border border-stone-200 bg-white p-6">

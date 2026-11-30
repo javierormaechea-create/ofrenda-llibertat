@@ -519,4 +519,31 @@ export const demoBackend: Backend = {
     request.resolvedAt = new Date().toISOString()
     notify(state)
   },
+
+  async myData() {
+    const state = read()
+    const me = currentUser(state)
+    if (!me) throw new BackendError('LL403', 'Necesitas iniciar sesión.')
+    return {
+      exported_at: new Date().toISOString(),
+      account: { email: me.email, full_name: me.fullName },
+      inscriptions: state.inscriptions
+        .filter((i) => i.userEmail === me.email)
+        .map((i) => ({
+          code: i.code,
+          status: i.status,
+          created_at: i.createdAt,
+          zone: i.zoneName,
+          people: i.people.map((p) => ({ name: p.name, seat: p.seatLabel })),
+        })),
+      change_requests: state.requests
+        .filter((r) => r.userEmail === me.email)
+        .map((r) => ({ message: r.message, status: r.status, created_at: r.createdAt })),
+    }
+  },
+
+  async adminPurge() {
+    // En demo la edición siempre es la vigente: nada ha caducado todavía.
+    return []
+  },
 }

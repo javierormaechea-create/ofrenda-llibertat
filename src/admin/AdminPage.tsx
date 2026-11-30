@@ -9,6 +9,7 @@ import type {
   Plan,
   PlanSeat,
   PlanZone,
+  PurgeReport,
 } from '../lib/types'
 import { SeatMap } from '../plano/SeatMap'
 import { PersonDialog, type PersonDialogMode } from './PersonDialog'
@@ -40,6 +41,7 @@ export function AdminPage({
   const [newRowSeats, setNewRowSeats] = useState(6)
   const [zoneForRow, setZoneForRow] = useState(plan.zones[0]?.id ?? '')
   const [query, setQuery] = useState('')
+  const [purge, setPurge] = useState<PurgeReport[] | null>(null)
   const [dialog, setDialog] = useState<{
     mode: PersonDialogMode
     person: AdminPerson
@@ -581,6 +583,55 @@ export function AdminPage({
                 )}
               </tbody>
             </table>
+          </div>
+
+          <div className="mt-5 rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <h4 className="text-sm font-semibold text-stone-900">Purga de datos</h4>
+            <p className="mt-1 text-xs leading-relaxed text-stone-600">
+              La política de privacidad guarda los nombres de una edición hasta un año después
+              de su Ofrenda. «Comprobar» no borra nada; «Purgar» elimina los integrantes y las
+              solicitudes de esas ediciones y lo deja anotado en la auditoría.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run(async () => setPurge(await backend.adminPurge(false)))}
+                className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 disabled:opacity-60"
+              >
+                Comprobar
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      '¿Purgar los datos de las ediciones caducadas? Los nombres y las solicitudes se borran y no se pueden recuperar.',
+                    )
+                  ) {
+                    void run(async () => setPurge(await backend.adminPurge(true)))
+                  }
+                }}
+                className="rounded-lg bg-stone-800 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+              >
+                Purgar ahora
+              </button>
+            </div>
+            {purge &&
+              (purge.length === 0 ? (
+                <p className="mt-2 text-xs text-stone-500">
+                  No hay ediciones que hayan superado el año de conservación.
+                </p>
+              ) : (
+                <ul className="mt-2 space-y-0.5 text-xs text-stone-700">
+                  {purge.map((row) => (
+                    <li key={row.year}>
+                      {row.year}: {row.people} personas, {row.requests} solicitudes
+                    </li>
+                  ))}
+                </ul>
+              ))}
           </div>
         </section>
       )}

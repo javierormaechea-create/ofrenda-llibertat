@@ -6,6 +6,7 @@ import type {
   MyInscription,
   Person,
   Plan,
+  PurgeReport,
 } from './types'
 
 export class BackendError extends Error {
@@ -96,6 +97,8 @@ export type Backend = {
   releaseHolds: () => Promise<void>
   confirm: (seatIds: string[], people: Person[], key: string) => Promise<{ code: string }>
   myInscription: () => Promise<MyInscription | null>
+  /** Copia completa de los datos de la cuenta, para el derecho de acceso. */
+  myData: () => Promise<Record<string, unknown>>
   requestChange: (message: string) => Promise<void>
 
   adminAddRow: (zoneId: string, label: string, seats: number) => Promise<void>
@@ -115,4 +118,5 @@ export type Backend = {
   adminSetUserActive: (userId: string, active: boolean) => Promise<void>
   adminListRequests: () => Promise<AdminRequest[]>
   adminResolveRequest: (requestId: string, status: 'done' | 'rejected') => Promise<void>
+  adminPurge: (apply: boolean) => Promise<PurgeReport[]>
 }

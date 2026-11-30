@@ -115,4 +115,6 @@ export type AdminRequest = {
   resolvedAt: string | null
 }
 
+export type PurgeReport = { year: number; people: number; requests: number }
+
 export type SeatState = 'free' | 'selected' | 'mine' | 'held' | 'taken' | 'blocked'

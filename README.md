@@ -15,7 +15,7 @@ npm run dev
 Sin credenciales la app arranca en **modo demo**: los datos viven en el navegador y no hace falta ningún servicio. Entra con cualquier email y contraseña; `admin@falla.test` abre el panel de administración.
 
 ```bash
-npm test        # 32 pruebas del núcleo contra Postgres real (PGlite)
+npm test        # 38 pruebas del núcleo contra Postgres real (PGlite)
 npm run build   # typecheck + build de producción
 ```
 
@@ -65,6 +65,11 @@ Las pruebas **no necesitan Docker**: PGlite es Postgres compilado a WebAssembly.
 - La reserva es una transacción: `UNIQUE (participant.seat_id)` impide que dos personas ocupen la misma plaza, aunque lleguen en el mismo milisegundo.
 - El rol nunca se lee de los metadatos del registro: nace `fallero` y solo lo cambia `admin_set_role`.
 - La `anon key` es pública por diseño. La `service_role` no se usa en el navegador ni se guarda en el repositorio.
+
+## Privacidad: lo que la política promete, hecho
+
+- **Descargar mis datos.** `my_data()` devuelve la cuenta, la inscripción con sus personas, las solicitudes y la versión de consentimiento, y «Mi inscripción» lo baja como JSON. Es el derecho de acceso y portabilidad cubierto sin escribir a nadie.
+- **Purga al año.** Una edición caduca el 31 de diciembre de su año más un año. Desde el panel (pestaña *Cuentas*) se comprueba cuánto se llevaría la purga y se aplica: borra integrantes y solicitudes de esas ediciones, deja el resguardo como estadística y anota la operación en la auditoría. No depende de `cron`.
 
 ## Estructura
 
