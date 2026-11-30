@@ -1,0 +1,161 @@
+import { useCallback, useEffect, useState } from 'react'
+import { AuthProvider } from './auth/AuthProvider'
+import { useAuth } from './auth/AuthContext'
+import { LoginScreen } from './auth/LoginScreen'
+import { PlanPage } from './plano/PlanPage'
+import { MiInscripcion } from './mi/MiInscripcion'
+import { AdminPage } from './admin/AdminPage'
+import { describeError } from './lib/backend'
+import type { Plan } from './lib/types'
+
+type Tab = 'plano' | 'mi' | 'admin'
+
+export function App() {
+  return (
+    <AuthProvider>
+      <Shell />
+    </AuthProvider>
+  )
+}
+
+function Shell() {
+  const { backend, user, loading } = useAuth()
+  const [tab, setTab] = useState<Tab>('plano')
+  const [plan, setPlan] = useState<Plan | null>(null)
+  const [error, setError] = useState('')
+
+  const loadPlan = useCallback(async () => {
+    try {
+      const next = await backend.loadPlan()
+      setPlan(next)
+      setError('')
+    } catch (err) {
+      setError(describeError(err))
+    }
+  }, [backend])
+
+  useEffect(() => {
+    if (user) void loadPlan()
+  }, [user, loadPlan])
+
+  // Actualización en vivo (Realtime en Supabase; en demo, al confirmar ya se refresca)
+  useEffect(() => {
+    if (!user) return
+    let timer: number | undefined
+    const unsubscribe = backend.subscribePlan(() => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => void loadPlan(), 800)
+    })
+    return () => {
+      window.clearTimeout(timer)
+      unsubscribe()
+    }
+  }, [user, backend, loadPlan])
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-stone-500">
+        Cargando…
+      </div>
+    )
+  }
+
+  if (!user) return <LoginScreen />
+
+  async function signOut() {
+    await backend.signOut()
+    setPlan(null)
+    setTab('plano')
+  }
+
+  return (
+    <div className="min-h-screen pb-16">
+      {backend.mode === 'demo' && (
+        <p className="bg-amber-100 px-4 py-1.5 text-center text-xs text-amber-900 no-print">
+          Modo demo: los datos viven solo en este navegador. Conecta Supabase en{' '}
+          <code>.env</code> para usar la base real.
+        </p>
+      )}
+
+      <header className="border-b border-stone-200 bg-white no-print">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#8a1c2b] text-sm font-bold text-white">
+              FL
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-stone-900">Ofrenda de Flores</p>
+              <p className="text-xs text-stone-500">Falla Llibertat · Valencia</p>
+            </div>
+          </div>
+
+          <nav className="flex items-center gap-1 rounded-lg bg-stone-100 p-1 text-sm">
+            <TabButton active={tab === 'plano'} onClick={() => setTab('plano')}>
+              Plano
+            </TabButton>
+            <TabButton active={tab === 'mi'} onClick={() => setTab('mi')}>
+              Mi inscripción
+            </TabButton>
+            {plan?.isAdmin && (
+              <TabButton active={tab === 'admin'} onClick={() => setTab('admin')}>
+                Administración
+              </TabButton>
+            )}
+          </nav>
+
+          <div className="flex items-center gap-3 text-xs text-stone-600">
+            <span className="hidden sm:inline">{user.fullName || user.email}</span>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="rounded-lg border border-stone-300 px-2.5 py-1.5 font-medium text-stone-700"
+            >
+              Salir
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-6">
+        {error && (
+          <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+        )}
+
+        {!plan && !error && <p className="text-sm text-stone-500">Cargando el plano…</p>}
+
+        {plan && tab === 'plano' && <PlanPage plan={plan} onRefresh={loadPlan} />}
+        {plan && tab === 'mi' && <MiInscripcion />}
+        {plan && tab === 'admin' && plan.isAdmin && (
+          <AdminPage plan={plan} onRefresh={loadPlan} />
+        )}
+      </main>
+
+      <footer className="mx-auto max-w-6xl px-4 pb-8 text-center text-xs text-stone-400 no-print">
+        Plazas de la Ofrenda · {plan?.edition.year ?? ''} · Datos tratados según la política de
+        privacidad de la comisión
+      </footer>
+    </div>
+  )
+}
+
+function TabButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean
+  onClick: () => void
+  children: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-md px-3 py-1.5 font-medium transition ${
+        active ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'
+      }`}
+    >
+      {children}
+    </button>
+  )
+}

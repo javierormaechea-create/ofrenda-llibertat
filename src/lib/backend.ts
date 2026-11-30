@@ -1,0 +1,89 @@
+import type {
+  AdminInscription,
+  AuthUser,
+  MyInscription,
+  Person,
+  Plan,
+} from './types'
+
+export class BackendError extends Error {
+  code: string
+
+  constructor(code: string, message: string) {
+    super(message)
+    this.code = code
+    this.name = 'BackendError'
+  }
+}
+
+/** Traduce los códigos SQLSTATE de las funciones a algo que entienda una persona. */
+export function describeError(error: unknown): string {
+  if (error instanceof BackendError) return error.message
+  const err = error as { code?: string; message?: string }
+  const code = err?.code ?? ''
+  const message = err?.message ?? ''
+
+  if (message.includes('already_inscribed') || code === 'LL409') {
+    if (message.includes('already_inscribed')) {
+      return 'Ya tienes una inscripción confirmada en esta edición. Puedes consultarla en "Mi inscripción".'
+    }
+    return 'Alguien acaba de ocupar una de las plazas. Hemos actualizado el plano: elige otras.'
+  }
+  if (message.includes('hold_expired') || code === 'LL410') {
+    return 'Tu reserva temporal caducó mientras rellenabas los datos. Vuelve a elegir las plazas; no hemos perdido nada de lo que escribiste.'
+  }
+  if (message.includes('cross_zone')) return 'Todas las plazas deben ser de la misma zona.'
+  if (message.includes('too_many')) return 'No puedes inscribir a más de 5 personas por cuenta.'
+  if (message.includes('seat_blocked')) return 'Esa plaza está bloqueada por la organización.'
+  if (message.includes('edition_closed')) return 'Las inscripciones de esta edición están cerradas.'
+  if (message.includes('seats_occupied')) {
+    return 'No se puede reducir: una de las plazas que se quitarían está ocupada. Reubica antes a esa persona.'
+  }
+  if (message.includes('last_admin')) return 'No puedes dejar la comisión sin ningún administrador activo.'
+  if (message.includes('account_disabled')) return 'Tu cuenta está desactivada. Habla con la organización.'
+  if (code === 'LL403' || message.includes('forbidden')) return 'No tienes permiso para hacer eso.'
+  if (code === '42501' || message.includes('permission denied')) {
+    return 'No tienes permiso para ver esos datos.'
+  }
+  if (message.includes('Invalid login credentials')) return 'Email o contraseña incorrectos.'
+  if (message.includes('Email not confirmed')) {
+    return 'Todavía no has confirmado tu email. Revisa el correo que te enviamos.'
+  }
+  if (message.includes('already registered')) return 'Ese email ya tiene cuenta. Prueba a entrar.'
+  if (message.includes('Password should be')) return 'La contraseña debe tener al menos 6 caracteres.'
+  if (message.includes('over_email_send_rate_limit') || message.includes('rate limit')) {
+    return 'Se han enviado demasiados correos en la última hora. Inténtalo más tarde.'
+  }
+  return message || 'Ha ocurrido un error inesperado. Inténtalo de nuevo.'
+}
+
+export type Backend = {
+  mode: 'supabase' | 'demo'
+  getSession: () => Promise<AuthUser | null>
+  onAuthChange: (callback: (user: AuthUser | null) => void) => () => void
+  signIn: (email: string, password: string) => Promise<void>
+  signUp: (
+    email: string,
+    password: string,
+    fullName: string,
+  ) => Promise<{ needsConfirmation: boolean }>
+  signInWithGoogle: () => Promise<void>
+  signOut: () => Promise<void>
+  sendReset: (email: string) => Promise<void>
+
+  loadPlan: () => Promise<Plan>
+  subscribePlan: (onChange: () => void) => () => void
+  holdSeats: (seatIds: string[]) => Promise<{ expiresAt: string }>
+  releaseHolds: () => Promise<void>
+  confirm: (seatIds: string[], people: Person[], key: string) => Promise<{ code: string }>
+  myInscription: () => Promise<MyInscription | null>
+  requestChange: (message: string) => Promise<void>
+
+  adminAddRow: (zoneId: string, label: string, seats: number) => Promise<void>
+  adminSetRowSeats: (rowId: string, seats: number) => Promise<void>
+  adminDeleteRow: (rowId: string) => Promise<void>
+  adminBlockSeat: (seatId: string, blocked: boolean, reason: string) => Promise<void>
+  adminCancelInscription: (id: string) => Promise<void>
+  adminSetEditionStatus: (status: 'draft' | 'open' | 'closed') => Promise<void>
+  adminListInscriptions: () => Promise<AdminInscription[]>
+}

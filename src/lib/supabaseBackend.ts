@@ -1,0 +1,385 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type {
+  AdminInscription,
+  MyInscription,
+  Plan,
+  PlanSeat,
+  PlanZone,
+} from './types'
+import { BackendError, describeError, type Backend } from './backend'
+
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
+const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+
+export const supabaseConfigured = Boolean(url && anonKey)
+
+const client: SupabaseClient | null = supabaseConfigured
+  ? createClient(url as string, anonKey as string, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    })
+  : null
+
+function db(): SupabaseClient {
+  if (!client) throw new BackendError('NO_CLIENT', 'Supabase no está configurado.')
+  return client
+}
+
+function fail(error: unknown): never {
+  throw new BackendError(
+    (error as { code?: string })?.code ?? 'UNKNOWN',
+    describeError(error),
+  )
+}
+
+type SeatRow = {
+  seat_id: string
+  position: number
+  blocked: boolean
+  block_reason: string | null
+  row_id: string
+  row_label: string
+  row_order: number
+  gap_after: number | string
+  zone_id: string
+  zone_name: string
+  zone_slug: string
+  color_bg: string
+  zone_order: number
+  participant_id: string | null
+  first_name: string | null
+  last_name1: string | null
+  last_name2: string | null
+  hold_user_id: string | null
+  hold_expires: string | null
+}
+
+const fullName = (first: string | null, l1: string | null, l2: string | null) =>
+  [first, l1, l2].filter(Boolean).join(' ').trim() || null
+
+export const supabaseBackend: Backend = {
+  mode: 'supabase',
+
+  async getSession() {
+    const { data } = await db().auth.getUser()
+    if (!data.user) return null
+    const { data: profile } = await db()
+      .from('profile')
+      .select('full_name')
+      .eq('id', data.user.id)
+      .maybeSingle()
+    return {
+      id: data.user.id,
+      email: data.user.email ?? '',
+      fullName: (profile as { full_name?: string } | null)?.full_name ?? '',
+    }
+  },
+
+  onAuthChange(callback) {
+    const { data } = db().auth.onAuthStateChange(() => {
+      void this.getSession().then(callback)
+    })
+    return () => data.subscription.unsubscribe()
+  },
+
+  async signIn(email, password) {
+    const { error } = await db().auth.signInWithPassword({ email, password })
+    if (error) fail(error)
+  },
+
+  async signUp(email, password, name) {
+    const { data, error } = await db().auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: name } },
+    })
+    if (error) fail(error)
+    return { needsConfirmation: !data.session }
+  },
+
+  async signInWithGoogle() {
+    const { error } = await db().auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin + window.location.pathname },
+    })
+    if (error) fail(error)
+  },
+
+  async signOut() {
+    await db().auth.signOut()
+  },
+
+  async sendReset(email) {
+    const { error } = await db().auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin + window.location.pathname,
+    })
+    if (error) fail(error)
+  },
+
+  async loadPlan(): Promise<Plan> {
+    const { data: editions, error } = await db()
+      .from('edition')
+      .select('*')
+      .order('year', { ascending: false })
+    if (error) fail(error)
+    const editions_ = (editions ?? []) as Array<Record<string, unknown>>
+    const editionRow =
+      editions_.find((e) => e.status === 'open') ?? editions_[0]
+    if (!editionRow) throw new BackendError('NO_EDITION', 'Todavía no hay ninguna edición creada.')
+
+    const [{ data: me }, { data: seats, error: seatsError }] = await Promise.all([
+      db().from('profile').select('role').eq('id', (await db().auth.getUser()).data.user?.id ?? '').maybeSingle(),
+      db().from('seat_map').select('*').eq('edition_id', editionRow.id as string).order('zone_order'),
+    ])
+    if (seatsError) fail(seatsError)
+
+    const byZone = new Map<string, PlanZone>()
+    const byRow = new Map<string, PlanZone['rows'][number]>()
+
+    for (const raw of (seats ?? []) as SeatRow[]) {
+      let zone = byZone.get(raw.zone_id)
+      if (!zone) {
+        zone = {
+          id: raw.zone_id,
+          name: raw.zone_name,
+          slug: raw.zone_slug,
+          colorBg: raw.color_bg,
+          colorFg: '#1c1917',
+          sortOrder: raw.zone_order,
+          rows: [],
+        }
+        byZone.set(raw.zone_id, zone)
+      }
+      let row = byRow.get(raw.row_id)
+      if (!row) {
+        row = {
+          id: raw.row_id,
+          label: raw.row_label,
+          sortOrder: raw.row_order,
+          gapAfter: Number(raw.gap_after ?? 3),
+          seats: [],
+        }
+        byRow.set(raw.row_id, row)
+        zone.rows.push(row)
+      }
+      const seat: PlanSeat = {
+        seatId: raw.seat_id,
+        position: raw.position,
+        rowId: raw.row_id,
+        rowLabel: raw.row_label,
+        zoneId: raw.zone_id,
+        zoneName: raw.zone_name,
+        zoneSlug: raw.zone_slug,
+        colorBg: raw.color_bg,
+        colorFg: '#1c1917',
+        blocked: raw.blocked,
+        blockReason: raw.block_reason,
+        participantId: raw.participant_id,
+        name: fullName(raw.first_name, raw.last_name1, raw.last_name2),
+        holdUserId: raw.hold_user_id,
+        holdExpires: raw.hold_expires,
+      }
+      row.seats.push(seat)
+    }
+
+    const zones = [...byZone.values()]
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((zone) => ({
+        ...zone,
+        rows: zone.rows
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+          .map((row) => ({
+            ...row,
+            seats: row.seats.sort((a, b) => a.position - b.position),
+          })),
+      }))
+
+    return {
+      edition: {
+        id: editionRow.id as string,
+        year: editionRow.year as number,
+        title: editionRow.title as string,
+        status: editionRow.status as Plan['edition']['status'],
+        maxPerUser: editionRow.max_per_user as number,
+        sameZoneRule: Boolean(editionRow.same_zone_rule),
+      },
+      zones,
+      isAdmin: (me as { role?: string } | null)?.role === 'admin',
+    }
+  },
+
+  subscribePlan(onChange) {
+    const channel = db()
+      .channel('plano')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'participant' }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'seat_hold' }, onChange)
+      .subscribe()
+    return () => {
+      void db().removeChannel(channel)
+    }
+  },
+
+  async holdSeats(seatIds) {
+    const plan = await this.loadPlan()
+    const { data, error } = await db().rpc('hold_seats', {
+      p_seat_ids: seatIds,
+      p_edition: plan.edition.id,
+    })
+    if (error) fail(error)
+    const rows = (data ?? []) as Array<{ expires_at: string }>
+    if (rows.length === 0) throw new BackendError('LL409', describeError({ code: 'LL409' }))
+    return { expiresAt: rows[0].expires_at }
+  },
+
+  async releaseHolds() {
+    const { error } = await db().rpc('release_my_holds')
+    if (error) fail(error)
+  },
+
+  async confirm(seatIds, people, key) {
+    const plan = await this.loadPlan()
+    const { data, error } = await db().rpc('confirm_inscription', {
+      p_seat_ids: seatIds,
+      p_people: people.map((p) => ({
+        seat_id: p.seatId,
+        first_name: p.firstName,
+        last_name1: p.lastName1,
+        last_name2: p.lastName2 || null,
+        is_holder: p.isHolder,
+      })),
+      p_edition: plan.edition.id,
+      p_key: key,
+    })
+    if (error) fail(error)
+    const rows = (data ?? []) as Array<{ code: string }>
+    return { code: rows[0]?.code ?? '' }
+  },
+
+  async myInscription(): Promise<MyInscription | null> {
+    const { data, error } = await db()
+      .from('inscription')
+      .select(
+        'id, code, created_at, zone:zone_id(name), participant(first_name, last_name1, last_name2, is_holder, seat:seat_id(position, seat_row:row_id(label)))',
+      )
+      .eq('status', 'confirmed')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (error) fail(error)
+    if (!data) return null
+    const row = data as unknown as {
+      id: string
+      code: string
+      created_at: string
+      zone: { name: string } | null
+      participant: Array<{
+        first_name: string
+        last_name1: string
+        last_name2: string | null
+        seat: { position: number; seat_row: { label: string } | null } | null
+      }>
+    }
+    return {
+      id: row.id,
+      code: row.code,
+      createdAt: row.created_at,
+      zoneName: row.zone?.name ?? '',
+      people: (row.participant ?? []).map((p) => ({
+        name: [p.first_name, p.last_name1, p.last_name2].filter(Boolean).join(' '),
+        seatLabel: `${p.seat?.seat_row?.label ?? ''} · ${p.seat?.position ?? ''}`,
+      })),
+    }
+  },
+
+  async requestChange(message) {
+    const mine = await this.myInscription()
+    if (!mine) throw new BackendError('NO_INSCRIPTION', 'No tienes inscripción activa.')
+    const { error } = await db().rpc('create_change_request', {
+      p_inscription: mine.id,
+      p_message: message,
+    })
+    if (error) fail(error)
+  },
+
+  async adminAddRow(zoneId, label, seats) {
+    const { error } = await db().rpc('admin_add_row', {
+      p_zone: zoneId,
+      p_label: label,
+      p_seats: seats,
+      p_gap: 3,
+      p_sort: null,
+    })
+    if (error) fail(error)
+  },
+
+  async adminSetRowSeats(rowId, seats) {
+    const { error } = await db().rpc('admin_set_row_seats', { p_row: rowId, p_seats: seats })
+    if (error) fail(error)
+  },
+
+  async adminDeleteRow(rowId) {
+    const { error } = await db().rpc('admin_delete_row', { p_row: rowId })
+    if (error) fail(error)
+  },
+
+  async adminBlockSeat(seatId, blocked, reason) {
+    const { error } = await db().rpc('admin_block_seat', {
+      p_seat: seatId,
+      p_blocked: blocked,
+      p_reason: reason,
+    })
+    if (error) fail(error)
+  },
+
+  async adminCancelInscription(id) {
+    const { error } = await db().rpc('admin_cancel_inscription', { p_inscription: id })
+    if (error) fail(error)
+  },
+
+  async adminSetEditionStatus(status) {
+    const plan = await this.loadPlan()
+    const { error } = await db().rpc('admin_set_edition_status', {
+      p_edition: plan.edition.id,
+      p_status: status,
+    })
+    if (error) fail(error)
+  },
+
+  async adminListInscriptions(): Promise<AdminInscription[]> {
+    const { data, error } = await db()
+      .from('inscription')
+      .select(
+        'id, code, created_at, status, review_flag, user:user_id(full_name, email), zone:zone_id(name), participant(first_name, last_name1, last_name2, seat:seat_id(position, seat_row:row_id(label)))',
+      )
+      .order('created_at', { ascending: false })
+    if (error) fail(error)
+    const rows = (data ?? []) as unknown as Array<{
+      id: string
+      code: string
+      created_at: string
+      status: 'confirmed' | 'cancelled'
+      review_flag: boolean
+      user: { full_name: string; email: string } | null
+      zone: { name: string } | null
+      participant: Array<{
+        first_name: string
+        last_name1: string
+        last_name2: string | null
+        seat: { position: number; seat_row: { label: string } | null } | null
+      }>
+    }>
+    return rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      createdAt: row.created_at,
+      status: row.status,
+      reviewFlag: row.review_flag,
+      userEmail: row.user?.email ?? '',
+      userName: row.user?.full_name ?? '',
+      zoneName: row.zone?.name ?? '',
+      people: (row.participant ?? []).map((p) => ({
+        name: [p.first_name, p.last_name1, p.last_name2].filter(Boolean).join(' '),
+        seatLabel: `${p.seat?.seat_row?.label ?? ''} · ${p.seat?.position ?? ''}`,
+      })),
+    }))
+  },
+}

@@ -1,0 +1,500 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '../auth/AuthContext'
+import { BackendError, describeError } from '../lib/backend'
+import type { Person, Plan, PlanSeat } from '../lib/types'
+import { SeatMap, seatState } from './SeatMap'
+import { Receipt } from './Receipt'
+
+type Step = 'select' | 'people' | 'review'
+
+function findSeat(plan: Plan, id: string): PlanSeat | undefined {
+  for (const zone of plan.zones) {
+    for (const row of zone.rows) {
+      const seat = row.seats.find((s) => s.seatId === id)
+      if (seat) return seat
+    }
+  }
+  return undefined
+}
+
+export function PlanPage({
+  plan,
+  onRefresh,
+}: {
+  plan: Plan
+  onRefresh: () => Promise<void>
+}) {
+  const { backend, user } = useAuth()
+  const [selected, setSelected] = useState<string[]>([])
+  const [step, setStep] = useState<Step>('select')
+  const [people, setPeople] = useState<Person[]>([])
+  const [expiresAt, setExpiresAt] = useState<string | null>(null)
+  const [remaining, setRemaining] = useState(0)
+  const [accepted, setAccepted] = useState(false)
+  const [modal, setModal] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [detail, setDetail] = useState<PlanSeat | null>(null)
+  const [receipt, setReceipt] = useState<{ code: string; people: Person[] } | null>(null)
+  const [key] = useState(() => crypto.randomUUID())
+
+  const max = plan.edition.maxPerUser
+  const selectedSeats = useMemo(
+    () => selected.map((id) => findSeat(plan, id)).filter((s): s is PlanSeat => Boolean(s)),
+    [plan, selected],
+  )
+
+  // Cuenta atrás de la retención
+  useEffect(() => {
+    if (!expiresAt) return
+    const tick = () => {
+      const left = Math.max(0, new Date(expiresAt).getTime() - Date.now())
+      setRemaining(Math.floor(left / 1000))
+    }
+    tick()
+    const timer = window.setInterval(tick, 1000)
+    return () => window.clearInterval(timer)
+  }, [expiresAt])
+
+  // Si otra persona ocupa una plaza que tenías seleccionada, la quitamos
+  useEffect(() => {
+    if (step !== 'select' || selected.length === 0) return
+    const gone = selected.filter((id) => {
+      const seat = findSeat(plan, id)
+      return !seat || seat.participantId || seat.blocked
+    })
+    if (gone.length > 0) {
+      setSelected((current) => current.filter((id) => !gone.includes(id)))
+      setError('Alguien acaba de ocupar una de las plazas que habías elegido. Elige otra.')
+    }
+  }, [plan, step, selected])
+
+  const clock = `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(
+    remaining % 60,
+  ).padStart(2, '0')}`
+
+  function toggle(seat: PlanSeat) {
+    setError('')
+    const state = seatState(seat, selected, user?.id ?? null)
+    if (state === 'taken' || state === 'blocked' || state === 'held') {
+      setDetail(seat)
+      return
+    }
+    if (state === 'selected') {
+      setSelected((current) => current.filter((id) => id !== seat.seatId))
+      return
+    }
+    if (selected.length >= max) {
+      setError(`Puedes elegir como máximo ${max} plazas por inscripción.`)
+      return
+    }
+    const currentZone = selected.length ? findSeat(plan, selected[0])?.zoneId : undefined
+    if (plan.edition.sameZoneRule && currentZone && currentZone !== seat.zoneId) {
+      setError('Todas las plazas deben ser de la misma zona. Quita las anteriores o elige aquí.')
+      return
+    }
+    setSelected((current) => [...current, seat.seatId])
+  }
+
+  async function startPeople() {
+    if (selected.length === 0) {
+      setError('Elige al menos una plaza en el plano.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const hold = await backend.holdSeats(selected)
+      setExpiresAt(hold.expiresAt)
+
+      const parts = (user?.fullName ?? '').trim().split(/\s+/)
+      const holder: Pick<Person, 'firstName' | 'lastName1' | 'lastName2'> = {
+        firstName: parts[0] ?? '',
+        lastName1: parts[1] ?? '',
+        lastName2: parts.slice(2).join(' '),
+      }
+      setPeople(
+        selected.map((seatId, index) => ({
+          seatId,
+          firstName: index === 0 ? holder.firstName : '',
+          lastName1: index === 0 ? holder.lastName1 : '',
+          lastName2: index === 0 ? holder.lastName2 : '',
+          isHolder: index === 0,
+        })),
+      )
+      setStep('people')
+    } catch (err) {
+      setError(describeError(err))
+      await onRefresh()
+      setSelected([])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function updatePerson(index: number, field: keyof Person, value: string) {
+    setPeople((current) =>
+      current.map((person, i) => (i === index ? { ...person, [field]: value } : person)),
+    )
+  }
+
+  function goReview() {
+    const incomplete = people.some(
+      (person) => !person.firstName.trim() || !person.lastName1.trim(),
+    )
+    if (incomplete) {
+      setError('Cada persona necesita nombre y primer apellido.')
+      return
+    }
+    setError('')
+    setStep('review')
+  }
+
+  async function confirm() {
+    setBusy(true)
+    setError('')
+    try {
+      const result = await backend.confirm(selected, people, key)
+      setReceipt({ code: result.code, people })
+      setModal(false)
+      setStep('select')
+      setPeople([])
+      setSelected([])
+      setAccepted(false)
+      setExpiresAt(null)
+      await onRefresh()
+    } catch (err) {
+      setError(describeError(err))
+      setModal(false)
+      if (
+        err instanceof BackendError &&
+        (err.code === 'LL409' || err.code === 'LL410')
+      ) {
+        setStep('select')
+        setSelected([])
+        setAccepted(false)
+        await onRefresh()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (receipt) {
+    return (
+      <Receipt
+        code={receipt.code}
+        people={receipt.people}
+        plan={plan}
+        onDone={() => setReceipt(null)}
+        onRefresh={onRefresh}
+      />
+    )
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <section>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-stone-900">{plan.edition.title}</h2>
+            <p className="text-sm text-stone-600">
+              {plan.zones.reduce(
+                (sum, zone) =>
+                  sum +
+                  zone.rows.reduce(
+                    (count, row) =>
+                      count +
+                      row.seats.filter(
+                        (seat) => !seat.participantId && !seat.blocked && !seat.holdUserId,
+                      ).length,
+                    0,
+                  ),
+                0,
+              )}{' '}
+              plazas libres · máximo {max} por inscripción
+            </p>
+          </div>
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-semibold ${
+              plan.edition.status === 'open'
+                ? 'bg-emerald-100 text-emerald-800'
+                : 'bg-stone-200 text-stone-700'
+            }`}
+          >
+            {plan.edition.status === 'open' ? 'Inscripciones abiertas' : 'Inscripciones cerradas'}
+          </span>
+        </div>
+
+        <SeatMap plan={plan} userId={user?.id ?? null} selected={selected} onSeatClick={toggle} />
+
+        {detail && (
+          <div className="mt-3 rounded-xl border border-stone-200 bg-white p-3 text-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-semibold text-stone-900">
+                  {detail.name ?? (detail.blocked ? 'Plaza bloqueada' : 'Plaza retenida')}
+                </p>
+                <p className="text-stone-600">
+                  {detail.zoneName} · {detail.rowLabel} · plaza {detail.position}
+                </p>
+                {detail.blocked && detail.blockReason && (
+                  <p className="mt-1 text-stone-500">Motivo: {detail.blockReason}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetail(null)}
+                className="text-stone-400 hover:text-stone-700"
+                aria-label="Cerrar detalle"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+        <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold text-stone-900">
+              {step === 'select' && 'Tu selección'}
+              {step === 'people' && 'Datos de los integrantes'}
+              {step === 'review' && 'Revisión final'}
+            </h3>
+            {step === 'select' ? (
+              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-700">
+                {selected.length}/{max}
+              </span>
+            ) : (
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                  remaining > 60 ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-900'
+                }`}
+              >
+                {clock}
+              </span>
+            )}
+          </div>
+
+          {error && (
+            <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+          )}
+
+          {step === 'select' && (
+            <>
+              {selectedSeats.length === 0 ? (
+                <p className="mt-3 text-sm leading-relaxed text-stone-600">
+                  Pulsa una plaza verde para elegirla. Pasa el ratón (o toca) sobre una plaza
+                  roja para ver quién la ocupa. Todas las plazas deben ser de la misma zona.
+                </p>
+              ) : (
+                <ul className="mt-3 space-y-1.5 text-sm">
+                  {selectedSeats.map((seat) => (
+                    <li key={seat.seatId} className="flex items-center justify-between gap-2">
+                      <span className="text-stone-700">
+                        {seat.zoneName} · {seat.rowLabel} · {seat.position}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => toggle(seat)}
+                        className="text-xs text-stone-500 underline-offset-2 hover:underline"
+                      >
+                        quitar
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <button
+                type="button"
+                onClick={() => void startPeople()}
+                disabled={busy || plan.edition.status !== 'open'}
+                className="mt-4 w-full rounded-lg bg-[#8a1c2b] px-4 py-2.5 font-semibold text-white transition hover:bg-[#6b1421] disabled:opacity-50"
+              >
+                {busy ? 'Reteniendo plazas…' : 'Continuar'}
+              </button>
+            </>
+          )}
+
+          {step === 'people' && (
+            <>
+              {remaining <= 0 && (
+                <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  La reserva temporal ha caducado. Vuelve a elegir las plazas.
+                </p>
+              )}
+              <div className="mt-3 space-y-3">
+                {people.map((person, index) => {
+                  const seat = findSeat(plan, person.seatId)
+                  return (
+                    <div key={person.seatId} className="rounded-xl bg-stone-50 p-3">
+                      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">
+                        {person.isHolder ? 'Titular · ' : ''}
+                        {seat ? `${seat.zoneName} · ${seat.rowLabel} · ${seat.position}` : ''}
+                      </p>
+                      <div className="grid gap-2">
+                        <input
+                          value={person.firstName}
+                          onChange={(e) => updatePerson(index, 'firstName', e.target.value)}
+                          placeholder="Nombre"
+                          aria-label="Nombre"
+                          className="rounded-lg border border-stone-300 px-2.5 py-1.5"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            value={person.lastName1}
+                            onChange={(e) => updatePerson(index, 'lastName1', e.target.value)}
+                            placeholder="Primer apellido"
+                            aria-label="Primer apellido"
+                            className="rounded-lg border border-stone-300 px-2.5 py-1.5"
+                          />
+                          <input
+                            value={person.lastName2}
+                            onChange={(e) => updatePerson(index, 'lastName2', e.target.value)}
+                            placeholder="Segundo apellido"
+                            aria-label="Segundo apellido (opcional)"
+                            className="rounded-lg border border-stone-300 px-2.5 py-1.5"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+              <p className="mt-3 text-xs text-stone-500">
+                Si inscribes a menores, declaras ser su padre, madre o tutor legal.
+              </p>
+              <div className="mt-4 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStep('select')}
+                  className="flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium text-stone-700"
+                >
+                  Volver
+                </button>
+                <button
+                  type="button"
+                  onClick={goReview}
+                  className="flex-1 rounded-lg bg-[#8a1c2b] px-3 py-2 text-sm font-semibold text-white hover:bg-[#6b1421]"
+                >
+                  Revisar
+                </button>
+              </div>
+            </>
+          )}
+
+          {step === 'review' && (
+            <>
+              <table className="mt-3 w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs uppercase tracking-wide text-stone-500">
+                    <th className="pb-2">Persona</th>
+                    <th className="pb-2">Plaza</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {people.map((person) => {
+                    const seat = findSeat(plan, person.seatId)
+                    return (
+                      <tr key={person.seatId}>
+                        <td className="py-2 pr-2 text-stone-800">
+                          {[person.firstName, person.lastName1, person.lastName2]
+                            .filter(Boolean)
+                            .join(' ')}
+                        </td>
+                        <td className="py-2 text-stone-600">
+                          {seat ? `${seat.rowLabel} · ${seat.position}` : ''}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+
+              <label className="mt-4 flex items-start gap-2 text-sm text-stone-700">
+                <input
+                  type="checkbox"
+                  checked={accepted}
+                  onChange={(e) => setAccepted(e.target.checked)}
+                  className="mt-0.5 h-4 w-4"
+                />
+                <span>
+                  He revisado los nombres y las posiciones seleccionadas y confirmo que los
+                  datos son correctos.
+                </span>
+              </label>
+
+              <button
+                type="button"
+                disabled={!accepted || remaining <= 0}
+                onClick={() => setModal(true)}
+                className="mt-4 w-full rounded-lg bg-[#8a1c2b] px-4 py-2.5 font-semibold text-white transition hover:bg-[#6b1421] disabled:opacity-50"
+              >
+                Confirmar inscripción
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep('people')}
+                className="mt-2 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium text-stone-700"
+              >
+                Volver y revisar
+              </button>
+            </>
+          )}
+        </div>
+
+        <p className="px-1 text-xs leading-relaxed text-stone-500">
+          Las plazas se retienen 10 minutos mientras rellenas los datos. Una vez confirmada,
+          la inscripción solo puede modificarla la organización.
+        </p>
+      </aside>
+
+      {modal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+          >
+            <h3 id="confirm-title" className="text-lg font-bold text-stone-900">
+              ¿Estás seguro de confirmar la inscripción?
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-stone-600">
+              Una vez confirmada, no podrás modificarla ni eliminarla. Si necesitas un cambio,
+              tendrás que solicitarlo a la organización.
+            </p>
+            <ul className="mt-3 space-y-1 text-sm text-stone-700">
+              {people.map((person) => (
+                <li key={person.seatId}>
+                  {[person.firstName, person.lastName1, person.lastName2]
+                    .filter(Boolean)
+                    .join(' ')}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => setModal(false)}
+                className="flex-1 rounded-lg border border-stone-300 px-4 py-2.5 font-medium text-stone-700"
+              >
+                Volver y revisar
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirm()}
+                disabled={busy}
+                className="flex-1 rounded-lg bg-[#8a1c2b] px-4 py-2.5 font-semibold text-white hover:bg-[#6b1421] disabled:opacity-60"
+              >
+                {busy ? 'Confirmando…' : 'Confirmar inscripción'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,136 @@
+import { useEffect, useState } from 'react'
+import { useAuth } from '../auth/AuthContext'
+import { describeError } from '../lib/backend'
+import type { MyInscription } from '../lib/types'
+
+export function MiInscripcion() {
+  const { backend } = useAuth()
+  const [inscription, setInscription] = useState<MyInscription | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [message, setMessage] = useState('')
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    void backend
+      .myInscription()
+      .then((result) => {
+        if (active) setInscription(result)
+      })
+      .catch((err) => {
+        if (active) setError(describeError(err))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [backend])
+
+  if (loading) return <p className="text-sm text-stone-500">Cargando tu inscripción…</p>
+
+  if (!inscription) {
+    return (
+      <div className="mx-auto max-w-xl rounded-2xl border border-stone-200 bg-white p-6 text-center">
+        <h2 className="text-lg font-bold text-stone-900">Todavía no tienes inscripción</h2>
+        <p className="mt-2 text-sm text-stone-600">
+          Cuando confirmes tus plazas aparecerán aquí, con su código de resguardo.
+        </p>
+      </div>
+    )
+  }
+
+  async function send() {
+    setError('')
+    try {
+      await backend.requestChange(message)
+      setSent(true)
+      setMessage('')
+    } catch (err) {
+      setError(describeError(err))
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#8a1c2b]">
+              Mi inscripción
+            </p>
+            <h2 className="mt-1 text-2xl font-bold text-stone-900">{inscription.code}</h2>
+            <p className="text-sm text-stone-600">
+              Zona {inscription.zoneName} ·{' '}
+              {new Date(inscription.createdAt).toLocaleDateString('es-ES', {
+                day: '2-digit',
+                month: 'long',
+                year: 'numeric',
+              })}
+            </p>
+          </div>
+          <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+            Confirmada
+          </span>
+        </div>
+
+        <table className="mt-5 w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs uppercase tracking-wide text-stone-500">
+              <th className="pb-2">Persona</th>
+              <th className="pb-2">Plaza</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-stone-100">
+            {inscription.people.map((person) => (
+              <tr key={person.name + person.seatLabel}>
+                <td className="py-2 pr-3 text-stone-800">{person.name}</td>
+                <td className="py-2 text-stone-600">{person.seatLabel}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <p className="mt-5 text-xs leading-relaxed text-stone-500">
+          Esta inscripción no se puede modificar ni borrar desde tu cuenta. Si algo no está
+          bien, escribe a la organización con el formulario de abajo.
+        </p>
+      </div>
+
+      <div className="rounded-2xl border border-stone-200 bg-white p-6">
+        <h3 className="font-semibold text-stone-900">Solicitar un cambio</h3>
+        <p className="mt-1 text-sm text-stone-600">
+          Cuéntanos qué necesitas y la organización lo revisará.
+        </p>
+        {sent ? (
+          <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+            Solicitud enviada. La organización se pondrá en contacto contigo.
+          </p>
+        ) : (
+          <>
+            <textarea
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              rows={4}
+              placeholder="Por ejemplo: cambiar a mi hijo de la fila 3 a la fila 4."
+              className="mt-3 w-full rounded-lg border border-stone-300 px-3 py-2"
+            />
+            {error && (
+              <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+            )}
+            <button
+              type="button"
+              onClick={() => void send()}
+              disabled={!message.trim()}
+              className="mt-3 rounded-lg bg-[#8a1c2b] px-4 py-2 text-sm font-semibold text-white hover:bg-[#6b1421] disabled:opacity-50"
+            >
+              Enviar solicitud
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

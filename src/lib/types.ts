@@ -1,0 +1,86 @@
+export type Edition = {
+  id: string
+  year: number
+  title: string
+  status: 'draft' | 'open' | 'closed'
+  maxPerUser: number
+  sameZoneRule: boolean
+}
+
+export type PlanSeat = {
+  seatId: string
+  position: number
+  rowId: string
+  rowLabel: string
+  zoneId: string
+  zoneName: string
+  zoneSlug: string
+  colorBg: string
+  colorFg: string
+  blocked: boolean
+  blockReason: string | null
+  participantId: string | null
+  name: string | null
+  holdUserId: string | null
+  holdExpires: string | null
+}
+
+export type PlanRow = {
+  id: string
+  label: string
+  sortOrder: number
+  gapAfter: number
+  seats: PlanSeat[]
+}
+
+export type PlanZone = {
+  id: string
+  name: string
+  slug: string
+  colorBg: string
+  colorFg: string
+  sortOrder: number
+  rows: PlanRow[]
+}
+
+export type Plan = {
+  edition: Edition
+  zones: PlanZone[]
+  isAdmin: boolean
+}
+
+export type AuthUser = {
+  id: string
+  email: string
+  fullName: string
+}
+
+export type Person = {
+  seatId: string
+  firstName: string
+  lastName1: string
+  lastName2: string
+  isHolder: boolean
+}
+
+export type MyInscription = {
+  id: string
+  code: string
+  createdAt: string
+  zoneName: string
+  people: { name: string; seatLabel: string }[]
+}
+
+export type AdminInscription = {
+  id: string
+  code: string
+  createdAt: string
+  status: 'confirmed' | 'cancelled'
+  reviewFlag: boolean
+  userEmail: string
+  userName: string
+  zoneName: string
+  people: { name: string; seatLabel: string }[]
+}
+
+export type SeatState = 'free' | 'selected' | 'mine' | 'held' | 'taken' | 'blocked'
