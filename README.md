@@ -85,12 +85,19 @@ tests/sql.test.ts      pruebas del núcleo contra Postgres real
 
 ## Despliegue
 
-Cada push a `main` ejecuta las pruebas, compila y publica en GitHub Pages. Define en *Settings → Variables* del repositorio:
+La web publicada es <https://javierormaechea-create.github.io/ofrenda-llibertat/> y trabaja contra el proyecto Supabase `ldwuxloszrvmqfeotcim`. Cada push a `main` ejecuta las pruebas, compila y publica en GitHub Pages. Las dos variables ya están definidas en *Settings → Variables* del repositorio:
 
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
 
-Ambas son públicas. Si no están definidas, el sitio publicado funciona en modo demo.
+Ambas son públicas. Si se borran, el sitio publicado vuelve a modo demo.
+
+El esquema ya está aplicado. Para volver a aplicarlo o comprobarlo hace falta un token con permiso `database:write` en `secrets/supabase.token` (carpeta ignorada por git):
+
+```bash
+node scripts/aplicar-supabase.mjs         # migraciones + seed + comprobación
+node scripts/sql.mjs "select count(*) from public.seat"
+```
 
 ## Copias de seguridad
 
