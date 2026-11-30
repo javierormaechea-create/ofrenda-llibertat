@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AuthProvider } from './auth/AuthProvider'
+import { DemoNotice } from './components/DemoNotice'
 import { useAuth } from './auth/AuthContext'
 import { LoginScreen } from './auth/LoginScreen'
 import { PlanPage } from './plano/PlanPage'
@@ -13,6 +14,7 @@ type Tab = 'plano' | 'mi' | 'admin'
 export function App() {
   return (
     <AuthProvider>
+      <DemoNotice />
       <Shell />
     </AuthProvider>
   )
@@ -70,13 +72,6 @@ function Shell() {
 
   return (
     <div className="min-h-screen pb-16">
-      {backend.mode === 'demo' && (
-        <p className="bg-amber-100 px-4 py-1.5 text-center text-xs text-amber-900 no-print">
-          Modo demo: los datos viven solo en este navegador. Conecta Supabase en{' '}
-          <code>.env</code> para usar la base real.
-        </p>
-      )}
-
       <header className="border-b border-stone-200 bg-white no-print">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">

@@ -183,8 +183,8 @@ export function LoginScreen() {
           <div className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
             <p className="font-semibold">Modo demostración</p>
             <p className="mt-1">
-              No hay Supabase conectado: los datos de esta sesión se guardan solo en este
-              navegador. Entra con cualquier email y contraseña; usa{' '}
+              No hay Supabase conectado: los datos se guardan solo en este navegador y no se
+              comparten con otros dispositivos. Entra con cualquier email y contraseña; usa{' '}
               <code className="rounded bg-amber-100 px-1">admin@falla.test</code> para ver el
               panel de administración.
             </p>
