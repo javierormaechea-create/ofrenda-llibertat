@@ -19,10 +19,12 @@ npm test        # 14 pruebas del núcleo contra Postgres real (PGlite)
 npm run build   # typecheck + build de producción
 ```
 
+Las pruebas **no necesitan Docker**: PGlite es Postgres compilado a WebAssembly. El stack local completo (`supabase start`, con Auth y Realtime) sí exige un motor de contenedores compatible con la API de Docker, así que aquí no se usa: el esquema se carga en el SQL Editor. Tampoco se usa `pg_cron`: es un módulo aún en Beta que hay que activar por proyecto, y no hace falta porque las retenciones caducadas se limpian en cada reserva.
+
 ## Poner la base de datos en marcha
 
 1. Crea un proyecto en [supabase.com](https://supabase.com) (plan gratuito).
-2. Aplica el esquema, en este orden, desde el SQL Editor o con `supabase db push`:
+2. Aplica el esquema, en este orden, desde el SQL Editor (o con `npx supabase db push` si tienes la CLI):
    - `supabase/migrations/0001_schema.sql` — tablas, vista del plano y RLS
    - `supabase/migrations/0002_functions.sql` — retención, confirmación y administración
    - `supabase/seed.sql` — edición 2027 con las cuatro zonas
