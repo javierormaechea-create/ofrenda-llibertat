@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useAuth } from './AuthContext'
 import { describeError } from '../lib/backend'
+import { Privacidad } from '../legal/Privacidad'
 
 type Mode = 'login' | 'signup'
 
@@ -13,6 +14,7 @@ export function LoginScreen() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [privacy, setPrivacy] = useState(false)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -191,9 +193,19 @@ export function LoginScreen() {
         )}
 
         <p className="mt-6 text-center text-xs leading-relaxed text-stone-500">
-          Al crear tu cuenta aceptas la política de privacidad. Solo guardamos nombre,
-          apellidos, email y teléfono opcional para organizar la Ofrenda.
+          Al crear tu cuenta aceptas la{' '}
+          <button
+            type="button"
+            onClick={() => setPrivacy(true)}
+            className="underline underline-offset-2 hover:text-stone-700"
+          >
+            política de privacidad
+          </button>
+          . Solo guardamos nombre, apellidos, email y teléfono opcional para organizar la
+          Ofrenda.
         </p>
+
+        {privacy && <Privacidad onClose={() => setPrivacy(false)} />}
       </div>
     </div>
   )
