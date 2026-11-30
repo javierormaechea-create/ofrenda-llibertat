@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from './AuthContext'
 import { describeError } from '../lib/backend'
 import { Privacidad } from '../legal/Privacidad'
@@ -15,6 +15,35 @@ export function LoginScreen() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [privacy, setPrivacy] = useState(false)
+
+  // Si Google (o Supabase) devuelve un error, vuelve aquí con `?error=…`.
+  // Sin esto el fallero aterrizaría en el formulario sin saber qué ha pasado:
+  // lo más habitual es que su correo de Google no esté en la lista.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const code = params.get('error')
+    const description = params.get('error_description')
+    if (!code && !description) return
+
+    const detail = `${code ?? ''} ${description ?? ''}`
+    if (/access_denied/i.test(code ?? '')) {
+      setError('Has cancelado el acceso con Google. Puedes intentarlo otra vez o entrar con tu contraseña.')
+    } else if (/not allowed|email_not_allowed|database error saving new user/i.test(detail)) {
+      setError(
+        'Esa cuenta de Google no está en la lista de falleros de la comisión. Pide a la organización que dé de alta tu correo y vuelve a intentarlo.',
+      )
+    } else {
+      setError(description || 'No se ha podido completar el acceso con Google. Inténtalo de nuevo.')
+    }
+
+    for (const key of ['error', 'error_code', 'error_description']) params.delete(key)
+    const rest = params.toString()
+    window.history.replaceState(
+      {},
+      '',
+      window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash,
+    )
+  }, [])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -167,6 +196,10 @@ export function LoginScreen() {
           >
             Continuar con Google
           </button>
+          <p className="mt-2 text-center text-xs text-stone-500">
+            Con Google solo entra el correo que la comisión tenga dado de alta, igual que con
+            contraseña.
+          </p>
 
           {mode === 'login' && (
             <button
