@@ -15,7 +15,7 @@ npm run dev
 Sin credenciales la app arranca en **modo demo**: los datos viven en el navegador y no hace falta ningún servicio. Entra con cualquier email y contraseña; `admin@falla.test` abre el panel de administración.
 
 ```bash
-npm test        # 14 pruebas del núcleo contra Postgres real (PGlite)
+npm test        # 20 pruebas del núcleo contra Postgres real (PGlite)
 npm run build   # typecheck + build de producción
 ```
 
@@ -27,19 +27,38 @@ Las pruebas **no necesitan Docker**: PGlite es Postgres compilado a WebAssembly.
 2. Aplica el esquema, en este orden, desde el SQL Editor (o con `npx supabase db push` si tienes la CLI):
    - `supabase/migrations/0001_schema.sql` — tablas, vista del plano y RLS
    - `supabase/migrations/0002_functions.sql` — retención, confirmación y administración
+   - `supabase/migrations/0003_allowlist.sql` — registro cerrado a la lista de falleros
    - `supabase/seed.sql` — edición 2027 con las cuatro zonas
 3. Copia **Project URL** y **anon public key** en `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
-4. Hazte administrador una sola vez:
+4. Da de alta tu correo en la lista de autorizados **antes** de registrarte. Sin este paso el alta se rechaza:
+
+   ```sql
+   insert into public.member_allowlist (email, full_name)
+   values ('tu@email.com', 'Tu Nombre')
+   on conflict (email) do update set active = true;
+   ```
+
+   Para cargar la lista de la comisión de golpe:
+
+   ```sql
+   insert into public.member_allowlist (email)
+   select lower(btrim(e))
+     from unnest(array['ana@correo.com', 'bruno@correo.com']) as e
+   on conflict (email) do nothing;
+   ```
+
+5. Regístrate en la app y hazte administrador una sola vez:
 
    ```sql
    update public.profile set role = 'admin' where email = 'tu@email.com';
    ```
 
-5. Para que el registro por email y la recuperación de contraseña funcionen, conecta un SMTP propio en *Authentication → SMTP* (Brevo gratuito, 300 correos/día). El servidor de serie de Supabase solo envía al equipo del proyecto y dos correos por hora.
-6. Google es opcional: credenciales en Google Cloud con redirect `https://<tu-proyecto>.supabase.co/auth/v1/callback` y activar el proveedor en Supabase.
+6. Para que el registro por email y la recuperación de contraseña funcionen, conecta un SMTP propio en *Authentication → SMTP* (Brevo gratuito, 300 correos/día). El servidor de serie de Supabase solo envía al equipo del proyecto y dos correos por hora.
+7. Google es opcional: credenciales en Google Cloud con redirect `https://<tu-proyecto>.supabase.co/auth/v1/callback` y activar el proveedor en Supabase. El correo de la cuenta de Google tiene que estar en la lista, igual que el resto.
 
 ## Cómo está protegido
 
+- **El registro está cerrado.** Solo pueden crearse cuentas los correos de `member_allowlist`: un trigger `BEFORE INSERT` sobre `auth.users` rechaza cualquier otro, también si se llama a la API de Supabase directamente sin pasar por la web. Desactivar una entrada (`active = false`) bloquea altas nuevas sin borrar la cuenta existente.
 - **RLS en todas las tablas**: solo hay políticas de lectura. Ninguna tabla concede `INSERT/UPDATE/DELETE` a `anon` ni a `authenticated`.
 - Toda escritura pasa por funciones `SECURITY DEFINER` (`hold_seats`, `confirm_inscription`, `admin_*`) que comprueban `auth.uid()` y el rol.
 - La reserva es una transacción: `UNIQUE (participant.seat_id)` impide que dos personas ocupen la misma plaza, aunque lleguen en el mismo milisegundo.

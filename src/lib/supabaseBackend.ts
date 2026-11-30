@@ -87,8 +87,23 @@ export const supabaseBackend: Backend = {
   },
 
   async signUp(email, password, name) {
+    // El registro está cerrado: solo entran los correos de la lista de la comisión.
+    // El servidor lo impone igualmente (trigger sobre auth.users); preguntarlo antes
+    // sirve para dar un mensaje claro en vez de un "Database error saving new user".
+    const normalized = email.trim().toLowerCase()
+    const { data: allowed, error: checkError } = await db().rpc('is_member_email_allowed', {
+      p_email: normalized,
+    })
+    if (checkError) fail(checkError)
+    if (allowed !== true) {
+      throw new BackendError(
+        'LL403',
+        'Ese correo no está en la lista de falleros de la comisión. Pide a la organización que te dé de alta y vuelve a intentarlo.',
+      )
+    }
+
     const { data, error } = await db().auth.signUp({
-      email,
+      email: normalized,
       password,
       options: { data: { full_name: name } },
     })
