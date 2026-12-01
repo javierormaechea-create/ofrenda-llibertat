@@ -104,7 +104,7 @@ Medido el 1 de diciembre de 2026: Supabase Auth corta a **30 altas y 30 entradas
 
 ## Vigilancia
 
-`.github/workflows/vigilancia.yml` comprueba cada 15 minutos, sin tocar la app:
+`.github/workflows/vigilancia.yml` comprueba cada 10 minutos, sin tocar la app:
 
 - que la web publicada responde y sirve el bundle,
 - que el **alta** de un fallero funciona de verdad (crea una cuenta de sondeo y la borra siempre),
