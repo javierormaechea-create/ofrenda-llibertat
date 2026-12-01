@@ -572,12 +572,51 @@ try {
   console.error('La auditoría se ha cortado:', error.message)
   failures += 1
 } finally {
-  await cleanup()
+  // Solo para comprobar que la detección de restos funciona: deja la base sucia
+  // a propósito. Nunca se usa en una pasada normal.
+  if (process.env.AUDITORIA_DEJAR_RESTOS === '1') {
+    console.log('\nAVISO: limpieza omitida a propósito (AUDITORIA_DEJAR_RESTOS=1)')
+  } else {
+    await cleanup()
+  }
 }
 
+// La limpieza no se da por buena porque no dé error: se comprueba en la base.
 const leftovers = await sql(`
-  select count(*)::int as n from public.profile where email in ('${emailA}', '${emailB}', '${emailC}')
+  select
+    (select count(*)::int from public.profile
+      where email in ('${emailA}', '${emailB}', '${emailC}')) as cuentas,
+    (select count(*)::int from public.inscription i
+       join public.profile p on p.id = i.user_id
+      where p.email in ('${emailA}', '${emailB}', '${emailC}')) as inscripciones,
+    (select count(*)::int from public.participant pt
+       join public.inscription i on i.id = pt.inscription_id
+       join public.profile p on p.id = i.user_id
+      where p.email in ('${emailA}', '${emailB}', '${emailC}')) as integrantes,
+    (select count(*)::int from public.seat_hold h
+       join public.profile p on p.id = h.user_id
+      where p.email in ('${emailA}', '${emailB}', '${emailC}')) as retenciones,
+    (select count(*)::int from public.inscription) as inscripciones_totales,
+    (select count(*)::int from public.participant) as integrantes_totales,
+    (select count(*)::int from public.seat_hold where expires_at > now()) as retenciones_totales,
+    (select count(*)::int from public.seat s
+      where exists (select 1 from public.participant p where p.seat_id = s.id)) as plazas_ocupadas
 `)
-console.log(`\nCuentas de prueba que quedan: ${leftovers[0]?.n ?? '?'}`)
+const restos = leftovers[0] ?? {}
+
+check('sin cuentas de prueba', restos.cuentas === 0, String(restos.cuentas))
+check('sin inscripciones de prueba', restos.inscripciones === 0, String(restos.inscripciones))
+check('sin integrantes de prueba', restos.integrantes === 0, String(restos.integrantes))
+check('sin retenciones de prueba', restos.retenciones === 0, String(restos.retenciones))
+check('base sin inscripciones', restos.inscripciones_totales === 0, String(restos.inscripciones_totales))
+check('base sin integrantes', restos.integrantes_totales === 0, String(restos.integrantes_totales))
+check('base sin retenciones', restos.retenciones_totales === 0, String(restos.retenciones_totales))
+check('ninguna plaza ocupada', restos.plazas_ocupadas === 0, String(restos.plazas_ocupadas))
+
+console.log(
+  `\nTras la limpieza: ${restos.cuentas ?? '?'} cuentas, ${restos.inscripciones ?? '?'} inscripciones, ` +
+    `${restos.integrantes ?? '?'} integrantes, ${restos.retenciones ?? '?'} retenciones, ` +
+    `${restos.plazas_ocupadas ?? '?'} plazas ocupadas`,
+)
 console.log(failures === 0 ? 'AUDITORÍA OK' : `AUDITORÍA CON ${failures} FALLO(S)`)
 process.exit(failures === 0 ? 0 : 1)
