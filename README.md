@@ -94,6 +94,8 @@ node scripts/sql.mjs "select count(*) from public.seat"
 
 `npm run auditoria:lectura` no crea nada: comprueba el estado y la configuración de Auth (SMTP, confirmación, captcha, límites) y avisa de lo que falte. Es la que se pasa en producción antes de abrir.
 
+`npm run acceso:config` aplica de una vez el SMTP, el límite de correos, la confirmación de correo y las plantillas en español. Solo necesita `secrets/smtp.json` (host, puerto, usuario, clave, remitente y nombre); sin ese fichero avisa y no toca nada.
+
 ## Copias de seguridad
 
 `.github/workflows/backup.yml` hace cada noche un `pg_dump` cifrado con `age` y un latido contra la base (el plan gratuito de Supabase pausa los proyectos tras siete días de inactividad). Necesita dos secretos: `SUPABASE_DB_URL` y `BACKUP_AGE_PUBLIC_KEY`.

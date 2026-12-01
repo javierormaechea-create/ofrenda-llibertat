@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "auditoria": "node scripts/auditoria.mjs",
-    "auditoria:lectura": "node scripts/auditoria.mjs --solo-lectura"
+    "auditoria:lectura": "node scripts/auditoria.mjs --solo-lectura",
+    "acceso:config": "node scripts/configurar-acceso.mjs --aplicar"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
