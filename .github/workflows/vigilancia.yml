@@ -1,0 +1,71 @@
+name: Vigilancia
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      probar_aviso:
+        description: 'Simular un fallo para comprobar el aviso'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: vigilancia
+  cancel-in-progress: false
+
+jobs:
+  vigilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Comprobar web, alta y plano
+        run: node scripts/vigilancia.mjs
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VIGILANCIA_FORZAR_FALLO: ${{ inputs.probar_aviso && '1' || '' }}
+
+      - name: Avisar del fallo
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ -f vigilancia-informe.md ]; then cat vigilancia-informe.md > /tmp/aviso.md; else echo 'La comprobación no llegó a escribir informe.' > /tmp/aviso.md; fi
+          printf '\n\nRun: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> /tmp/aviso.md
+          numero=$(gh issue list --state open --limit 100 --json number,title \
+            --jq '[.[] | select(.title | startswith("[vigilancia]"))][0].number // empty')
+          if [ -n "$numero" ]; then
+            gh issue comment "$numero" --body-file /tmp/aviso.md
+          else
+            gh issue create \
+              --title '[vigilancia] La Ofrenda no responde como debe' \
+              --body-file /tmp/aviso.md \
+              --assignee "$GITHUB_REPOSITORY_OWNER"
+          fi
+
+      - name: Cerrar el aviso si ya va todo
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          numero=$(gh issue list --state open --limit 100 --json number,title \
+            --jq '[.[] | select(.title | startswith("[vigilancia]"))][0].number // empty')
+          if [ -n "$numero" ]; then
+            gh issue comment "$numero" --body "La vigilancia vuelve a pasar: la web, el alta y el plano responden.
+
+Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            gh issue close "$numero"
+          fi

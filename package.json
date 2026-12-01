@@ -11,6 +11,7 @@
     "test": "vitest run",
     "auditoria": "node scripts/auditoria.mjs",
     "auditoria:lectura": "node scripts/auditoria.mjs --solo-lectura",
+    "vigilancia": "node scripts/vigilancia.mjs",
     "acceso:config": "node scripts/configurar-acceso.mjs --aplicar"
   },
   "dependencies": {

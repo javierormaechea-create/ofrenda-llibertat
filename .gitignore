@@ -6,5 +6,6 @@ dist
 supabase/.temp
 supabase/.branches
 secrets/
+vigilancia-informe.md
 *.log
 .DS_Store
