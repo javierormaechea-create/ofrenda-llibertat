@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { describeError } from '../lib/backend'
-import type { MyInscription } from '../lib/types'
+import type { MyChangeRequest, MyInscription } from '../lib/types'
 
 export function MiInscripcion() {
   const { backend } = useAuth()
   const [inscription, setInscription] = useState<MyInscription | null>(null)
+  const [requests, setRequests] = useState<MyChangeRequest[]>([])
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [sent, setSent] = useState(false)
@@ -15,10 +16,11 @@ export function MiInscripcion() {
 
   useEffect(() => {
     let active = true
-    void backend
-      .myInscription()
-      .then((result) => {
-        if (active) setInscription(result)
+    void Promise.all([backend.myInscription(), backend.myRequests()])
+      .then(([result, mine]) => {
+        if (!active) return
+        setInscription(result)
+        setRequests(mine)
       })
       .catch((err) => {
         if (active) setError(describeError(err))
@@ -90,6 +92,7 @@ export function MiInscripcion() {
       await backend.requestChange(message)
       setSent(true)
       setMessage('')
+      setRequests(await backend.myRequests())
     } catch (err) {
       setError(describeError(err))
     }
@@ -205,6 +208,41 @@ export function MiInscripcion() {
           </>
         )}
       </div>
+
+      {requests.length > 0 && (
+        <div className="rounded-2xl border border-stone-200 bg-white p-6">
+          <h3 className="font-semibold text-stone-900">Tus solicitudes</h3>
+          <ul className="mt-3 space-y-2">
+            {requests.map((request) => (
+              <li key={request.id} className="rounded-xl border border-stone-200 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                      request.status === 'open'
+                        ? 'bg-amber-100 text-amber-900'
+                        : request.status === 'done'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-stone-200 text-stone-600'
+                    }`}
+                  >
+                    {request.status === 'open'
+                      ? 'pendiente'
+                      : request.status === 'done'
+                        ? 'resuelta'
+                        : 'rechazada'}
+                  </span>
+                  <span className="text-xs text-stone-500">
+                    {new Date(request.createdAt).toLocaleString('es-ES')}
+                  </span>
+                </div>
+                <p className="mt-2 whitespace-pre-line text-sm text-stone-700">
+                  {request.message}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   )
 }

@@ -3,6 +3,7 @@ import type {
   AdminRequest,
   AdminUser,
   AuthUser,
+  MyChangeRequest,
   MyInscription,
   Person,
   Plan,
@@ -119,6 +120,8 @@ export type Backend = {
   /** Copia completa de los datos de la cuenta, para el derecho de acceso. */
   myData: () => Promise<Record<string, unknown>>
   requestChange: (message: string) => Promise<void>
+  /** Solicitudes de cambio de la cuenta, con su estado. */
+  myRequests: () => Promise<MyChangeRequest[]>
   /** Libera una plaza de la propia inscripción; nunca la de otra cuenta. */
   removeMyParticipant: (participantId: string) => Promise<void>
 

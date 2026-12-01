@@ -71,6 +71,13 @@ export type MyInscription = {
   people: { id: string; name: string; seatLabel: string }[]
 }
 
+export type MyChangeRequest = {
+  id: string
+  message: string
+  status: 'open' | 'done' | 'rejected'
+  createdAt: string
+}
+
 export type AdminPerson = {
   id: string
   seatId: string

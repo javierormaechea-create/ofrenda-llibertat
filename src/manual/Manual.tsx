@@ -68,16 +68,18 @@ export function Manual({ onClose }: { onClose: () => void }) {
             </li>
             <li>
               Todas las plazas de una misma inscripción tienen que ser de la <strong>misma
-              zona</strong> y seguidas en la fila, como se desfila.
+              zona</strong>. Puedes elegir butacas sueltas; si quieres que la familia desfile
+              junta, elige plazas consecutivas de la misma fila.
             </li>
             <li>
               El máximo habitual es de <strong>5 plazas por inscripción</strong>. Si sois más,
-              habla con la comisión: desde administración se apunta sin tope.
+              habla con la comisión: puede apuntar al resto en una inscripción aparte, sin el
+              tope de 5. No se añaden personas a tu inscripción una vez confirmada.
             </li>
             <li>
               Las plazas elegidas quedan <strong>retenidas 10 minutos</strong>. Si se agota el
-              tiempo, se liberan solas y puedes volver a elegirlas; no pierdes los nombres ya
-              escritos mientras la página siga abierta.
+              tiempo, se liberan solas: vuelve a elegir las mismas plazas y los nombres que ya
+              habías escrito se recuperan mientras no cierres la página.
             </li>
             <li>
               Si alguien ocupa una plaza justo antes que tú, el plano se actualiza y te avisa para
@@ -119,7 +121,10 @@ export function Manual({ onClose }: { onClose: () => void }) {
               <strong>pedir un cambio</strong> a la comisión: un nombre mal escrito, una plaza que
               hay que mover, una baja.
             </li>
-            <li>La comisión responde a esa solicitud y tú ves el estado en el mismo sitio.</li>
+            <li>
+              La comisión responde a esa solicitud y tú ves si está <strong>pendiente, resuelta o
+              rechazada</strong> en «Tus solicitudes», en esta misma pestaña.
+            </li>
             <li>
               Puedes <strong>quitar a una persona de tu propia inscripción</strong>: su plaza
               queda libre. Nunca puedes tocar plazas de otra cuenta; solo la comisión puede
@@ -152,7 +157,7 @@ export function Manual({ onClose }: { onClose: () => void }) {
               <strong>Modo bloquear plazas</strong>: toca una plaza para reservarla (Fallera Mayor,
               organización…) y escribe el motivo. Vuelve a tocarla para desbloquearla.
             </li>
-            <li>El plano se actualiza solo cuando alguien reserva o confirma.</li>
+            <li>El plano se actualiza solo cuando alguien reserva, bloquea una plaza o confirma.</li>
           </ul>
 
           <h3 className="mt-4 font-semibold text-stone-900">Apuntar personas</h3>
@@ -204,9 +209,10 @@ export function Manual({ onClose }: { onClose: () => void }) {
           <h2 className="text-lg font-bold text-stone-900">Privacidad</h2>
           <p className="mt-2">
             Solo se guardan nombre, apellidos, email y teléfono opcional para organizar la
-            Ofrenda. Los nombres se conservan hasta un año después de la Ofrenda y después se
-            purgan. Puedes descargar tus datos desde «Mi inscripción». El detalle está en la
-            política de privacidad.
+            Ofrenda. Los nombres se conservan hasta un año después de la Ofrenda y después la
+            comisión los purga desde el panel; hasta que lo haga, siguen guardados. Puedes
+            descargar tus datos desde «Mi inscripción». El detalle está en la política de
+            privacidad.
           </p>
         </section>
       </main>

@@ -1030,3 +1030,72 @@ describe('cada cuenta quita solo lo suyo', () => {
     expect(state.rows[0].status).toBe('cancelled')
   })
 })
+
+describe('el manual dice la verdad', () => {
+  const D = '44444444-4444-4444-8444-444444444444'
+  let sueltaId = ''
+
+  it('acepta dos butacas no consecutivas de la misma zona', async () => {
+    await as(D)
+    await db.query('select public.release_my_holds()')
+
+    const free = (
+      await db.query<{ id: string; row_id: string; position: number }>(
+        `select s.id, s.row_id, s.position
+           from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+          where z.slug = 'mujeres' and not s.blocked
+            and not exists (select 1 from public.participant p where p.seat_id = s.id)
+          order by r.sort_order, s.position`,
+      )
+    ).rows
+
+    const byRow = new Map<string, { id: string; position: number }[]>()
+    for (const seat of free) {
+      const list = byRow.get(seat.row_id) ?? []
+      list.push({ id: seat.id, position: seat.position })
+      byRow.set(seat.row_id, list)
+    }
+
+    let pair: string[] | null = null
+    for (const list of byRow.values()) {
+      for (let i = 0; i < list.length && !pair; i += 1) {
+        for (let j = i + 1; j < list.length; j += 1) {
+          // Hueco en medio: la app solo exige misma zona, no butacas seguidas.
+          if (list[j].position - list[i].position > 1) {
+            pair = [list[i].id, list[j].id]
+            break
+          }
+        }
+      }
+    }
+    expect(pair).toBeTruthy()
+
+    await hold(pair!)
+    const res = await confirm(pair!, crypto.randomUUID(), people(pair!, 'Suelta'))
+    expect(res.rows[0].code).toMatch(/^LLI-2027-\d{4}$/)
+    sueltaId = res.rows[0].inscription_id
+  })
+
+  it('un fallero ve el estado de su solicitud y no el de otras cuentas', async () => {
+    await as(D)
+    expect(sueltaId).toBeTruthy()
+    await db.query('select public.create_change_request($1::uuid, $2::text)', [
+      sueltaId,
+      'Quiero saber el estado de esta solicitud',
+    ])
+
+    const own = await db.query<{ status: string }>(
+      'select status from public.change_request where inscription_id = $1',
+      [sueltaId],
+    )
+    expect(own.rows[0]?.status).toBe('open')
+
+    await db.exec('set role authenticated')
+    await as(C)
+    const none = await db.query('select id from public.change_request')
+    expect(none.rows).toHaveLength(0)
+    await db.exec('reset role')
+  })
+})

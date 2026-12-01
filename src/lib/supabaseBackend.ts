@@ -316,6 +316,24 @@ export const supabaseBackend: Backend = {
     }
   },
 
+  async myRequests() {
+    const { data: auth } = await db().auth.getUser()
+    const userId = auth.user?.id
+    if (!userId) return []
+    const { data, error } = await db()
+      .from('change_request')
+      .select('id, message, status, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+    if (error) fail(error)
+    return (data ?? []).map((row) => ({
+      id: row.id as string,
+      message: row.message as string,
+      status: row.status as 'open' | 'done' | 'rejected',
+      createdAt: row.created_at as string,
+    }))
+  },
+
   async removeMyParticipant(participantId) {
     const { error } = await db().rpc('remove_my_participant', {
       p_participant: participantId,

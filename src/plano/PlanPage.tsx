@@ -123,14 +123,20 @@ export function PlanPage({
         lastName1: parts[1] ?? '',
         lastName2: parts.slice(2).join(' '),
       }
-      setPeople(
-        selected.map((seatId, index) => ({
-          seatId,
-          firstName: index === 0 ? holder.firstName : '',
-          lastName1: index === 0 ? holder.lastName1 : '',
-          lastName2: index === 0 ? holder.lastName2 : '',
-          isHolder: index === 0,
-        })),
+      // Si la reserva caducó y la persona vuelve a elegir las mismas plazas, los
+      // nombres ya escritos se recuperan en lugar de empezar de cero.
+      setPeople((previous) =>
+        selected.map((seatId, index) => {
+          const earlier = previous.find((person) => person.seatId === seatId)
+          if (earlier) return { ...earlier, isHolder: index === 0 }
+          return {
+            seatId,
+            firstName: index === 0 ? holder.firstName : '',
+            lastName1: index === 0 ? holder.lastName1 : '',
+            lastName2: index === 0 ? holder.lastName2 : '',
+            isHolder: index === 0,
+          }
+        }),
       )
       hasHold.current = true
       setStep('people')

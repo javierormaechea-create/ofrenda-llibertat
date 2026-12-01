@@ -338,6 +338,20 @@ export const demoBackend: Backend = {
       : null
   },
 
+  async myRequests() {
+    const state = read()
+    const me = currentUser(state)
+    if (!me) return []
+    return state.requests
+      .filter((request) => request.userEmail === me.email)
+      .map((request) => ({
+        id: request.id,
+        message: request.message,
+        status: request.status,
+        createdAt: request.createdAt,
+      }))
+  },
+
   async removeMyParticipant(participantId) {
     const state = read()
     const me = currentUser(state)
