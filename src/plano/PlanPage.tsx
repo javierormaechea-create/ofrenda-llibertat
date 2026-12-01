@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { BackendError, describeError } from '../lib/backend'
 import type { Person, Plan, PlanSeat } from '../lib/types'
-import { SeatMap, seatState } from './SeatMap'
+import { SeatMap, freeSeat, seatState } from './SeatMap'
 import { Receipt } from './Receipt'
 
 type Step = 'select' | 'people' | 'review'
@@ -42,43 +42,40 @@ export function PlanPage({
   } | null>(null)
   const [assisted, setAssisted] = useState(false)
   const [key, setKey] = useState(() => crypto.randomUUID())
-  const [zoneId, setZoneId] = useState(() => plan.zones[0]?.id ?? '')
+  const [pickedZone, setPickedZone] = useState<string | null>(null)
   const hasHold = useRef(false)
   const panelRef = useRef<HTMLElement>(null)
 
   const max = plan.edition.maxPerUser
   // La comisión apunta grupos enteros; el fallero sigue con su tope.
-  const limit = plan.isAdmin ? 750 : max
+  const limit = plan.isAdmin ? Infinity : max
   const selectedSeats = useMemo(
     () => selected.map((id) => findSeat(plan, id)).filter((s): s is PlanSeat => Boolean(s)),
     [plan, selected],
   )
 
   // Una zona a la vez: 750 butacas seguidas son una página eterna en el móvil.
-  useEffect(() => {
-    if (!plan.zones.some((zone) => zone.id === zoneId)) setZoneId(plan.zones[0]?.id ?? '')
-  }, [plan, zoneId])
-
-  const visibleZones = useMemo(() => {
-    const chosen = plan.zones.filter((zone) => zone.id === zoneId)
-    return chosen.length > 0 ? chosen : plan.zones
-  }, [plan, zoneId])
-  const mapPlan = useMemo(() => ({ ...plan, zones: visibleZones }), [plan, visibleZones])
-  const zoneTabs = useMemo(
-    () =>
-      plan.zones.map((zone) => {
-        const seats = zone.rows.flatMap((row) => row.seats)
-        return {
-          id: zone.id,
-          name: zone.name,
-          color: zone.colorFg,
-          bg: zone.colorBg,
-          free: seats.filter((s) => !s.participantId && !s.blocked && !s.holdUserId).length,
-          chosen: seats.filter((s) => selected.includes(s.seatId)).length,
-        }
-      }),
-    [plan, selected],
+  // La pestaña activa se deduce de la elegida o, si no se ha tocado, de la
+  // primera plaza: así sigue a la selección sin estado que sincronizar.
+  const zoneId =
+    pickedZone && plan.zones.some((zone) => zone.id === pickedZone)
+      ? pickedZone
+      : (selectedSeats[0]?.zoneId ?? plan.zones[0]?.id ?? '')
+  const mapPlan = useMemo(
+    () => ({ ...plan, zones: plan.zones.filter((zone) => zone.id === zoneId) }),
+    [plan, zoneId],
   )
+  const zoneTabs = plan.zones.map((zone) => {
+    const seats = zone.rows.flatMap((row) => row.seats)
+    return {
+      id: zone.id,
+      name: zone.name,
+      color: zone.colorFg,
+      bg: zone.colorBg,
+      free: seats.filter(freeSeat).length,
+      chosen: seats.filter((seat) => selected.includes(seat.seatId)).length,
+    }
+  })
 
   // En el móvil el panel va debajo del plano: al pasar a rellenar datos o a
   // revisar, hay que llevarlo a la vista o parece que el botón no hizo nada.
@@ -128,12 +125,8 @@ export function PlanPage({
 
   function toggle(seat: PlanSeat) {
     setError('')
-    // Con los datos ya empezados, tocar el plano dejaría la selección y los
-    // nombres descuadrados y la confirmación fallaría.
-    if (step !== 'select') {
-      setError('Para cambiar las plazas, pulsa «Volver» y elige de nuevo.')
-      return
-    }
+    // Con los datos empezados el plano no es interactivo: no hay forma de que
+    // la selección y los nombres se descuadren.
     const state = seatState(seat, selected, user?.id ?? null)
     if (state === 'taken' || state === 'blocked' || state === 'held') {
       setDetail(seat)
@@ -237,6 +230,7 @@ export function PlanPage({
       setAccepted(false)
       setExpiresAt(null)
       setAssisted(false)
+      setPickedZone(null)
       // Cada inscripción nueva necesita su propia clave: con la misma, el
       // reintento idempotente devolvería el resguardo anterior.
       setKey(crypto.randomUUID())
@@ -310,12 +304,12 @@ export function PlanPage({
         {zoneTabs.length > 1 && (
           <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
             {zoneTabs.map((zone) => {
-              const active = visibleZones.length === 1 && visibleZones[0].id === zone.id
+              const active = zone.id === zoneId
               return (
                 <button
                   key={zone.id}
                   type="button"
-                  onClick={() => setZoneId(zone.id)}
+                  onClick={() => setPickedZone(zone.id)}
                   aria-pressed={active}
                   className={`shrink-0 rounded-xl border px-3 py-2 text-left transition ${
                     active

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { Plan, PlanSeat, SeatState } from '../lib/types'
 
 const SEAT_MIN = 28
@@ -18,6 +18,10 @@ const FILL: Record<SeatState, string> = {
   taken: '#c9453d',
   blocked: '#9aa3ad',
 }
+
+/** Única definición de butaca disponible: plano, pestañas y administración. */
+export const freeSeat = (seat: PlanSeat) =>
+  !seat.participantId && !seat.blocked && !seat.holdUserId
 
 export function seatState(
   seat: PlanSeat,
@@ -54,26 +58,20 @@ type Props = {
 
 export function SeatMap({ plan, userId, selected, onSeatClick, interactive = true }: Props) {
   const [zoom, setZoom] = useState(1)
-  const boxRef = useRef<HTMLDivElement>(null)
   const [boxWidth, setBoxWidth] = useState(0)
+  const observer = useRef<ResizeObserver | null>(null)
 
-  // El ancho real de la tarjeta decide el tamaño de la butaca. En el móvil
-  // caben a 48 px (se tocan bien); en el ordenador se reparten el ancho en
-  // lugar de dejar media tarjeta vacía.
-  useEffect(() => {
-    const element = boxRef.current
+  // El ancho real de la tarjeta decide el tamaño de la butaca: en el móvil se
+  // toca con el dedo y en el ordenador no queda media tarjeta vacía. Se mide
+  // desde la propia referencia, sin un efecto aparte pendiente del nodo.
+  const measure = useCallback((element: HTMLDivElement | null) => {
+    observer.current?.disconnect()
     if (!element) return
-
     const update = () => setBoxWidth(element.clientWidth)
     update()
-
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', update)
-      return () => window.removeEventListener('resize', update)
-    }
-    const observer = new ResizeObserver(update)
-    observer.observe(element)
-    return () => observer.disconnect()
+    if (typeof ResizeObserver === 'undefined') return
+    observer.current = new ResizeObserver(update)
+    observer.current.observe(element)
   }, [])
 
   const layout = useMemo(() => {
@@ -148,10 +146,7 @@ export function SeatMap({ plan, userId, selected, onSeatClick, interactive = tru
         </div>
       </div>
 
-      <div
-        ref={boxRef}
-        className="overflow-auto rounded-2xl border border-stone-200 bg-white p-2"
-      >
+      <div ref={measure} className="overflow-auto rounded-2xl border border-stone-200 bg-white p-2">
         <svg
           role="group"
           aria-label="Plano de la Ofrenda"
@@ -176,11 +171,7 @@ export function SeatMap({ plan, userId, selected, onSeatClick, interactive = tru
           {layout.zones.map(({ zone, top, height, rows }) => {
             const total = zone.rows.reduce((sum, row) => sum + row.seats.length, 0)
             const free = zone.rows.reduce(
-              (sum, row) =>
-                sum +
-                row.seats.filter(
-                  (seat) => !seat.participantId && !seat.blocked && !seat.holdUserId,
-                ).length,
+              (sum, row) => sum + row.seats.filter(freeSeat).length,
               0,
             )
 
