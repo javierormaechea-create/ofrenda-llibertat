@@ -92,8 +92,11 @@ export function describeError(error: unknown): string {
   }
   if (message.includes('already registered')) return 'Ese email ya tiene cuenta. Prueba a entrar.'
   if (message.includes('Password should be')) return 'La contraseña debe tener al menos 6 caracteres.'
-  if (message.includes('over_email_send_rate_limit') || message.includes('rate limit')) {
+  if (message.includes('over_email_send_rate_limit')) {
     return 'Se han enviado demasiados correos en la última hora. Inténtalo más tarde.'
+  }
+  if (code === '429' || message.toLowerCase().includes('rate limit')) {
+    return 'Demasiados intentos seguidos desde esta conexión. Espera unos minutos y vuelve a intentarlo.'
   }
   return message || 'Ha ocurrido un error inesperado. Inténtalo de nuevo.'
 }

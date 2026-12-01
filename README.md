@@ -96,6 +96,12 @@ node scripts/sql.mjs "select count(*) from public.seat"
 
 `npm run acceso:config` aplica de una vez el SMTP, el límite de correos, la confirmación de correo y las plantillas en español. Solo necesita `secrets/smtp.json` (host, puerto, usuario, clave, remitente y nombre); sin ese fichero avisa y no toca nada.
 
+## Prueba de carga
+
+`CARGA_PRODUCCION=1 node scripts/carga.mjs` (opcional `CARGA_FILAS` y `CARGA_CORREDORES`) crea cuentas de prueba, las mete todas a la vez, llena filas completas y lanza una carrera por la misma butaca. Al terminar borra cuentas, inscripciones, integrantes, retenciones y rastro de auditoría, y comprueba que quedan las 750 plazas libres y una sola cuenta. Nunca toca la cuenta de administración.
+
+Medido el 1 de diciembre de 2026: Supabase Auth corta a **30 altas y 30 entradas cada 5 minutos por IP**; el resto recibe 429. Con 30 sesiones a la vez la base confirmó 150 plazas sin duplicados ni retenciones huérfanas (p95 de 5 s durante la tormenta de accesos, 0,3 s sin ella), y la carrera por una butaca dejó 1 ganador y 8 `seat_taken`. El primer límite no es Postgres: es el cortafuegos de Auth por IP.
+
 ## Copias de seguridad
 
 `.github/workflows/backup.yml` está preparado para hacer cada noche un `pg_dump` cifrado con `age` y un latido contra la base (el plan gratuito de Supabase pausa los proyectos tras siete días de inactividad). Mientras no estén los dos secretos, `SUPABASE_DB_URL` y `BACKUP_AGE_PUBLIC_KEY`, **no se ejecuta**: hoy no hay copias automáticas.
