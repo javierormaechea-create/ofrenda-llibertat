@@ -75,8 +75,8 @@ export function Manual({ onClose }: { onClose: () => void }) {
             </li>
             <li>
               El máximo habitual es de <strong>5 plazas por inscripción</strong>. Si sois más,
-              habla con la comisión: puede apuntar al resto en una inscripción aparte, sin el
-              tope de 5. No se añaden personas a tu inscripción una vez confirmada.
+              habla con la comisión: puede apuntar al resto en una inscripción aparte. No se
+              añaden personas a tu inscripción una vez confirmada.
             </li>
             <li>
               Las plazas elegidas quedan <strong>retenidas 10 minutos</strong>. Si se agota el
@@ -161,13 +161,6 @@ export function Manual({ onClose }: { onClose: () => void }) {
             </li>
             <li>El plano se actualiza solo cuando alguien reserva, bloquea una plaza o confirma.</li>
           </ul>
-
-          <h3 className="mt-4 font-semibold text-stone-900">Apuntar personas</h3>
-          <p className="mt-1">
-            Desde la pestaña <strong>Plano</strong> puedes inscribir como cualquier fallero, pero{' '}
-            <strong>sin el tope de 5</strong> y creando tantas inscripciones como grupos hagan
-            falta (una familia, otra familia, la directiva…). Cada una genera su propio resguardo.
-          </p>
 
           <h3 className="mt-4 font-semibold text-stone-900">Mover a una persona</h3>
           <p className="mt-1">
