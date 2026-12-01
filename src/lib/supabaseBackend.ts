@@ -1,10 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type {
-  AccessRequest,
-  AccessRequestResult,
   AdminInscription,
-  AllowlistEntry,
-  AllowlistImport,
   MyInscription,
   Plan,
   PlanSeat,
@@ -122,16 +118,6 @@ export const supabaseBackend: Backend = {
       redirectTo: window.location.origin + window.location.pathname,
     })
     if (error) fail(error)
-  },
-
-  async requestAccess(email, fullName, message) {
-    const { data, error } = await db().rpc('request_access', {
-      p_email: email.trim().toLowerCase(),
-      p_name: fullName.trim() || null,
-      p_message: message.trim() || null,
-    })
-    if (error) fail(error)
-    return ((data as string | null) ?? 'pending') as AccessRequestResult
   },
 
   async loadPlan(): Promise<Plan> {
@@ -510,89 +496,6 @@ export const supabaseBackend: Backend = {
     const { data, error } = await db().rpc('my_data')
     if (error) fail(error)
     return (data ?? {}) as Record<string, unknown>
-  },
-
-  async adminListAllowlist(): Promise<AllowlistEntry[]> {
-    const { data, error } = await db().rpc('admin_list_allowlist')
-    if (error) fail(error)
-    const rows = (data ?? []) as Array<{
-      email: string
-      full_name: string | null
-      active: boolean
-      created_at: string
-      has_account: boolean
-      last_sign_in_at: string | null
-    }>
-    return rows.map((row) => ({
-      email: row.email,
-      fullName: row.full_name,
-      active: row.active,
-      createdAt: row.created_at,
-      hasAccount: row.has_account,
-      lastSignInAt: row.last_sign_in_at,
-    }))
-  },
-
-  async adminSaveAllowlist(entries): Promise<AllowlistImport> {
-    const { data, error } = await db().rpc('admin_save_allowlist', {
-      p_entries: entries.map((entry) => ({
-        email: entry.email.trim().toLowerCase(),
-        full_name: entry.fullName.trim(),
-      })),
-    })
-    if (error) fail(error)
-    const result = (data ?? {}) as Partial<AllowlistImport>
-    return {
-      added: Number(result.added ?? 0),
-      updated: Number(result.updated ?? 0),
-      skipped: Number(result.skipped ?? 0),
-    }
-  },
-
-  async adminSetAllowlistActive(email, active) {
-    const { error } = await db().rpc('admin_set_allowlist_active', {
-      p_email: email,
-      p_active: active,
-    })
-    if (error) fail(error)
-  },
-
-  async adminDeleteAllowlist(email) {
-    const { error } = await db().rpc('admin_delete_allowlist', { p_email: email })
-    if (error) fail(error)
-  },
-
-  async adminListAccessRequests(): Promise<AccessRequest[]> {
-    const { data, error } = await db().rpc('admin_list_access_requests')
-    if (error) fail(error)
-    const rows = (data ?? []) as Array<{
-      id: string
-      email: string
-      full_name: string | null
-      message: string | null
-      status: 'open' | 'done' | 'rejected'
-      created_at: string
-      resolved_at: string | null
-      has_account: boolean
-    }>
-    return rows.map((row) => ({
-      id: row.id,
-      email: row.email,
-      fullName: row.full_name,
-      message: row.message,
-      status: row.status,
-      createdAt: row.created_at,
-      resolvedAt: row.resolved_at,
-      hasAccount: row.has_account,
-    }))
-  },
-
-  async adminResolveAccessRequest(id, status) {
-    const { error } = await db().rpc('admin_resolve_access_request', {
-      p_id: id,
-      p_status: status,
-    })
-    if (error) fail(error)
   },
 
   async adminPurge(apply) {

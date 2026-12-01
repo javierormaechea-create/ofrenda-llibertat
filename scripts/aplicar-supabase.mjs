@@ -18,6 +18,7 @@ const FILES = [
   'supabase/migrations/0005_filas_jcf.sql',
   'supabase/migrations/0006_acceso.sql',
   'supabase/migrations/0007_registro_abierto.sql',
+  'supabase/migrations/0008_sin_lista.sql',
   'supabase/seed.sql',
 ];
 
@@ -69,10 +70,9 @@ const checks = [
                                 group by r.zone_id) c on c.zone_id = z.id`],
   ['funciones', `select count(*)::int as n from pg_proc where pronamespace = 'public'::regnamespace and proname in ('hold_seats','confirm_inscription','my_data','release_my_holds')`],
   ['vista seat_map', `select count(*)::int as n from pg_class where relnamespace = 'public'::regnamespace and relname = 'seat_map' and relkind = 'v'`],
-  ['trigger allowlist', `select count(*)::int as n from pg_trigger where tgname = 'enforce_member_allowlist'`],
-  ['funciones de acceso', `select count(*)::int as n from pg_proc where pronamespace = 'public'::regnamespace and proname in ('request_access','admin_save_allowlist','admin_list_allowlist','admin_set_allowlist_active','admin_delete_allowlist','admin_list_access_requests','admin_resolve_access_request')`],
-  ['correos autorizados', `select count(*)::int as n from public.member_allowlist where active`],
-  ['solicitudes de alta pendientes', `select count(*)::int as n from public.access_request where status = 'open'`],
+  ['restos de la lista', `select (select count(*)::int from pg_class where relnamespace = 'public'::regnamespace and relname in ('member_allowlist','access_request'))
+     + (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname in ('request_access','is_member_email_allowed','enforce_member_allowlist')) as n`],
+  ['trigger de la lista', `select count(*)::int as n from pg_trigger where tgname = 'enforce_member_allowlist'`],
   ['RSS desactivado en tablas', `select count(*)::int as n from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity`],
 ];
 

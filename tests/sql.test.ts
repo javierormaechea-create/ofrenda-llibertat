@@ -106,18 +106,7 @@ beforeAll(async () => {
   await db.exec(read('supabase/migrations/0005_filas_jcf.sql'))
   await db.exec(read('supabase/migrations/0006_acceso.sql'))
   await db.exec(read('supabase/migrations/0007_registro_abierto.sql'))
-
-  // El registro está cerrado: sin estos correos, ni siquiera las pruebas podrían
-  // crear cuentas. `baja@falla.test` existe pero desactivado.
-  await db.exec(`
-    insert into public.member_allowlist (email, full_name) values
-      ('ana@falla.test',   'Ana Ferrer'),
-      ('bruno@falla.test', 'Bruno Sanz'),
-      ('carla@falla.test', 'Carla Mir'),
-      ('dana@falla.test',  'Dana Puig'),
-      ('baja@falla.test',  'Baja Voluntaria');
-    update public.member_allowlist set active = false where email = 'baja@falla.test';
-  `)
+  await db.exec(read('supabase/migrations/0008_sin_lista.sql'))
 
   await db.exec(`
     insert into auth.users (id, email, raw_user_meta_data) values
@@ -270,7 +259,7 @@ describe('registro abierto: entra cualquier persona', () => {
     expect(name.rows[0].full_name).toBe('intruso')
   })
 
-  it('también entra quien estaba desactivado en la lista histórica', async () => {
+  it('también entra un correo que antes se habría rechazado', async () => {
     await db.exec(`
       insert into auth.users (id, email) values
         ('66666666-6666-4666-8666-666666666666', 'baja@falla.test');
@@ -384,7 +373,6 @@ describe('administración', () => {
     // Una cuenta nueva ocupa la última butaca; la prueba es del guardia de tamaño.
     const G = '88888888-8888-4888-8888-888888888888'
     await db.exec(`
-      insert into public.member_allowlist (email) values ('guarda@falla.test');
       insert into auth.users (id, email) values ('${G}', 'guarda@falla.test');
     `)
     const last = await db.query<{ id: string }>(
@@ -702,7 +690,6 @@ describe('las plazas pertenecen a su edición', () => {
     otherSeat = seats.rows[0].id
 
     await db.exec(`
-      insert into public.member_allowlist (email) values ('eva@falla.test');
       insert into auth.users (id, email) values ('${E}', 'eva@falla.test');
     `)
   })
@@ -853,152 +840,5 @@ describe('reparto del plano', () => {
        ) t`,
     )
     expect(bad.rows[0].n).toBe(0)
-  })
-})
-
-describe('acceso de los 750: altas masivas y solicitudes', () => {
-  const PATRICIA = '99999999-9999-4999-8999-999999999999'
-
-  it('cualquier persona pide el alta una sola vez, sin ver la lista', async () => {
-    await db.exec('set role anon')
-    const created = await db.query<{ r: string }>(
-      "select public.request_access('  Patsy_Pat22@Hotmail.com ', 'Patricia Yosima', 'Fila 12') as r",
-    )
-    expect(created.rows[0].r).toBe('created')
-
-    const again = await db.query<{ r: string }>(
-      "select public.request_access('patsy_pat22@hotmail.com') as r",
-    )
-    expect(again.rows[0].r).toBe('pending')
-
-    const already = await db.query<{ r: string }>(
-      "select public.request_access('ana@falla.test') as r",
-    )
-    expect(already.rows[0].r).toBe('already_allowed')
-
-    await expectCode(() => db.query("select public.request_access('sin-arroba')"), 'LL422')
-    await expectCode(() => db.query('select * from public.access_request'), '42501')
-    await db.exec('reset role')
-  })
-
-  it('el panel ve la solicitud, la aprueba y ese correo ya puede registrarse', async () => {
-    await as(A)
-    const list = await db.query<{ id: string; email: string }>(
-      "select id, email from public.admin_list_access_requests() where status = 'open'",
-    )
-    expect(list.rows).toHaveLength(1)
-    expect(list.rows[0].email).toBe('patsy_pat22@hotmail.com')
-
-    await db.query('select public.admin_resolve_access_request($1::uuid, $2::text)', [
-      list.rows[0].id,
-      'done',
-    ])
-    const allowed = await db.query<{ ok: boolean }>(
-      "select public.is_member_email_allowed('patsy_pat22@hotmail.com') as ok",
-    )
-    expect(allowed.rows[0].ok).toBe(true)
-
-    // Sin la aprobación este INSERT habría fallado con LL403.
-    await db.exec(`
-      insert into auth.users (id, email, raw_user_meta_data)
-      values ('${PATRICIA}', 'patsy_pat22@hotmail.com',
-              '{"full_name":"Patricia Yosima"}'::jsonb);
-    `)
-    const profile = await db.query<{ full_name: string }>(
-      "select full_name from public.profile where email = 'patsy_pat22@hotmail.com'",
-    )
-    expect(profile.rows[0].full_name).toBe('Patricia Yosima')
-
-    await expectCode(
-      () =>
-        db.query('select public.admin_resolve_access_request($1::uuid, $2::text)', [
-          list.rows[0].id,
-          'rejected',
-        ]),
-      'LL409',
-    )
-
-    const audit = await db.query<{ n: number }>(
-      "select count(*)::int as n from public.audit_log where action = 'access.approve'",
-    )
-    expect(audit.rows[0].n).toBe(1)
-  })
-
-  it('el alta masiva normaliza, reactiva y descarta lo que no es un correo', async () => {
-    await as(A)
-    const payload = JSON.stringify([
-      { email: '  Nueva@Falla.TEST ', full_name: 'Nueva Fallera' },
-      { email: 'baja@falla.test', full_name: '' },
-      { email: 'ana@falla.test', full_name: 'Ana Ferrer' },
-      { email: 'sin-arroba', full_name: 'Nadie' },
-      { email: 'nueva@falla.test', full_name: 'Nueva Fallera' },
-    ])
-    const res = await db.query<{ r: { added: number; updated: number; skipped: number } }>(
-      'select public.admin_save_allowlist($1::jsonb) as r',
-      [payload],
-    )
-    // nueva entra dos veces en la lista pegada: cuenta como un alta y un refresco.
-    expect(res.rows[0].r).toEqual({ added: 1, updated: 3, skipped: 1 })
-
-    const rows = await db.query<{ email: string; active: boolean; full_name: string | null }>(
-      `select email, active, full_name from public.member_allowlist
-        where email in ('nueva@falla.test', 'baja@falla.test', 'ana@falla.test') order by email`,
-    )
-    expect(rows.rows.map((r) => [r.email, r.active])).toEqual([
-      ['ana@falla.test', true],
-      ['baja@falla.test', true],
-      ['nueva@falla.test', true],
-    ])
-    expect(rows.rows[0].full_name).toBe('Ana Ferrer')
-
-    await db.exec(`
-      insert into auth.users (id, email, raw_user_meta_data)
-      values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'nueva@falla.test',
-              '{"full_name":"Nueva Fallera"}'::jsonb);
-    `)
-    const listed = await db.query<{ has_account: boolean; last_sign_in_at: string | null }>(
-      'select has_account, last_sign_in_at from public.admin_list_allowlist() where email = $1',
-      ['nueva@falla.test'],
-    )
-    expect(listed.rows[0].has_account).toBe(true)
-    expect(listed.rows[0].last_sign_in_at).toBeNull()
-
-    const audit = await db.query<{ n: number }>(
-      "select count(*)::int as n from public.audit_log where action = 'allowlist.import'",
-    )
-    expect(audit.rows[0].n).toBe(1)
-  })
-
-  it('un fallero no puede gestionar la lista ni aprobar solicitudes', async () => {
-    await as(C)
-    await expectCode(() => db.query('select * from public.admin_list_allowlist()'), 'LL403')
-    await expectCode(
-      () =>
-        db.query(
-          `select public.admin_save_allowlist('[{"email":"ajeno@example.com"}]'::jsonb)`,
-        ),
-      'LL403',
-    )
-    await expectCode(() => db.query('select * from public.admin_list_access_requests()'), 'LL403')
-  })
-
-  it('revocar y quitar correos deja la lista coherente', async () => {
-    await as(A)
-    await db.query("select public.admin_set_allowlist_active('nueva@falla.test', false)")
-    const row = await db.query<{ active: boolean }>(
-      "select active from public.member_allowlist where email = 'nueva@falla.test'",
-    )
-    expect(row.rows[0].active).toBe(false)
-
-    await db.query("select public.admin_delete_allowlist('nueva@falla.test')")
-    const gone = await db.query<{ n: number }>(
-      "select count(*)::int as n from public.member_allowlist where email = 'nueva@falla.test'",
-    )
-    expect(gone.rows[0].n).toBe(0)
-
-    await expectCode(
-      () => db.query("select public.admin_delete_allowlist('nueva@falla.test')"),
-      'LL404',
-    )
   })
 })

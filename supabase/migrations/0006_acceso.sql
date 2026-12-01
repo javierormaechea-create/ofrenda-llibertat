@@ -1,5 +1,6 @@
 -- ============================================================================
 -- 0006 · Acceso de los 750: la lista se gestiona desde el panel
+-- HISTÓRICO: el acceso es libre desde 0008, que borra estas tablas y funciones.
 --
 -- Hasta ahora `member_allowlist` solo se podía rellenar a mano en el SQL Editor.
 -- Con 750 falleros eso dejaba la puerta cerrada de facto: únicamente entraba

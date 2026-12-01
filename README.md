@@ -27,11 +27,11 @@ Las pruebas **no necesitan Docker**: PGlite es Postgres compilado a WebAssembly.
 2. Aplica el esquema, en este orden, desde el SQL Editor (o con `npx supabase db push` si tienes la CLI):
    - `supabase/migrations/0001_schema.sql` — tablas, vista del plano y RLS
    - `supabase/migrations/0002_functions.sql` — retención, confirmación y administración
-   - `supabase/migrations/0003_allowlist.sql` — lista histórica de correos (ya no condiciona el alta)
+   - `supabase/migrations/0003_allowlist.sql` y `0006_acceso.sql` — histórico: lista y solicitudes (los elimina `0008`)
    - `supabase/migrations/0004_layout_750.sql` — reparto real: 750 plazas en 150 filas de 5 (Infantil 150, Familias 200, Mujeres 200, Hombres 200)
    - `supabase/migrations/0005_filas_jcf.sql` — norma de la ofrenda: filas de 5 y, solo al final, una de 3 o 4
-   - `supabase/migrations/0006_acceso.sql` — altas masivas y solicitudes desde el panel
-   - `supabase/migrations/0007_registro_abierto.sql` — quita la puerta: cualquiera puede crear cuenta
+   - `supabase/migrations/0007_registro_abierto.sql` — quita el trigger que exigía estar en la lista
+   - `supabase/migrations/0008_sin_lista.sql` — borra la lista y las solicitudes: el acceso es libre
    - `supabase/seed.sql` — edición 2027 con las cuatro zonas y sus 750 plazas
 
    El reparto se puede cambiar después desde la pestaña *Plano* del panel (añadir filas, cambiar plazas por fila) sin volver a ejecutar migraciones. La base rechaza filas de menos de 3 o más de 5 plazas, y las de 3 o 4 solo se admiten como última fila de la zona.
@@ -48,7 +48,7 @@ Las pruebas **no necesitan Docker**: PGlite es Postgres compilado a WebAssembly.
 ## Cómo está protegido
 
 - **Cuota de retenciones.** Cada cuenta puede retener como mucho `hold_limit_per_hour` veces por hora (5 por defecto, configurable en `edition`). Con retenciones de 10 minutos, renovar sin soltar las plazas exige 6 llamadas/hora: la sexta se rechaza con `LL429`, así que una butaca retenida acaba caducando.
-- **El registro está abierto.** Cualquiera puede crear su cuenta con correo y contraseña o con Google: la migración `0007` quitó el trigger que exigía estar en `member_allowlist`. El control está en la inscripción (una por cuenta, plazas verificadas, auditoría), no en el alta.
+- **El acceso es libre.** Cualquiera puede crear su cuenta con correo y contraseña o con Google: no hay lista de invitados ni solicitudes (`0008` borró la tabla y el trigger). El control está en la inscripción (una por cuenta, plazas verificadas, auditoría), no en el alta.
 - **RLS en todas las tablas**: solo hay políticas de lectura. Ninguna tabla concede `INSERT/UPDATE/DELETE` a `anon` ni a `authenticated`.
 - Toda escritura pasa por funciones `SECURITY DEFINER` (`hold_seats`, `confirm_inscription`, `admin_*`) que comprueban `auth.uid()` y el rol.
 - La reserva es una transacción: `UNIQUE (participant.seat_id)` impide que dos personas ocupen la misma plaza, aunque lleguen en el mismo milisegundo.

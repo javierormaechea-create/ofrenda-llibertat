@@ -4,13 +4,9 @@
  * VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY, la app usa la base real.
  */
 import type {
-  AccessRequest,
-  AccessRequestResult,
   AdminInscription,
   AdminRequest,
   AdminUser,
-  AllowlistEntry,
-  AllowlistImport,
   AuthUser,
   MyInscription,
   Plan,
@@ -33,8 +29,6 @@ type DemoState = {
   requests: AdminRequest[]
   disabled: string[]
   roles: Record<string, 'fallero' | 'admin'>
-  allowlist: AllowlistEntry[]
-  accessRequests: AccessRequest[]
   sequence: number
 }
 
@@ -61,8 +55,6 @@ const emptyState = (): DemoState => ({
   requests: [],
   disabled: [],
   roles: {},
-  allowlist: [],
-  accessRequests: [],
   sequence: 0,
 })
 
@@ -244,31 +236,6 @@ export const demoBackend: Backend = {
       'DEMO',
       'La recuperación por email necesita Supabase y un SMTP configurado.',
     )
-  },
-
-  async requestAccess(email, fullName, message): Promise<AccessRequestResult> {
-    const state = read()
-    const normalized = email.trim().toLowerCase()
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalized)) {
-      throw new BackendError('LL422', describeError({ message: 'bad_email' }))
-    }
-    const existing = state.allowlist.find((entry) => entry.email === normalized)
-    if (existing?.active) return 'already_allowed'
-    if (state.accessRequests.some((r) => r.email === normalized && r.status === 'open')) {
-      return 'pending'
-    }
-    state.accessRequests.unshift({
-      id: `solicitud-${Date.now()}`,
-      email: normalized,
-      fullName: fullName.trim() || null,
-      message: message.trim() || null,
-      status: 'open',
-      createdAt: new Date().toISOString(),
-      resolvedAt: null,
-      hasAccount: state.users.some((u) => u.email.toLowerCase() === normalized),
-    })
-    notify(state)
-    return 'created'
   },
 
   async loadPlan() {
@@ -611,96 +578,6 @@ export const demoBackend: Backend = {
         .filter((r) => r.userEmail === me.email)
         .map((r) => ({ message: r.message, status: r.status, created_at: r.createdAt })),
     }
-  },
-
-  async adminListAllowlist(): Promise<AllowlistEntry[]> {
-    const state = read()
-    return state.allowlist.map((entry) => ({
-      ...entry,
-      hasAccount: state.users.some((u) => u.email.toLowerCase() === entry.email),
-    }))
-  },
-
-  async adminSaveAllowlist(entries): Promise<AllowlistImport> {
-    const state = read()
-    const result: AllowlistImport = { added: 0, updated: 0, skipped: 0 }
-    for (const entry of entries) {
-      const email = entry.email.trim().toLowerCase()
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-        result.skipped += 1
-        continue
-      }
-      const index = state.allowlist.findIndex((candidate) => candidate.email === email)
-      if (index >= 0) {
-        state.allowlist[index] = {
-          ...state.allowlist[index],
-          fullName: entry.fullName.trim() || state.allowlist[index].fullName,
-          active: true,
-        }
-        result.updated += 1
-      } else {
-        state.allowlist.push({
-          email,
-          fullName: entry.fullName.trim() || null,
-          active: true,
-          createdAt: new Date().toISOString(),
-          hasAccount: false,
-          lastSignInAt: null,
-        })
-        result.added += 1
-      }
-    }
-    notify(state)
-    return result
-  },
-
-  async adminSetAllowlistActive(email, active) {
-    const state = read()
-    const entry = state.allowlist.find((candidate) => candidate.email === email.toLowerCase())
-    if (!entry) throw new BackendError('LL422', describeError({ message: 'allowlist_not_found' }))
-    entry.active = active
-    notify(state)
-  },
-
-  async adminDeleteAllowlist(email) {
-    const state = read()
-    const before = state.allowlist.length
-    state.allowlist = state.allowlist.filter(
-      (candidate) => candidate.email !== email.toLowerCase(),
-    )
-    if (state.allowlist.length === before) {
-      throw new BackendError('LL422', describeError({ message: 'allowlist_not_found' }))
-    }
-    notify(state)
-  },
-
-  async adminListAccessRequests() {
-    return read().accessRequests
-  },
-
-  async adminResolveAccessRequest(id, status) {
-    const state = read()
-    const request = state.accessRequests.find((candidate) => candidate.id === id)
-    if (!request) throw new BackendError('LL422', describeError({ message: 'request_not_found' }))
-    if (request.status !== 'open') {
-      throw new BackendError('LL422', describeError({ message: 'request_closed' }))
-    }
-    request.status = status
-    request.resolvedAt = new Date().toISOString()
-    if (status === 'done') {
-      const entry = state.allowlist.find((candidate) => candidate.email === request.email)
-      if (entry) entry.active = true
-      else
-        state.allowlist.push({
-          email: request.email,
-          fullName: request.fullName,
-          active: true,
-          createdAt: new Date().toISOString(),
-          hasAccount: false,
-          lastSignInAt: null,
-        })
-    }
-    notify(state)
   },
 
   async adminPurge() {

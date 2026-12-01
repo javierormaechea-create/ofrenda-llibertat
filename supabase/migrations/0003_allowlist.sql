@@ -1,5 +1,6 @@
 -- ============================================================================
 -- 0003 · Lista de falleros autorizados (registro cerrado)
+-- HISTÓRICO: el acceso es libre desde 0008, que borra esta lista y su trigger.
 --
 -- El alta de cuentas deja de ser abierta: solo puede registrarse quien figure
 -- en `member_allowlist`. La comprobación vive en un trigger BEFORE INSERT sobre
