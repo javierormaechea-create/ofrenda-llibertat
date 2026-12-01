@@ -2,7 +2,8 @@ name: Vigilancia
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    # Minutos desfasados: GitHub atrasa o descarta los slots en punto.
+    - cron: '4,14,24,34,44,54 * * * *'
   workflow_dispatch:
     inputs:
       probar_aviso:
