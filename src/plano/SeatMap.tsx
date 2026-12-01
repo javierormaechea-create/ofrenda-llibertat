@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Plan, PlanSeat, SeatState } from '../lib/types'
 
-const SEAT = 28
+const SEAT_MIN = 28
+const SEAT_MAX = 96
 const GAP = 5
-const ROW_H = 38
 const LABEL_W = 86
 const PAD = 16
 const ZONE_HEADER = 34
@@ -48,21 +48,58 @@ type Props = {
   userId: string | null
   selected: string[]
   onSeatClick: (seat: PlanSeat) => void
+  /** En los pasos de datos y revisión el plano solo informa: no se toca. */
+  interactive?: boolean
 }
 
-export function SeatMap({ plan, userId, selected, onSeatClick }: Props) {
+export function SeatMap({ plan, userId, selected, onSeatClick, interactive = true }: Props) {
   const [zoom, setZoom] = useState(1)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const [boxWidth, setBoxWidth] = useState(0)
+
+  // El ancho real de la tarjeta decide el tamaño de la butaca. En el móvil
+  // caben a 48 px (se tocan bien); en el ordenador se reparten el ancho en
+  // lugar de dejar media tarjeta vacía.
+  useEffect(() => {
+    const element = boxRef.current
+    if (!element) return
+
+    const update = () => setBoxWidth(element.clientWidth)
+    update()
+
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', update)
+      return () => window.removeEventListener('resize', update)
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
 
   const layout = useMemo(() => {
     const maxSeats = Math.max(
       1,
       ...plan.zones.flatMap((zone) => zone.rows.map((row) => row.seats.length)),
     )
-    const width = PAD * 2 + LABEL_W + maxSeats * (SEAT + GAP) + PAD
-    let cursor = 0
+    // Antes de medir, un ancho de móvil: si no, el primer pintado desborda
+    // la página y arrastra un scroll horizontal en todo el plano.
+    const card = Math.max(280, boxWidth || 360)
+    const usable = Math.max(180, card - 16 - LABEL_W - PAD * 2)
+    const seatW = Math.max(
+      SEAT_MIN,
+      Math.min(SEAT_MAX, Math.floor((usable - (maxSeats - 1) * GAP) / maxSeats)),
+    )
+    // 32 px de alto mínimo: la butaca se toca con el dedo sin apuntar de más.
+    const seatH = Math.max(32, Math.min(44, Math.round(seatW * 0.55)))
+    const rowH = seatH + 14
 
+    // El ancho es el de la rejilla de butacas, no el de la tarjeta: así la
+    // zona no deja una franja vacía a la derecha en pantallas grandes.
+    const width = PAD * 2 + LABEL_W + maxSeats * (seatW + GAP) - GAP
+
+    let cursor = 0
     const zones = plan.zones.map((zone) => {
-      const rowHeights = zone.rows.map((row) => ROW_H + Math.min(16, row.gapAfter * 3))
+      const rowHeights = zone.rows.map((row) => rowH + Math.min(16, row.gapAfter * 3))
       const height =
         ZONE_HEADER + rowHeights.reduce((total, value) => total + value, 0) + ZONE_FOOT
       const top = cursor
@@ -71,14 +108,14 @@ export function SeatMap({ plan, userId, selected, onSeatClick }: Props) {
       let rowY = top + ZONE_HEADER
       const rows = zone.rows.map((row) => {
         const y = rowY
-        rowY += ROW_H + Math.min(16, row.gapAfter * 3)
+        rowY += rowH + Math.min(16, row.gapAfter * 3)
         return { row, y }
       })
       return { zone, top, height, rows }
     })
 
-    return { width, height: Math.max(cursor, 120), zones }
-  }, [plan])
+    return { width, height: Math.max(cursor, 120), zones, seatW, seatH }
+  }, [plan, boxWidth])
 
   return (
     <div className="space-y-3">
@@ -111,14 +148,17 @@ export function SeatMap({ plan, userId, selected, onSeatClick }: Props) {
         </div>
       </div>
 
-      <div className="overflow-auto rounded-2xl border border-stone-200 bg-white p-2">
+      <div
+        ref={boxRef}
+        className="overflow-auto rounded-2xl border border-stone-200 bg-white p-2"
+      >
         <svg
           role="group"
           aria-label="Plano de la Ofrenda"
           width={layout.width * zoom}
           height={layout.height * zoom}
           viewBox={`0 0 ${layout.width} ${layout.height}`}
-          className="block"
+          className="mx-auto block"
         >
           <defs>
             <pattern
@@ -171,44 +211,50 @@ export function SeatMap({ plan, userId, selected, onSeatClick }: Props) {
 
                 {rows.map(({ row, y }) => (
                   <g key={row.id}>
-                    <text x={PAD} y={y + 19} fill="#78716c" fontSize={11}>
+                    <text x={PAD} y={y + layout.seatH / 2 + 4} fill="#78716c" fontSize={11}>
                       {row.label}
                     </text>
                     {row.seats.map((seat) => {
                       const state = seatState(seat, selected, userId)
-                      const x = PAD + LABEL_W + (seat.position - 1) * (SEAT + GAP)
+                      const x = PAD + LABEL_W + (seat.position - 1) * (layout.seatW + GAP)
                       return (
                         <g
                           key={seat.seatId}
-                          role="button"
-                          tabIndex={0}
+                          role={interactive ? 'button' : undefined}
+                          tabIndex={interactive ? 0 : undefined}
                           aria-label={ariaLabel(seat, state)}
-                          onClick={() => onSeatClick(seat)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                              event.preventDefault()
-                              onSeatClick(seat)
-                            }
-                          }}
-                          className="seat cursor-pointer focus:outline-none"
+                          onClick={interactive ? () => onSeatClick(seat) : undefined}
+                          onKeyDown={
+                            interactive
+                              ? (event) => {
+                                  if (event.key === 'Enter' || event.key === ' ') {
+                                    event.preventDefault()
+                                    onSeatClick(seat)
+                                  }
+                                }
+                              : undefined
+                          }
+                          className={
+                            interactive ? 'seat cursor-pointer focus:outline-none' : 'seat'
+                          }
                         >
                           <title>{ariaLabel(seat, state)}</title>
                           <rect
                             x={x}
                             y={y}
-                            width={SEAT}
-                            height={SEAT - 6}
+                            width={layout.seatW}
+                            height={layout.seatH}
                             rx={6}
                             fill={FILL[state]}
                             stroke={state === 'selected' ? '#1e3a8a' : '#00000018'}
                             strokeWidth={state === 'selected' ? 2 : 1}
                           />
                           <text
-                            x={x + SEAT / 2}
-                            y={y + (SEAT - 6) / 2}
+                            x={x + layout.seatW / 2}
+                            y={y + layout.seatH / 2}
                             textAnchor="middle"
                             dominantBaseline="central"
-                            fontSize={11}
+                            fontSize={Math.min(16, Math.max(10, Math.round(layout.seatH * 0.45)))}
                             fontWeight={600}
                             fill={state === 'blocked' ? '#2b2b2b' : '#ffffff'}
                           >

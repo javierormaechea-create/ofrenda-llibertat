@@ -7,6 +7,7 @@ import { PlanPage } from './plano/PlanPage'
 import { MiInscripcion } from './mi/MiInscripcion'
 import { AdminPage } from './admin/AdminPage'
 import { Manual } from './manual/Manual'
+import { Privacidad } from './legal/Privacidad'
 import { describeError } from './lib/backend'
 import type { Plan } from './lib/types'
 
@@ -27,6 +28,7 @@ function Shell() {
   const [plan, setPlan] = useState<Plan | null>(null)
   const [error, setError] = useState('')
   const [manual, setManual] = useState(false)
+  const [privacy, setPrivacy] = useState(false)
 
   const loadPlan = useCallback(async () => {
     try {
@@ -94,7 +96,7 @@ function Shell() {
             </div>
           </div>
 
-          <nav className="flex items-center gap-1 rounded-lg bg-stone-100 p-1 text-sm">
+          <nav className="order-3 flex w-full max-w-full flex-wrap items-center gap-1 rounded-lg bg-stone-100 p-1 text-sm sm:order-none sm:w-auto">
             <TabButton active={tab === 'plano'} onClick={() => setTab('plano')}>
               Plano
             </TabButton>
@@ -139,9 +141,18 @@ function Shell() {
       </main>
 
       <footer className="mx-auto max-w-6xl px-4 pb-8 text-center text-xs text-stone-400 no-print">
-        Plazas de la Ofrenda · {plan?.edition.year ?? ''} · Datos tratados según la política de
-        privacidad de la comisión
+        Plazas de la Ofrenda · {plan?.edition.year ?? ''} · Datos tratados según la{' '}
+        <button
+          type="button"
+          onClick={() => setPrivacy(true)}
+          className="underline underline-offset-2 hover:text-stone-600"
+        >
+          política de privacidad
+        </button>{' '}
+        de la comisión
       </footer>
+
+      {privacy && <Privacidad onClose={() => setPrivacy(false)} />}
     </div>
   )
 }

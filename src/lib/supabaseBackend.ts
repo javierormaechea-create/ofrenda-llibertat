@@ -311,7 +311,7 @@ export const supabaseBackend: Backend = {
       people: (row.participant ?? []).map((p) => ({
         id: p.id,
         name: [p.first_name, p.last_name1, p.last_name2].filter(Boolean).join(' '),
-        seatLabel: `${p.seat?.seat_row?.label ?? ''} · ${p.seat?.position ?? ''}`,
+        seatLabel: `${p.seat?.seat_row?.label ?? ''} · plaza ${p.seat?.position ?? ''}`,
       })),
     }
   },
@@ -439,7 +439,7 @@ export const supabaseBackend: Backend = {
         lastName1: p.last_name1,
         lastName2: p.last_name2 ?? '',
         name: [p.first_name, p.last_name1, p.last_name2].filter(Boolean).join(' '),
-        seatLabel: `${p.seat?.seat_row?.label ?? ''} · ${p.seat?.position ?? ''}`,
+        seatLabel: `${p.seat?.seat_row?.label ?? ''} · plaza ${p.seat?.position ?? ''}`,
       })),
     }))
   },

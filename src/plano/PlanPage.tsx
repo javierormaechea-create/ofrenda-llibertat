@@ -42,7 +42,9 @@ export function PlanPage({
   } | null>(null)
   const [assisted, setAssisted] = useState(false)
   const [key, setKey] = useState(() => crypto.randomUUID())
+  const [zoneId, setZoneId] = useState(() => plan.zones[0]?.id ?? '')
   const hasHold = useRef(false)
+  const panelRef = useRef<HTMLElement>(null)
 
   const max = plan.edition.maxPerUser
   // La comisión apunta grupos enteros; el fallero sigue con su tope.
@@ -51,6 +53,40 @@ export function PlanPage({
     () => selected.map((id) => findSeat(plan, id)).filter((s): s is PlanSeat => Boolean(s)),
     [plan, selected],
   )
+
+  // Una zona a la vez: 750 butacas seguidas son una página eterna en el móvil.
+  useEffect(() => {
+    if (!plan.zones.some((zone) => zone.id === zoneId)) setZoneId(plan.zones[0]?.id ?? '')
+  }, [plan, zoneId])
+
+  const visibleZones = useMemo(() => {
+    const chosen = plan.zones.filter((zone) => zone.id === zoneId)
+    return chosen.length > 0 ? chosen : plan.zones
+  }, [plan, zoneId])
+  const mapPlan = useMemo(() => ({ ...plan, zones: visibleZones }), [plan, visibleZones])
+  const zoneTabs = useMemo(
+    () =>
+      plan.zones.map((zone) => {
+        const seats = zone.rows.flatMap((row) => row.seats)
+        return {
+          id: zone.id,
+          name: zone.name,
+          color: zone.colorFg,
+          bg: zone.colorBg,
+          free: seats.filter((s) => !s.participantId && !s.blocked && !s.holdUserId).length,
+          chosen: seats.filter((s) => selected.includes(s.seatId)).length,
+        }
+      }),
+    [plan, selected],
+  )
+
+  // En el móvil el panel va debajo del plano: al pasar a rellenar datos o a
+  // revisar, hay que llevarlo a la vista o parece que el botón no hizo nada.
+  useEffect(() => {
+    if (step === 'select') return
+    if (window.matchMedia?.('(min-width: 1024px)').matches) return
+    panelRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }, [step])
 
   // Cuenta atrás de la retención
   useEffect(() => {
@@ -92,6 +128,12 @@ export function PlanPage({
 
   function toggle(seat: PlanSeat) {
     setError('')
+    // Con los datos ya empezados, tocar el plano dejaría la selección y los
+    // nombres descuadrados y la confirmación fallaría.
+    if (step !== 'select') {
+      setError('Para cambiar las plazas, pulsa «Volver» y elige de nuevo.')
+      return
+    }
     const state = seatState(seat, selected, user?.id ?? null)
     if (state === 'taken' || state === 'blocked' || state === 'held') {
       setDetail(seat)
@@ -231,8 +273,8 @@ export function PlanPage({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-      <section>
+    <div className="grid gap-6 pb-20 lg:grid-cols-[1fr_360px] lg:pb-0">
+      <section className="min-w-0">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold text-stone-900">{plan.edition.title}</h2>
@@ -265,7 +307,45 @@ export function PlanPage({
           </span>
         </div>
 
-        <SeatMap plan={plan} userId={user?.id ?? null} selected={selected} onSeatClick={toggle} />
+        {zoneTabs.length > 1 && (
+          <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+            {zoneTabs.map((zone) => {
+              const active = visibleZones.length === 1 && visibleZones[0].id === zone.id
+              return (
+                <button
+                  key={zone.id}
+                  type="button"
+                  onClick={() => setZoneId(zone.id)}
+                  aria-pressed={active}
+                  className={`shrink-0 rounded-xl border px-3 py-2 text-left transition ${
+                    active
+                      ? 'border-stone-300 shadow-sm'
+                      : 'border-stone-200 opacity-75 hover:opacity-100'
+                  }`}
+                  style={{ backgroundColor: active ? zone.bg : '#ffffff' }}
+                >
+                  <span className="block text-sm font-semibold" style={{ color: zone.color }}>
+                    {zone.name}
+                  </span>
+                  <span className="block text-xs text-stone-600">
+                    {zone.free} libres
+                    {zone.chosen > 0
+                      ? ` · ${zone.chosen} elegida${zone.chosen === 1 ? '' : 's'}`
+                      : ''}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        <SeatMap
+          plan={mapPlan}
+          userId={user?.id ?? null}
+          selected={selected}
+          onSeatClick={toggle}
+          interactive={step === 'select'}
+        />
 
         {detail && (
           <div className="mt-3 rounded-xl border border-stone-200 bg-white p-3 text-sm">
@@ -294,7 +374,7 @@ export function PlanPage({
         )}
       </section>
 
-      <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start">
+      <aside ref={panelRef} className="space-y-4 scroll-mt-4 lg:sticky lg:top-4 lg:self-start">
         <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold text-stone-900">
@@ -330,14 +410,15 @@ export function PlanPage({
               {selectedSeats.length === 0 ? (
                 <p className="mt-3 text-sm leading-relaxed text-stone-600">
                   Pulsa una plaza verde para elegirla. Pasa el ratón (o toca) sobre una plaza
-                  roja para ver quién la ocupa. Todas las plazas deben ser de la misma zona.
+                  roja para ver quién la ocupa. Todas las plazas deben ser de la misma zona:
+                  cambia de zona con las pestañas de arriba.
                 </p>
               ) : (
                 <ul className="mt-3 space-y-1.5 text-sm">
                   {selectedSeats.map((seat) => (
                     <li key={seat.seatId} className="flex items-center justify-between gap-2">
                       <span className="text-stone-700">
-                        {seat.zoneName} · {seat.rowLabel} · {seat.position}
+                        {seat.zoneName} · {seat.rowLabel} · plaza {seat.position}
                       </span>
                       <button
                         type="button"
@@ -367,7 +448,7 @@ export function PlanPage({
               <button
                 type="button"
                 onClick={() => void startPeople()}
-                disabled={busy || plan.edition.status !== 'open'}
+                disabled={busy || plan.edition.status !== 'open' || selected.length === 0}
                 className="mt-4 w-full rounded-lg bg-[#8a1c2b] px-4 py-2.5 font-semibold text-white transition hover:bg-[#6b1421] disabled:opacity-50"
               >
                 {busy ? 'Reteniendo plazas…' : 'Continuar'}
@@ -389,7 +470,7 @@ export function PlanPage({
                     <div key={person.seatId} className="rounded-xl bg-stone-50 p-3">
                       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">
                         {person.isHolder ? 'Titular · ' : ''}
-                        {seat ? `${seat.zoneName} · ${seat.rowLabel} · ${seat.position}` : ''}
+                        {seat ? `${seat.zoneName} · ${seat.rowLabel} · plaza ${seat.position}` : ''}
                       </p>
                       <div className="grid gap-2">
                         <input
@@ -397,22 +478,22 @@ export function PlanPage({
                           onChange={(e) => updatePerson(index, 'firstName', e.target.value)}
                           placeholder="Nombre"
                           aria-label="Nombre"
-                          className="rounded-lg border border-stone-300 px-2.5 py-1.5"
+                          className="w-full min-w-0 rounded-lg border border-stone-300 px-2.5 py-1.5"
                         />
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
                           <input
                             value={person.lastName1}
                             onChange={(e) => updatePerson(index, 'lastName1', e.target.value)}
                             placeholder="Primer apellido"
                             aria-label="Primer apellido"
-                            className="rounded-lg border border-stone-300 px-2.5 py-1.5"
+                            className="w-full min-w-0 rounded-lg border border-stone-300 px-2.5 py-1.5"
                           />
                           <input
                             value={person.lastName2}
                             onChange={(e) => updatePerson(index, 'lastName2', e.target.value)}
                             placeholder="Segundo apellido"
                             aria-label="Segundo apellido (opcional)"
-                            className="rounded-lg border border-stone-300 px-2.5 py-1.5"
+                            className="w-full min-w-0 rounded-lg border border-stone-300 px-2.5 py-1.5"
                           />
                         </div>
                       </div>
@@ -462,7 +543,9 @@ export function PlanPage({
                             .join(' ')}
                         </td>
                         <td className="py-2 text-stone-600">
-                          {seat ? `${seat.rowLabel} · ${seat.position}` : ''}
+                          {seat
+                            ? `${seat.zoneName} · ${seat.rowLabel} · plaza ${seat.position}`
+                            : ''}
                         </td>
                       </tr>
                     )
@@ -551,6 +634,32 @@ export function PlanPage({
                 {busy ? 'Confirmando…' : 'Confirmar inscripción'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* En el móvil el panel de selección queda al final de un plano largo:
+          esta barra deja siempre a mano el recuento y el botón de seguir. */}
+      {step === 'select' && selected.length > 0 && (
+        <div className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-6xl items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-stone-900">
+                {selected.length === 1 ? '1 plaza elegida' : `${selected.length} plazas elegidas`}
+              </p>
+              <p className="truncate text-xs text-stone-600">
+                {selectedSeats.map((seat) => `${seat.rowLabel} · ${seat.position}`).join(' · ')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void startPeople()}
+              disabled={busy || plan.edition.status !== 'open'}
+              aria-label="Continuar con las plazas elegidas"
+              className="shrink-0 rounded-lg bg-[#8a1c2b] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {busy ? 'Reteniendo…' : 'Continuar'}
+            </button>
           </div>
         </div>
       )}

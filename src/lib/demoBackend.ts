@@ -89,7 +89,7 @@ const zoneId = (slug: string) => `zona-${slug}`
 
 function seatLabel(id: string): string {
   const parts = id.split('-')
-  return `Fila ${parts[2]} · ${parts[3]}`
+  return `Fila ${parts[2]} · plaza ${parts[3]}`
 }
 
 function buildPlan(state: DemoState): Plan {

@@ -65,8 +65,9 @@ export function Manual({ onClose }: { onClose: () => void }) {
           <h2 className="text-lg font-bold text-stone-900">2. Elegir las plazas</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li>
-              El plano muestra las cuatro zonas: Infantil, Familias, Mujeres y Hombres. Toca una
-              plaza libre para seleccionarla y vuelve a tocarla para quitarla.
+              El plano se ve por zonas: Infantil, Familias, Mujeres y Hombres. Elige la zona en
+              las pestañas de arriba y toca una plaza libre para seleccionarla; vuelve a tocarla
+              para quitarla.
             </li>
             <li>
               Todas las plazas de una misma inscripción tienen que ser de la <strong>misma
@@ -82,6 +83,10 @@ export function Manual({ onClose }: { onClose: () => void }) {
               Si no tienes correo electrónico, pide a la comisión que te apunte: te entregará un
               resguardo con tu código. Esa inscripción no tendrá cuenta, así que no aparecerá en
               «Mi inscripción»: los cambios se piden a la comisión con el código.
+            </li>
+            <li>
+              En el móvil, cuando tengas plazas elegidas, una barra fija abajo te recuerda
+              cuántas llevas y te deja seguir sin volver a subir.
             </li>
             <li>
               Las plazas elegidas quedan <strong>retenidas 10 minutos</strong>. Si se agota el

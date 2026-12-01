@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { PlanPage } from '../src/plano/PlanPage'
+import { AuthContext, type AuthState } from '../src/auth/AuthContext'
+import type { Backend } from '../src/lib/backend'
+import type { Plan, PlanSeat } from '../src/lib/types'
+
+function seat(
+  zoneId: string,
+  zoneName: string,
+  rowId: string,
+  rowLabel: string,
+  position: number,
+): PlanSeat {
+  return {
+    seatId: `${rowId}-${position}`,
+    position,
+    rowId,
+    rowLabel,
+    zoneId,
+    zoneName,
+    zoneSlug: zoneId,
+    colorBg: '#eef7f1',
+    colorFg: '#1f6f4a',
+    blocked: false,
+    blockReason: null,
+    participantId: null,
+    name: null,
+    holdUserId: null,
+    holdExpires: null,
+  }
+}
+
+function zone(id: string, name: string) {
+  return {
+    id,
+    name,
+    slug: id,
+    colorBg: '#eef7f1',
+    colorFg: '#1f6f4a',
+    sortOrder: 1,
+    rows: [
+      {
+        id: `${id}-f1`,
+        label: 'Fila 1',
+        sortOrder: 1,
+        gapAfter: 0,
+        seats: [1, 2, 3].map((position) => seat(id, name, `${id}-f1`, 'Fila 1', position)),
+      },
+      {
+        id: `${id}-f2`,
+        label: 'Fila 2',
+        sortOrder: 2,
+        gapAfter: 0,
+        seats: [1, 2, 3].map((position) => seat(id, name, `${id}-f2`, 'Fila 2', position)),
+      },
+    ],
+  }
+}
+
+const plan: Plan = {
+  edition: {
+    id: 'e1',
+    year: 2027,
+    title: 'Ofrenda de Flores 2027',
+    status: 'open',
+    maxPerUser: 5,
+    sameZoneRule: true,
+  },
+  isAdmin: false,
+  zones: [zone('infantil', 'Infantil'), zone('familias', 'Familias')],
+}
+
+function estado(overrides: Partial<Backend> = {}): AuthState {
+  const backend = {
+    holdSeats: async () => ({ expiresAt: new Date(Date.now() + 600_000).toISOString() }),
+    releaseHolds: async () => {},
+    confirm: async () => ({ code: 'LLI-2027-0001' }),
+    ...overrides,
+  } as unknown as Backend
+  return {
+    backend,
+    user: { id: 'u1', email: 'ana@falla.test', fullName: 'Ana Carga' },
+    loading: false,
+  }
+}
+
+function pintar(value: AuthState = estado()) {
+  render(
+    <AuthContext.Provider value={value}>
+      <PlanPage plan={plan} onRefresh={async () => {}} />
+    </AuthContext.Provider>,
+  )
+}
+
+afterEach(cleanup)
+
+describe('Plano', () => {
+  it('no deja continuar sin ninguna plaza elegida', () => {
+    pintar()
+    expect(screen.getByRole('button', { name: 'Continuar' })).toHaveProperty('disabled', true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, libre' }))
+    expect(screen.getByRole('button', { name: 'Continuar' })).toHaveProperty('disabled', false)
+  })
+
+  it('muestra una zona a la vez y deja cambiar de zona', () => {
+    pintar()
+    expect(screen.queryByRole('button', { name: /Familias, Fila 1/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /^Familias/ }))
+    expect(screen.getByRole('button', { name: 'Familias, Fila 1, plaza 1, libre' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Infantil, Fila 1/ })).toBeNull()
+  })
+
+  it('bloquea el plano cuando ya se están rellenando los datos', async () => {
+    pintar()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, libre' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(await screen.findByText('Datos de los integrantes')).toBeTruthy()
+    // La plaza 2 ya no se puede tocar: si se pudiera, la selección y los
+    // nombres quedarían descuadrados y la confirmación fallaría.
+    expect(screen.queryByRole('button', { name: 'Infantil, Fila 1, plaza 2, libre' })).toBeNull()
+    expect(screen.getByRole('button', { name: /Anterior|Volver/ })).toBeTruthy()
+  })
+
+  it('escribe la plaza igual en el resumen y en los datos', () => {
+    pintar()
+    fireEvent.click(screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, libre' }))
+    expect(screen.getByText(/Infantil · Fila 1 · plaza 1/)).toBeTruthy()
+  })
+})

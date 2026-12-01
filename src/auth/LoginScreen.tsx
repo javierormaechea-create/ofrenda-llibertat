@@ -159,7 +159,7 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
                 minLength={6}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 outline-none focus:border-[#8a1c2b]"
-                placeholder="Mínimo 6 caracteres"
+                placeholder={mode === 'signup' ? 'Mínimo 6 caracteres' : 'Tu contraseña'}
               />
             </label>
 
@@ -175,6 +175,7 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
             <button
               type="submit"
               disabled={busy}
+              aria-label={mode === 'login' ? 'Entrar en mi cuenta' : 'Crear mi cuenta'}
               className="w-full rounded-lg bg-[#8a1c2b] px-4 py-2.5 font-semibold text-white transition hover:bg-[#6b1421] disabled:opacity-60"
             >
               {busy ? 'Un momento…' : mode === 'login' ? 'Entrar' : 'Crear cuenta'}

@@ -30,7 +30,7 @@ export function AdminPage({
   plan: Plan
   onRefresh: () => Promise<void>
 }) {
-  const { backend } = useAuth()
+  const { backend, user: me } = useAuth()
   const [tab, setTab] = useState<Tab>('plano')
   const [inscriptions, setInscriptions] = useState<AdminInscription[]>([])
   const [users, setUsers] = useState<AdminUser[]>([])
@@ -239,7 +239,7 @@ export function AdminPage({
         ))}
       </section>
 
-      <nav className="flex flex-wrap gap-1 rounded-xl bg-stone-100 p-1 text-sm font-medium">
+      <nav className="flex max-w-full flex-wrap gap-1 rounded-xl bg-stone-100 p-1 text-sm font-medium">
         {TABS.map((item) => (
           <button
             key={item.id}
@@ -599,11 +599,16 @@ export function AdminPage({
                     <td className="py-2 text-right">
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || me?.id === user.id}
+                        title={
+                          me?.id === user.id
+                            ? 'No puedes desactivar tu propia cuenta'
+                            : undefined
+                        }
                         onClick={() =>
                           void run(() => backend.adminSetUserActive(user.id, !user.isActive))
                         }
-                        className="text-xs font-medium text-stone-700 underline-offset-2 hover:underline"
+                        className="text-xs font-medium text-stone-700 underline-offset-2 hover:underline disabled:text-stone-400 disabled:no-underline"
                       >
                         {user.isActive ? 'Desactivar' : 'Activar'}
                       </button>
