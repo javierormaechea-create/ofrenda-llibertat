@@ -90,13 +90,6 @@ export function describeError(error: unknown): string {
     return 'Todavía no has confirmado tu email. Revisa el correo que te enviamos.'
   }
   if (message.includes('already registered')) return 'Ese email ya tiene cuenta. Prueba a entrar.'
-  if (message.includes('email_not_allowed')) {
-    return 'Ese correo no está en la lista de falleros de la comisión. Pide a la organización que te dé de alta.'
-  }
-  // Lo que devuelve Supabase Auth cuando el trigger rechaza la fila de auth.users.
-  if (message.includes('Database error saving new user')) {
-    return 'Ese correo no está en la lista de falleros de la comisión. Pide a la organización que te dé de alta.'
-  }
   if (message.includes('Password should be')) return 'La contraseña debe tener al menos 6 caracteres.'
   if (message.includes('over_email_send_rate_limit') || message.includes('rate limit')) {
     return 'Se han enviado demasiados correos en la última hora. Inténtalo más tarde.'
