@@ -90,7 +90,7 @@ node scripts/sql.mjs "select count(*) from public.seat"
 
 ## Auditoría de extremo a extremo
 
-`npm run auditoria` recorre contra el proyecto real lo que hace un fallero (alta, elegir plazas, retener, confirmar, «Mi inscripción», descargar sus datos, pedir un cambio, volver a entrar) y lo que hace la administración (listar, corregir, mover, bloquear, resolver, purgar, anular), usando la clave anónima y las mismas llamadas que la web. Crea dos cuentas de prueba `auditoria.*@example.com`, comprueba 32 cosas y las borra al terminar. Necesita `.env` y `secrets/supabase.token`; no se ejecuta en CI para no ensuciar la base real.
+`npm run auditoria` recorre contra el proyecto real lo que hace un fallero (alta, elegir plazas, retener, confirmar, «Mi inscripción», descargar sus datos, pedir un cambio, volver a entrar) y lo que hace la administración (listar, corregir, mover, bloquear, resolver, purgar, anular, inscribir a seis personas de una vez, mover una de ellas y quitarla de su puesto), usando la clave anónima y las mismas llamadas que la web. Crea dos cuentas de prueba `auditoria.*@example.com`, comprueba 43 cosas y lo borra todo al terminar, incluida la inscripción del grupo grande. Necesita `.env` y `secrets/supabase.token`; no se ejecuta en CI para no ensuciar la base real.
 
 `npm run auditoria:lectura` no crea nada: comprueba el estado y la configuración de Auth (SMTP, confirmación, captcha, límites) y avisa de lo que falte. Es la que se pasa en producción antes de abrir.
 

@@ -398,6 +398,106 @@ try {
   const purge = await admin.rpc('admin_purge_expired_editions', { p_apply: false })
   check('comprobar la purga sin borrar', !purge.error, purge.error?.message)
 
+  // ---------------------------------- la comisión apunta sin el tope de 5
+  const fresh = await admin.from('seat_map').select('*').eq('edition_id', edition)
+  const group = (fresh.data ?? [])
+    .filter(
+      (seat) =>
+        seat.zone_slug === 'familias' &&
+        !seat.participant_id &&
+        !seat.blocked &&
+        !seat.hold_user_id &&
+        !seats.includes(seat.seat_id),
+    )
+    .slice(0, 6)
+  check('hay seis plazas libres para el grupo grande', group.length === 6)
+
+  if (group.length === 6) {
+    const groupSeats = group.map((seat) => seat.seat_id)
+    const bigHold = await admin.rpc('hold_seats', { p_seat_ids: groupSeats, p_edition: edition })
+    check(
+      'un admin retiene seis plazas de una vez',
+      !bigHold.error && bigHold.data?.length === 6,
+      bigHold.error?.message,
+    )
+
+    const bigConfirm = await admin.rpc('confirm_inscription', {
+      p_seat_ids: groupSeats,
+      p_people: groupSeats.map((seat_id, index) => ({
+        seat_id,
+        first_name: `Grupo${index + 1}`,
+        last_name1: 'Auditoría',
+        last_name2: null,
+        is_holder: index === 0,
+      })),
+      p_edition: edition,
+      p_key: crypto.randomUUID(),
+    })
+    const bigId = bigConfirm.data?.[0]?.inscription_id ?? ''
+    check(
+      'un admin inscribe a seis personas',
+      !bigConfirm.error && /^LLI-\d{4}-\d{4}$/.test(bigConfirm.data?.[0]?.code ?? ''),
+      bigConfirm.error?.message,
+    )
+
+    const groupPeople = await admin
+      .from('participant')
+      .select('id, seat_id')
+      .eq('inscription_id', bigId)
+      .order('seat_id')
+    check('el grupo grande tiene seis integrantes', (groupPeople.data ?? []).length === 6)
+
+    const destination = (fresh.data ?? []).find(
+      (seat) =>
+        seat.zone_slug === 'familias' &&
+        !seat.participant_id &&
+        !seat.blocked &&
+        !seat.hold_user_id &&
+        !groupSeats.includes(seat.seat_id),
+    )
+    const first = groupPeople.data?.[0]
+    if (first && destination) {
+      const movedGroup = await admin.rpc('admin_move_participant', {
+        p_participant: first.id,
+        p_seat: destination.seat_id,
+      })
+      check('mover a una persona del grupo grande', !movedGroup.error, movedGroup.error?.message)
+      const now = await admin
+        .from('participant')
+        .select('seat_id')
+        .eq('id', first.id)
+        .maybeSingle()
+      check('la persona del grupo queda en la plaza nueva', now.data?.seat_id === destination.seat_id)
+      const oldSeat = await admin
+        .from('participant')
+        .select('id')
+        .eq('seat_id', first.seat_id)
+      check('su plaza anterior queda libre', (oldSeat.data ?? []).length === 0)
+    }
+
+    const second = groupPeople.data?.[1]
+    if (second) {
+      const removed = await admin.rpc('admin_remove_participant', { p_participant: second.id })
+      check('quitar a una persona del puesto', !removed.error, removed.error?.message)
+
+      const freedSeat = await admin.from('participant').select('id').eq('seat_id', second.seat_id)
+      check('la plaza de quien se va queda libre', (freedSeat.data ?? []).length === 0)
+
+      const left = await admin
+        .from('participant')
+        .select('id')
+        .eq('inscription_id', bigId)
+      check('quedan cinco integrantes en el grupo', (left.data ?? []).length === 5)
+
+      const state = await admin
+        .from('inscription')
+        .select('status')
+        .eq('id', bigId)
+        .maybeSingle()
+      check('la inscripción del grupo sigue confirmada', state.data?.status === 'confirmed')
+    }
+  }
+
   const cancelled = await admin.rpc('admin_cancel_inscription', { p_inscription: inscriptionId })
   check('anular la inscripción', !cancelled.error, cancelled.error?.message)
 
