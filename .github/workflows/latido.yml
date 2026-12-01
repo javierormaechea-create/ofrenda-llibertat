@@ -1,0 +1,54 @@
+name: Latido del proyecto
+
+# El plan gratuito de Supabase pausa el proyecto tras siete días sin actividad.
+# Esta consulta diaria, de solo lectura y con la clave pública, cuenta como uso
+# y evita la pausa. No necesita ningún secreto: usa las mismas variables del
+# repositorio que el despliegue.
+#
+# Da igual lo que devuelva: lo que importa es que el proyecto responda 200, que
+# es lo que reinicia el contador de inactividad.
+
+on:
+  schedule:
+    # Madrugada, minuto desfasado: GitHub atrasa o descarta los slots en punto.
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: latido
+  cancel-in-progress: false
+
+jobs:
+  latido:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Consulta de solo lectura a Supabase
+        env:
+          URL: ${{ vars.VITE_SUPABASE_URL }}
+          KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "::error::Faltan las variables del repositorio VITE_SUPABASE_URL o VITE_SUPABASE_ANON_KEY."
+            exit 1
+          fi
+
+          # GET sobre la edición abierta. Con la clave pública y RLS puede venir
+          # vacío; un 200 ya demuestra que el proyecto está despierto.
+          code=$(curl -sS --max-time 20 -o latido.json -w '%{http_code}' \
+            "$URL/rest/v1/edition?select=year,status&limit=1" \
+            -H "apikey: $KEY" \
+            -H "Authorization: Bearer $KEY" \
+            -H "Accept: application/json") || code=000
+
+          echo "HTTP $code · respuesta: $(cat latido.json 2>/dev/null | head -c 200)"
+
+          if [ "$code" != "200" ]; then
+            echo "::error::Supabase no respondió 200 (código $code)."
+            exit 1
+          fi
+
+          echo "Proyecto despierto: la consulta diaria ha llegado a Supabase." >> "$GITHUB_STEP_SUMMARY"

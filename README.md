@@ -32,9 +32,12 @@ Las pruebas **no necesitan Docker**: PGlite es Postgres compilado a WebAssembly.
    - `supabase/migrations/0005_filas_jcf.sql` — norma de la ofrenda: filas de 5 y, solo al final, una de 3 o 4
    - `supabase/migrations/0007_registro_abierto.sql` — quita el trigger que exigía estar en la lista
    - `supabase/migrations/0008_sin_lista.sql` — borra la lista y las solicitudes: el acceso es libre
+   - `supabase/migrations/0012_edicion_siguiente.sql` — `admin_prepare_next_edition(year)`: copia el plano de la edición en curso en la del año pedido (750 plazas libres), la abre y cierra la anterior; solo admite una abierta a la vez
    - `supabase/seed.sql` — edición 2027 con las cuatro zonas y sus 750 plazas
 
    El reparto se puede cambiar después desde la pestaña *Plano* del panel (añadir filas, cambiar plazas por fila) sin volver a ejecutar migraciones. La base rechaza filas de menos de 3 o más de 5 plazas, y las de 3 o 4 solo se admiten como última fila de la zona.
+
+   Para el año siguiente no hay que montar el plano otra vez: en la cabecera del panel, **Preparar edición N+1** llama a `admin_prepare_next_edition(N+1)`, que copia zonas, filas y las 750 plazas ya desbloqueadas, deja la nueva abierta y cierra la del año en curso. Las inscripciones antiguas se conservan en la base, pero «Mi inscripción» solo muestra la edición abierta.
 3. Copia **Project URL** y **anon public key** en `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
 4. Regístrate en la app con tu correo —el registro está abierto, no hay que autorizar a nadie— y hazte administrador una sola vez:
 
@@ -96,7 +99,7 @@ Para comprobar que esa detección funciona, `AUDITORIA_DEJAR_RETENCION=1 npm run
 
 `npm run auditoria:lectura` no crea nada: comprueba el estado y la configuración de Auth (SMTP, confirmación, captcha, límites) y avisa de lo que falte. Es la que se pasa en producción antes de abrir.
 
-`npm run acceso:config` aplica de una vez el SMTP, el límite de correos, la confirmación de correo y las plantillas en español. Solo necesita `secrets/smtp.json` (host, puerto, usuario, clave, remitente y nombre); sin ese fichero avisa y no toca nada.
+`npm run acceso:config` aplica de una vez el SMTP, el límite de correos, la confirmación de correo y las plantillas en español. Solo necesita `secrets/smtp.json` (host, puerto, usuario, clave, remitente y nombre); sin ese fichero avisa y no toca nada. Cuando el correo ya funcione, añade la variable del repositorio `VITE_RECUPERACION_CORREO=si` para que reaparezca «He olvidado mi contraseña»; sin ella el acceso avisa de que la contraseña la restablece la comisión, porque el mensaje no llegaría.
 
 ## Prueba de carga
 
@@ -124,6 +127,8 @@ No abre issues ni manda correos: el resultado queda en el **resumen del run** (A
 En local: `node --env-file=.env scripts/vigilancia.mjs` (o `npm run vigilancia` con las variables cargadas); sale con código 1 si algo falla, para usarlo a mano. El cron de GitHub puede retrasarse unos minutos, y GitHub desactiva los workflows programados tras 60 días sin actividad en repos públicos: si dejan de verse ejecuciones, reactívalo en Actions.
 
 ## Copias de seguridad
+
+`.github/workflows/latido.yml` hace cada madrugada una consulta de solo lectura a la base con la clave pública (las variables `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`, sin secretos nuevos). No comprueba nada de la app: su único fin es que el plan gratuito de Supabase no pause el proyecto tras siete días sin actividad.
 
 `.github/workflows/backup.yml` está preparado para hacer cada noche un `pg_dump` cifrado con `age` y un latido contra la base (el plan gratuito de Supabase pausa los proyectos tras siete días de inactividad). Mientras no estén los dos secretos, `SUPABASE_DB_URL` y `BACKUP_AGE_PUBLIC_KEY`, **no se ejecuta**: hoy no hay copias automáticas.
 
