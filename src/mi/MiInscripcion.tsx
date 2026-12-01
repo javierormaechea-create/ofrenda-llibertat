@@ -7,6 +7,7 @@ export function MiInscripcion() {
   const { backend } = useAuth()
   const [inscription, setInscription] = useState<MyInscription | null>(null)
   const [requests, setRequests] = useState<MyChangeRequest[]>([])
+  const [requestsError, setRequestsError] = useState('')
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [sent, setSent] = useState(false)
@@ -14,13 +15,14 @@ export function MiInscripcion() {
   const [dataError, setDataError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  // La inscripción y las solicitudes se piden por separado: si falla una,
+  // la otra se sigue mostrando. El resguardo no depende del listado.
   useEffect(() => {
     let active = true
-    void Promise.all([backend.myInscription(), backend.myRequests()])
-      .then(([result, mine]) => {
-        if (!active) return
-        setInscription(result)
-        setRequests(mine)
+    void backend
+      .myInscription()
+      .then((result) => {
+        if (active) setInscription(result)
       })
       .catch((err) => {
         if (active) setError(describeError(err))
@@ -33,14 +35,33 @@ export function MiInscripcion() {
     }
   }, [backend])
 
+  useEffect(() => {
+    let active = true
+    void backend
+      .myRequests()
+      .then((mine) => {
+        if (!active) return
+        setRequests(mine)
+        setRequestsError('')
+      })
+      .catch((err) => {
+        if (active) setRequestsError(describeError(err))
+      })
+    return () => {
+      active = false
+    }
+  }, [backend])
+
   if (loading) return <p className="text-sm text-stone-500">Cargando tu inscripción…</p>
 
   if (!inscription) {
     return (
       <div className="mx-auto max-w-xl rounded-2xl border border-stone-200 bg-white p-6 text-center">
-        <h2 className="text-lg font-bold text-stone-900">Todavía no tienes inscripción</h2>
+        <h2 className="text-lg font-bold text-stone-900">
+          {error ? 'No hemos podido cargar tu inscripción' : 'Todavía no tienes inscripción'}
+        </h2>
         <p className="mt-2 text-sm text-stone-600">
-          Cuando confirmes tus plazas aparecerán aquí, con su código de resguardo.
+          {error || 'Cuando confirmes tus plazas aparecerán aquí, con su código de resguardo.'}
         </p>
       </div>
     )
@@ -92,7 +113,12 @@ export function MiInscripcion() {
       await backend.requestChange(message)
       setSent(true)
       setMessage('')
-      setRequests(await backend.myRequests())
+      try {
+        setRequests(await backend.myRequests())
+        setRequestsError('')
+      } catch (err) {
+        setRequestsError(describeError(err))
+      }
     } catch (err) {
       setError(describeError(err))
     }
@@ -209,9 +235,15 @@ export function MiInscripcion() {
         )}
       </div>
 
-      {requests.length > 0 && (
+      {(requests.length > 0 || requestsError) && (
         <div className="rounded-2xl border border-stone-200 bg-white p-6">
           <h3 className="font-semibold text-stone-900">Tus solicitudes</h3>
+          {requestsError && (
+            <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              No se han podido cargar tus solicitudes. Tu resguardo sigue disponible; vuelve a
+              entrar más tarde para verlas.
+            </p>
+          )}
           <ul className="mt-3 space-y-2">
             {requests.map((request) => (
               <li key={request.id} className="rounded-xl border border-stone-200 p-3">
