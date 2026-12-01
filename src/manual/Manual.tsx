@@ -54,7 +54,9 @@ export function Manual({ onClose }: { onClose: () => void }) {
             <li>Si ya tienes cuenta, entra con tu email y contraseña.</li>
             <li>
               ¿Has olvidado la contraseña? Escribe tu email y pulsa{' '}
-              <strong>He olvidado mi contraseña</strong>: te llega un enlace para poner otra.
+              <strong>He olvidado mi contraseña</strong>: si el correo de la falla está
+              configurado, te llega un enlace para poner otra; si no te llega, avisa a la
+              comisión.
             </li>
           </ol>
         </section>
@@ -122,8 +124,8 @@ export function Manual({ onClose }: { onClose: () => void }) {
               hay que mover, una baja.
             </li>
             <li>
-              La comisión responde a esa solicitud y tú ves si está <strong>pendiente, resuelta o
-              rechazada</strong> en «Tus solicitudes», en esta misma pestaña.
+              La comisión la revisa y la marca <strong>resuelta o rechazada</strong>; tú ves el
+              estado en «Tus solicitudes», en esta misma pestaña.
             </li>
             <li>
               Puedes <strong>quitar a una persona de tu propia inscripción</strong>: su plaza
