@@ -1,6 +1,6 @@
 # Ofrenda de Flores · Falla Llibertat
 
-Plataforma privada para repartir las plazas de las filas de la Ofrenda con un plano interactivo: los falleros eligen butaca, inscriben hasta cinco personas de su familia y confirman dos veces. La administración diseña las filas, reubica y corrige nombres, atiende las solicitudes de cambio, gestiona las cuentas y exporta el listado definitivo.
+Plataforma privada para repartir las plazas de las filas de la Ofrenda con un plano interactivo: los falleros eligen butaca, inscriben hasta cinco personas de su familia y confirman dos veces. La administración diseña las filas, reubica y corrige nombres, atiende las solicitudes de cambio, gestiona las cuentas y exporta el listado definitivo. Los administradores apuntan sin el tope de 5 (crean tantas inscripciones como grupos necesiten), mueven a cada persona eligiendo fila y plaza, y pueden quitarla de su puesto sin anular al resto. Hay un manual de uso dentro de la app, accesible desde el acceso y desde la cabecera, que se puede imprimir.
 
 **Stack:** React + TypeScript + Vite + Tailwind en el navegador, **Supabase** (Postgres, Auth, RLS, Realtime) como única base de datos y **GitHub Pages** para publicar. Sin servidores propios y sin servicios de pago.
 
