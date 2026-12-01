@@ -104,6 +104,10 @@ Para comprobar que esa detección funciona, `AUDITORIA_DEJAR_RETENCION=1 npm run
 
 `CARGA_PRODUCCION=1 node --env-file=.env scripts/carga-realtime.mjs` añade la parte de Realtime: 30 confirmaciones simultáneas con oyentes autenticados al canal del plano y conexiones hasta el límite del plan (`CARGA_CONEXIONES`, por defecto 215). También limpia todo al terminar.
 
+### Flujo completo contra el Supabase real
+
+`FLUJO_PRODUCCION=1 node --env-file=.env scripts/prueba-flujo-real.mjs` recorre el flujo tal y como lo usa la app: alta pública, sesión y perfil, plano con RLS, retención de 10 minutos, intento de coger las mismas plazas desde otra cuenta, confirmación, reintento con la misma clave, «Mi inscripción» y etiquetas de plaza. Son 22 comprobaciones; al terminar borra cuentas, inscripciones, integrantes, retenciones y auditoría, y deja la secuencia de códigos como estaba, comparando la base con la foto inicial.
+
 Medido el 1 de diciembre de 2026: Supabase Auth corta a **30 altas y 30 entradas cada 5 minutos por IP**; el resto recibe 429. Con 30 sesiones a la vez la base confirmó 150 plazas sin duplicados ni retenciones huérfanas (p95 de 5 s durante la tormenta de accesos, 0,3 s sin ella), y la carrera por una butaca dejó 1 ganador y 8 `seat_taken`. El primer límite no es Postgres: es el cortafuegos de Auth por IP.
 
 ## Vigilancia
