@@ -129,6 +129,12 @@ function client() {
 }
 
 const seats = []
+let inicial = {
+  inscripciones_totales: 0,
+  integrantes_totales: 0,
+  retenciones_totales: 0,
+  plazas_ocupadas: 0,
+}
 let edition = ''
 let inscriptionId = ''
 let participantIds = []
@@ -156,6 +162,22 @@ async function cleanup() {
 }
 
 try {
+  // Recuento de partida: la auditoría debe dejar la base como estaba, no
+  // vacía. Así sigue sirviendo con falleros reales ya inscritos.
+  ;[inicial] = await sql(`
+    select
+      (select count(*)::int from public.inscription) as inscripciones_totales,
+      (select count(*)::int from public.participant) as integrantes_totales,
+      (select count(*)::int from public.seat_hold where expires_at > now()) as retenciones_totales,
+      (select count(*)::int from public.seat s
+        where exists (select 1 from public.participant p where p.seat_id = s.id)) as plazas_ocupadas
+  `)
+  console.log(
+    `INFO  recuento inicial: ${inicial.inscripciones_totales} inscripciones, ` +
+      `${inicial.integrantes_totales} integrantes, ${inicial.retenciones_totales} retenciones, ` +
+      `${inicial.plazas_ocupadas} plazas ocupadas`,
+  )
+
   // ---------------------------------------------------------------- alta
   const a = client()
   const signUp = await a.auth.signUp({
@@ -185,12 +207,11 @@ try {
     .order('zone_order')
   const allSeats = map.data ?? []
   check('el plano se lee entero', allSeats.length === 750, `${allSeats.length} plazas`)
-  check(
-    'las plazas están libres',
-    allSeats.every((seat) => !seat.participant_id && !seat.blocked),
-  )
 
   const free = allSeats.filter((seat) => !seat.participant_id && !seat.blocked && !seat.hold_user_id)
+  // La auditoría no exige el plano vacío: solo que queden plazas suficientes
+  // para sus propias pruebas (2 + 6 + 2 y algún margen).
+  check('hay plazas libres para la auditoría', free.length >= 12, `${free.length} libres`)
   const byRow = new Map()
   for (const seat of free) {
     if (seat.zone_slug !== 'familias') continue
@@ -661,7 +682,45 @@ try {
   }
 }
 
-// La limpieza no se da por buena porque no dé error: se comprueba en la base.
+// Prueba de la propia comprobación: deja una retención a propósito para ver
+// que el delta final la detecta. Se retira después de comprobar el fallo.
+let retencionPrueba = ''
+if (process.env.AUDITORIA_DEJAR_RETENCION === '1') {
+  try {
+    const [creada] = await sql(`
+      with admin as (
+        select id from public.profile where role = 'admin' order by created_at limit 1
+      ), libre as (
+        select s.id from public.seat s
+         where not s.blocked
+           and not exists (select 1 from public.participant p where p.seat_id = s.id)
+           and not exists (select 1 from public.seat_hold h
+                            where h.seat_id = s.id and h.expires_at > now())
+         order by s.id limit 1
+      ), creada as (
+        insert into public.seat_hold (seat_id, user_id, expires_at)
+        select libre.id, admin.id, now() + interval '10 minutes'
+          from libre, admin
+        on conflict (seat_id) do nothing
+        returning seat_id
+      )
+      select seat_id from creada
+    `)
+    retencionPrueba = creada?.seat_id ?? ''
+    console.log(
+      retencionPrueba
+        ? `AVISO: retención de prueba creada a propósito en ${retencionPrueba} (AUDITORIA_DEJAR_RETENCION=1)`
+        : 'AVISO: no se pudo crear la retención de prueba (sin cuenta admin o sin plazas libres)',
+    )
+    if (!retencionPrueba) failures += 1
+  } catch (error) {
+    console.error('No se pudo crear la retención de prueba:', error.message)
+    failures += 1
+  }
+}
+
+// La limpieza no se da por buena porque no dé error: se comprueba en la base
+// contra el recuento inicial (delta cero), no contra una base vacía.
 const leftovers = await sql(`
   select
     (select count(*)::int from public.profile
@@ -688,15 +747,43 @@ check('sin cuentas de prueba', restos.cuentas === 0, String(restos.cuentas))
 check('sin inscripciones de prueba', restos.inscripciones === 0, String(restos.inscripciones))
 check('sin integrantes de prueba', restos.integrantes === 0, String(restos.integrantes))
 check('sin retenciones de prueba', restos.retenciones === 0, String(restos.retenciones))
-check('base sin inscripciones', restos.inscripciones_totales === 0, String(restos.inscripciones_totales))
-check('base sin integrantes', restos.integrantes_totales === 0, String(restos.integrantes_totales))
-check('base sin retenciones', restos.retenciones_totales === 0, String(restos.retenciones_totales))
-check('ninguna plaza ocupada', restos.plazas_ocupadas === 0, String(restos.plazas_ocupadas))
+check(
+  'sin inscripciones nuevas (delta 0)',
+  restos.inscripciones_totales === inicial.inscripciones_totales,
+  `${restos.inscripciones_totales} ahora, ${inicial.inscripciones_totales} al empezar`,
+)
+check(
+  'sin integrantes nuevos (delta 0)',
+  restos.integrantes_totales === inicial.integrantes_totales,
+  `${restos.integrantes_totales} ahora, ${inicial.integrantes_totales} al empezar`,
+)
+check(
+  'sin retenciones nuevas (delta 0)',
+  restos.retenciones_totales === inicial.retenciones_totales,
+  `${restos.retenciones_totales} ahora, ${inicial.retenciones_totales} al empezar`,
+)
+check(
+  'sin plazas ocupadas nuevas (delta 0)',
+  restos.plazas_ocupadas === inicial.plazas_ocupadas,
+  `${restos.plazas_ocupadas} ahora, ${inicial.plazas_ocupadas} al empezar`,
+)
 
 console.log(
-  `\nTras la limpieza: ${restos.cuentas ?? '?'} cuentas, ${restos.inscripciones ?? '?'} inscripciones, ` +
-    `${restos.integrantes ?? '?'} integrantes, ${restos.retenciones ?? '?'} retenciones, ` +
-    `${restos.plazas_ocupadas ?? '?'} plazas ocupadas`,
+  `\nTras la limpieza: ${restos.cuentas ?? '?'} cuentas de prueba, ` +
+    `${restos.inscripciones ?? '?'} inscripciones de prueba, ${restos.integrantes ?? '?'} integrantes de prueba, ` +
+    `${restos.retenciones ?? '?'} retenciones de prueba`,
+)
+console.log(
+  `Base: ${restos.inscripciones_totales ?? '?'} inscripciones, ${restos.integrantes_totales ?? '?'} integrantes, ` +
+    `${restos.retenciones_totales ?? '?'} retenciones, ${restos.plazas_ocupadas ?? '?'} plazas ocupadas ` +
+    `(al empezar: ${inicial.inscripciones_totales}, ${inicial.integrantes_totales}, ` +
+    `${inicial.retenciones_totales}, ${inicial.plazas_ocupadas})`,
 )
 console.log(failures === 0 ? 'AUDITORÍA OK' : `AUDITORÍA CON ${failures} FALLO(S)`)
+
+if (retencionPrueba) {
+  await sql(`delete from public.seat_hold where seat_id = '${retencionPrueba}'`)
+  console.log('Retención de prueba retirada; la base queda como estaba.')
+}
+
 process.exit(failures === 0 ? 0 : 1)
