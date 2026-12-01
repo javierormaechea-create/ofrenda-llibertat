@@ -6,6 +6,7 @@ import { LoginScreen } from './auth/LoginScreen'
 import { PlanPage } from './plano/PlanPage'
 import { MiInscripcion } from './mi/MiInscripcion'
 import { AdminPage } from './admin/AdminPage'
+import { Manual } from './manual/Manual'
 import { describeError } from './lib/backend'
 import type { Plan } from './lib/types'
 
@@ -25,6 +26,7 @@ function Shell() {
   const [tab, setTab] = useState<Tab>('plano')
   const [plan, setPlan] = useState<Plan | null>(null)
   const [error, setError] = useState('')
+  const [manual, setManual] = useState(false)
 
   const loadPlan = useCallback(async () => {
     try {
@@ -60,6 +62,8 @@ function Shell() {
     if (plan && tab === 'admin' && !plan.isAdmin) setTab('plano')
   }, [plan, tab])
 
+  if (manual) return <Manual onClose={() => setManual(false)} />
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center text-sm text-stone-500">
@@ -68,7 +72,7 @@ function Shell() {
     )
   }
 
-  if (!user) return <LoginScreen />
+  if (!user) return <LoginScreen onOpenManual={() => setManual(true)} />
 
   async function signOut() {
     await backend.signOut()
@@ -102,6 +106,9 @@ function Shell() {
                 Administración
               </TabButton>
             )}
+            <TabButton active={false} onClick={() => setManual(true)}>
+              Manual
+            </TabButton>
           </nav>
 
           <div className="flex items-center gap-3 text-xs text-stone-600">

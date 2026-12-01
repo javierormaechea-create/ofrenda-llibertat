@@ -145,6 +145,7 @@ export const supabaseBackend: Backend = {
       db().from('seat_map').select('*').eq('edition_id', editionRow.id as string).order('zone_order'),
     ])
     if (seatsError) fail(seatsError)
+    const isAdmin = (me as { role?: string } | null)?.role === 'admin'
 
     const byZone = new Map<string, PlanZone>()
     const byRow = new Map<string, PlanZone['rows'][number]>()
@@ -213,11 +214,12 @@ export const supabaseBackend: Backend = {
         year: editionRow.year as number,
         title: editionRow.title as string,
         status: editionRow.status as Plan['edition']['status'],
-        maxPerUser: editionRow.max_per_user as number,
+        // La comisión apunta sin tope: el límite de la edición es solo para falleros.
+        maxPerUser: isAdmin ? 750 : (editionRow.max_per_user as number),
         sameZoneRule: Boolean(editionRow.same_zone_rule),
       },
       zones,
-      isAdmin: (me as { role?: string } | null)?.role === 'admin',
+      isAdmin,
     }
   },
 
@@ -416,6 +418,13 @@ export const supabaseBackend: Backend = {
     const { error } = await db().rpc('admin_move_participant', {
       p_participant: participantId,
       p_seat: seatId,
+    })
+    if (error) fail(error)
+  },
+
+  async adminRemoveParticipant(participantId) {
+    const { error } = await db().rpc('admin_remove_participant', {
+      p_participant: participantId,
     })
     if (error) fail(error)
   },

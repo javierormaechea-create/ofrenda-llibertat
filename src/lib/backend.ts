@@ -132,6 +132,7 @@ export type Backend = {
     participantId: string,
     person: { firstName: string; lastName1: string; lastName2: string },
   ) => Promise<void>
+  adminRemoveParticipant: (participantId: string) => Promise<void>
   adminListUsers: () => Promise<AdminUser[]>
   adminSetUserRole: (userId: string, role: 'fallero' | 'admin') => Promise<void>
   adminSetUserActive: (userId: string, active: boolean) => Promise<void>

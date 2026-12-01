@@ -224,7 +224,8 @@ export function PlanPage({
                   ),
                 0,
               )}{' '}
-              plazas libres · máximo {max} por inscripción
+              plazas libres ·{' '}
+              {plan.isAdmin ? 'apuntas sin tope (administración)' : `máximo ${max} por inscripción`}
             </p>
           </div>
           <span
@@ -277,7 +278,7 @@ export function PlanPage({
             </h3>
             {step === 'select' ? (
               <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-700">
-                {selected.length}/{max}
+                {plan.isAdmin ? selected.length : `${selected.length}/${max}`}
               </span>
             ) : (
               <span

@@ -1,0 +1,205 @@
+/**
+ * Manual de uso dentro de la propia aplicación: lo que necesita un fallero para
+ * inscribirse y lo que necesita la comisión para llevar el plano. Se puede
+ * imprimir y repartir en la falla.
+ */
+export function Manual({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="min-h-screen bg-stone-50">
+      <header className="border-b border-stone-200 bg-white no-print">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
+          <div>
+            <p className="text-sm font-semibold text-stone-900">Manual de uso</p>
+            <p className="text-xs text-stone-500">Ofrenda de Flores · Falla Llibertat</p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700"
+            >
+              Imprimir
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg bg-[#8a1c2b] px-3 py-1.5 text-sm font-semibold text-white"
+            >
+              Volver
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-3xl space-y-8 px-4 py-8 text-sm leading-relaxed text-stone-700">
+        <section>
+          <h1 className="text-2xl font-bold text-stone-900">Cómo inscribirse en la Ofrenda</h1>
+          <p className="mt-2">
+            La inscripción se hace desde el móvil o el ordenador, en unos cinco minutos. No hace
+            falta invitación: cualquier persona de la falla puede crear su cuenta y apuntarse.
+          </p>
+        </section>
+
+        <section>
+          <h2 className="text-lg font-bold text-stone-900">1. Crear la cuenta</h2>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5">
+            <li>
+              Pulsa <strong>Crear cuenta</strong> y escribe tu nombre y apellidos, tu email y una
+              contraseña de al menos 6 caracteres.
+            </li>
+            <li>
+              También puedes entrar con <strong>Continuar con Google</strong>: si es la primera
+              vez, la cuenta se crea sola con tu correo de Google.
+            </li>
+            <li>Si ya tienes cuenta, entra con tu email y contraseña.</li>
+            <li>
+              ¿Has olvidado la contraseña? Escribe tu email y pulsa{' '}
+              <strong>He olvidado mi contraseña</strong>: te llega un enlace para poner otra.
+            </li>
+          </ol>
+        </section>
+
+        <section>
+          <h2 className="text-lg font-bold text-stone-900">2. Elegir las plazas</h2>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5">
+            <li>
+              El plano muestra las cuatro zonas: Infantil, Familias, Mujeres y Hombres. Toca una
+              plaza libre para seleccionarla y vuelve a tocarla para quitarla.
+            </li>
+            <li>
+              Todas las plazas de una misma inscripción tienen que ser de la <strong>misma
+              zona</strong> y seguidas en la fila, como se desfila.
+            </li>
+            <li>
+              El máximo habitual es de <strong>5 plazas por inscripción</strong>. Si sois más,
+              habla con la comisión: desde administración se apunta sin tope.
+            </li>
+            <li>
+              Las plazas elegidas quedan <strong>retenidas 10 minutos</strong>. Si se agota el
+              tiempo, se liberan solas y puedes volver a elegirlas; no pierdes los nombres ya
+              escritos mientras la página siga abierta.
+            </li>
+            <li>
+              Si alguien ocupa una plaza justo antes que tú, el plano se actualiza y te avisa para
+              que elijas otra.
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 className="text-lg font-bold text-stone-900">3. Datos de los integrantes</h2>
+          <p className="mt-2">
+            Pulsa <strong>Continuar</strong> y rellena el nombre y los apellidos de cada persona,
+            una por plaza. El primer nombre es el de la persona que presenta la inscripción. Los
+            nombres aparecen en el listado de la ofrenda, así que revísalos bien.
+          </p>
+        </section>
+
+        <section>
+          <h2 className="text-lg font-bold text-stone-900">4. Revisar y confirmar</h2>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5">
+            <li>Comprueba zona, fila, plaza y nombres en la pantalla de revisión.</li>
+            <li>Marca la casilla de que los has revisado y pulsa <strong>Confirmar inscripción</strong>.</li>
+            <li>
+              Verás un resguardo con un código del tipo <strong>LLI-2027-0001</strong>. Guárdalo o
+              haz una captura: es tu justificante.
+            </li>
+            <li>La confirmación se puede hacer una sola vez; si algo no cuadra, pide un cambio.</li>
+          </ol>
+        </section>
+
+        <section>
+          <h2 className="text-lg font-bold text-stone-900">5. Mi inscripción</h2>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5">
+            <li>En la pestaña <strong>Mi inscripción</strong> ves tu resguardo y las plazas.</li>
+            <li>
+              Desde ahí puedes <strong>descargar tus datos</strong> (derecho de acceso) y{' '}
+              <strong>pedir un cambio</strong> a la comisión: un nombre mal escrito, una plaza que
+              hay que mover, una baja.
+            </li>
+            <li>La comisión responde a esa solicitud y tú ves el estado en el mismo sitio.</li>
+          </ul>
+        </section>
+
+        <section className="rounded-xl border border-stone-200 bg-white p-4">
+          <h2 className="text-lg font-bold text-stone-900">Para la comisión</h2>
+          <p className="mt-1 text-xs text-stone-500">
+            Esta parte solo la ve quien tiene rol de administrador.
+          </p>
+
+          <h3 className="mt-4 font-semibold text-stone-900">Plano</h3>
+          <ul className="mt-1 list-disc space-y-1.5 pl-5">
+            <li>
+              <strong>Añadir fila</strong>: elige zona y plazas (5; solo la última fila puede
+              tener 3 o 4, según la norma de la ofrenda).
+            </li>
+            <li>
+              <strong>− / +</strong> quita o añade una plaza a una fila. Solo se puede quitar la
+              última y si está libre; si está ocupada, mueve antes a esa persona.
+            </li>
+            <li>
+              <strong>✕</strong> elimina una fila entera, solo si está vacía.
+            </li>
+            <li>
+              <strong>Modo bloquear plazas</strong>: toca una plaza para reservarla (Fallera Mayor,
+              organización…) y escribe el motivo. Vuelve a tocarla para desbloquearla.
+            </li>
+            <li>El plano se actualiza solo cuando alguien reserva o confirma.</li>
+          </ul>
+
+          <h3 className="mt-4 font-semibold text-stone-900">Apuntar personas</h3>
+          <p className="mt-1">
+            Desde la pestaña <strong>Plano</strong> puedes inscribir como cualquier fallero, pero{' '}
+            <strong>sin el tope de 5</strong> y creando tantas inscripciones como grupos hagan
+            falta (una familia, otra familia, la directiva…). Cada una genera su propio resguardo.
+          </p>
+
+          <h3 className="mt-4 font-semibold text-stone-900">Mover a una persona</h3>
+          <p className="mt-1">
+            En <strong>Inscripciones</strong>, junto a cada nombre, pulsa <strong>Mover</strong>.
+            Aparece la pregunta <em>«¿Dónde lo quieres asignar?»</em>: eliges fila, ves las plazas
+            libres numeradas, tocas la nueva y se muestra el destino antes de confirmar. El cambio
+            queda registrado y la plaza anterior queda libre.
+          </p>
+
+          <h3 className="mt-4 font-semibold text-stone-900">Quitar a una persona de su plaza</h3>
+          <p className="mt-1">
+            Pulsa <strong>Quitar</strong> junto a su nombre. La plaza queda libre sin tocar al
+            resto de la inscripción. Si era la última persona, la inscripción pasa a anulada.
+            Para deshacer una inscripción entera, usa <strong>Anular</strong>.
+          </p>
+
+          <h3 className="mt-4 font-semibold text-stone-900">Solicitudes, cuentas y datos</h3>
+          <ul className="mt-1 list-disc space-y-1.5 pl-5">
+            <li>
+              <strong>Solicitudes</strong>: lo que piden los falleros; se marca resuelta o
+              rechazada y ellos lo ven al momento.
+            </li>
+            <li>
+              <strong>Cuentas</strong>: se puede hacer administrador a otro miembro, desactivar
+              una cuenta (no puede entrar pero conserva su inscripción) y ver el rol de cada uno.
+            </li>
+            <li>
+              <strong>Exportar CSV</strong>: listado por plazas para imprimir o para la Junta.
+            </li>
+            <li>
+              <strong>Purga</strong>: «Comprobar» no borra nada; «Purgar» elimina nombres y
+              solicitudes de ediciones con más de un año, como dice la política de privacidad.
+            </li>
+            <li>Todas las acciones de la comisión quedan en la auditoría interna.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 className="text-lg font-bold text-stone-900">Privacidad</h2>
+          <p className="mt-2">
+            Solo se guardan nombre, apellidos, email y teléfono opcional para organizar la
+            Ofrenda. Los nombres se conservan hasta un año después de la Ofrenda y después se
+            purgan. Puedes descargar tus datos desde «Mi inscripción». El detalle está en la
+            política de privacidad.
+          </p>
+        </section>
+      </main>
+    </div>
+  )
+}

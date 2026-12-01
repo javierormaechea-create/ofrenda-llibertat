@@ -5,7 +5,7 @@ import { Privacidad } from '../legal/Privacidad'
 
 type Mode = 'login' | 'signup'
 
-export function LoginScreen() {
+export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
   const { backend, user } = useAuth()
   const [mode, setMode] = useState<Mode>('login')
   const [email, setEmail] = useState('')
@@ -217,6 +217,16 @@ export function LoginScreen() {
             </p>
             {user && <p className="mt-2 text-xs">Sesión abierta: {user.email}</p>}
           </div>
+        )}
+
+        {onOpenManual && (
+          <button
+            type="button"
+            onClick={onOpenManual}
+            className="mt-5 w-full rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-700"
+          >
+            Cómo funciona (manual de uso)
+          </button>
         )}
 
         <p className="mt-6 text-center text-xs leading-relaxed text-stone-500">

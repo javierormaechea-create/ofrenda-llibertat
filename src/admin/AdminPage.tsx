@@ -385,6 +385,22 @@ export function AdminPage({
                               >
                                 Mover
                               </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `¿Quitar a ${person.name} de su plaza? La plaza queda libre y la acción se registra.`,
+                                    )
+                                  ) {
+                                    void run(() => backend.adminRemoveParticipant(person.id))
+                                  }
+                                }}
+                                className="rounded border border-stone-200 px-1.5 text-[11px] text-red-700 hover:bg-red-50"
+                              >
+                                Quitar
+                              </button>
                             </span>
                           )}
                         </div>

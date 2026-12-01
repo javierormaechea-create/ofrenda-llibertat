@@ -19,6 +19,7 @@ const FILES = [
   'supabase/migrations/0006_acceso.sql',
   'supabase/migrations/0007_registro_abierto.sql',
   'supabase/migrations/0008_sin_lista.sql',
+  'supabase/migrations/0009_admin_sin_limite.sql',
   'supabase/seed.sql',
 ];
 
