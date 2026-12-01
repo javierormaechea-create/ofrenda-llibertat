@@ -64,8 +64,8 @@ jobs:
           numero=$(gh issue list --state open --limit 100 --json number,title \
             --jq '[.[] | select(.title | startswith("[vigilancia]"))][0].number // empty')
           if [ -n "$numero" ]; then
-            gh issue comment "$numero" --body "La vigilancia vuelve a pasar: la web, el alta y el plano responden.
-
-Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            printf 'La vigilancia vuelve a pasar: la web, el alta y el plano responden.\n\nRun: %s/%s/actions/runs/%s\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > /tmp/cierre.md
+            gh issue comment "$numero" --body-file /tmp/cierre.md
             gh issue close "$numero"
           fi
