@@ -35,11 +35,18 @@ export function PlanPage({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [detail, setDetail] = useState<PlanSeat | null>(null)
-  const [receipt, setReceipt] = useState<{ code: string; people: Person[] } | null>(null)
-  const [key] = useState(() => crypto.randomUUID())
+  const [receipt, setReceipt] = useState<{
+    code: string
+    people: Person[]
+    assisted: boolean
+  } | null>(null)
+  const [assisted, setAssisted] = useState(false)
+  const [key, setKey] = useState(() => crypto.randomUUID())
   const hasHold = useRef(false)
 
   const max = plan.edition.maxPerUser
+  // La comisión apunta grupos enteros; el fallero sigue con su tope.
+  const limit = plan.isAdmin ? 750 : max
   const selectedSeats = useMemo(
     () => selected.map((id) => findSeat(plan, id)).filter((s): s is PlanSeat => Boolean(s)),
     [plan, selected],
@@ -94,8 +101,8 @@ export function PlanPage({
       setSelected((current) => current.filter((id) => id !== seat.seatId))
       return
     }
-    if (selected.length >= max) {
-      setError(`Puedes elegir como máximo ${max} plazas por inscripción.`)
+    if (selected.length >= limit) {
+      setError(`Puedes elegir como máximo ${limit} plazas por inscripción.`)
       return
     }
     const currentZone = selected.length ? findSeat(plan, selected[0])?.zoneId : undefined
@@ -114,10 +121,16 @@ export function PlanPage({
     setBusy(true)
     setError('')
     try {
-      const hold = await backend.holdSeats(selected)
-      setExpiresAt(hold.expiresAt)
+      if (assisted) {
+        // Sin cuenta no hay retención que gastar: la comisión escribe los nombres
+        // y confirma en el mismo paso.
+        setExpiresAt(null)
+      } else {
+        const hold = await backend.holdSeats(selected)
+        setExpiresAt(hold.expiresAt)
+      }
 
-      const parts = (user?.fullName ?? '').trim().split(/\s+/)
+      const parts = assisted ? [] : (user?.fullName ?? '').trim().split(/\s+/)
       const holder: Pick<Person, 'firstName' | 'lastName1' | 'lastName2'> = {
         firstName: parts[0] ?? '',
         lastName1: parts[1] ?? '',
@@ -138,7 +151,7 @@ export function PlanPage({
           }
         }),
       )
-      hasHold.current = true
+      hasHold.current = !assisted
       setStep('people')
     } catch (err) {
       setError(describeError(err))
@@ -171,14 +184,20 @@ export function PlanPage({
     setBusy(true)
     setError('')
     try {
-      const result = await backend.confirm(selected, people, key)
-      setReceipt({ code: result.code, people })
+      const result = assisted
+        ? await backend.adminCreateAssisted(selected, people, key)
+        : await backend.confirm(selected, people, key)
+      setReceipt({ code: result.code, people, assisted })
       setModal(false)
       setStep('select')
       setPeople([])
       setSelected([])
       setAccepted(false)
       setExpiresAt(null)
+      setAssisted(false)
+      // Cada inscripción nueva necesita su propia clave: con la misma, el
+      // reintento idempotente devolvería el resguardo anterior.
+      setKey(crypto.randomUUID())
       hasHold.current = false
       await onRefresh()
     } catch (err) {
@@ -204,6 +223,7 @@ export function PlanPage({
         code={receipt.code}
         people={receipt.people}
         plan={plan}
+        assisted={receipt.assisted}
         onDone={() => setReceipt(null)}
         onRefresh={onRefresh}
       />
@@ -286,6 +306,10 @@ export function PlanPage({
               <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-700">
                 {plan.isAdmin ? selected.length : `${selected.length}/${max}`}
               </span>
+            ) : assisted ? (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                Sin cuenta
+              </span>
             ) : (
               <span
                 className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
@@ -326,6 +350,20 @@ export function PlanPage({
                   ))}
                 </ul>
               )}
+              {plan.isAdmin && (
+                <label className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950">
+                  <input
+                    type="checkbox"
+                    checked={assisted}
+                    onChange={(e) => setAssisted(e.target.checked)}
+                    className="mt-0.5 h-4 w-4"
+                  />
+                  <span>
+                    <strong>Apuntar sin correo.</strong> No se crea cuenta: la inscripción
+                    queda a nombre del titular y con su resguardo. No se retienen plazas.
+                  </span>
+                </label>
+              )}
               <button
                 type="button"
                 onClick={() => void startPeople()}
@@ -339,7 +377,7 @@ export function PlanPage({
 
           {step === 'people' && (
             <>
-              {remaining <= 0 && (
+              {!assisted && remaining <= 0 && (
                 <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   La reserva temporal ha caducado. Vuelve a elegir las plazas.
                 </p>
@@ -447,7 +485,7 @@ export function PlanPage({
 
               <button
                 type="button"
-                disabled={!accepted || remaining <= 0}
+                disabled={!accepted || (!assisted && remaining <= 0)}
                 onClick={() => setModal(true)}
                 className="mt-4 w-full rounded-lg bg-[#8a1c2b] px-4 py-2.5 font-semibold text-white transition hover:bg-[#6b1421] disabled:opacity-50"
               >
@@ -465,9 +503,9 @@ export function PlanPage({
         </div>
 
         <p className="px-1 text-xs leading-relaxed text-stone-500">
-          Las plazas se retienen 10 minutos mientras rellenas los datos. Una vez confirmada,
-          puedes liberar plazas desde «Mi inscripción»; para cambiar una plaza o un nombre, habla
-          con la organización.
+          {assisted
+            ? 'Inscripción de la comisión sin cuenta ni correo: no se retienen plazas. Al confirmar se genera el resguardo que se entrega al titular.'
+            : 'Las plazas se retienen 10 minutos mientras rellenas los datos. Una vez confirmada, puedes liberar plazas desde «Mi inscripción»; para cambiar una plaza o un nombre, habla con la organización.'}
         </p>
       </aside>
 
@@ -483,8 +521,9 @@ export function PlanPage({
               ¿Estás seguro de confirmar la inscripción?
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-stone-600">
-              Después podrás quitar a personas desde «Mi inscripción», pero no cambiar plazas ni
-              nombres: eso lo hace la organización.
+              {assisted
+                ? 'Se creará una inscripción sin cuenta ni correo, a nombre del titular. El resguardo se podrá imprimir al terminar.'
+                : 'Después podrás quitar a personas desde «Mi inscripción», pero no cambiar plazas ni nombres: eso lo hace la organización.'}
             </p>
             <ul className="mt-3 space-y-1 text-sm text-stone-700">
               {people.map((person) => (

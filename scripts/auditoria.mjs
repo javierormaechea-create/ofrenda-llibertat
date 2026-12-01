@@ -133,11 +133,14 @@ let edition = ''
 let inscriptionId = ''
 let participantIds = []
 let adminSeat = ''
+let assistedInscription = ''
 
 async function cleanup() {
   const emails = `'${emailA}', '${emailB}', '${emailC}'`
   try {
     await sql(`
+      delete from public.participant where inscription_id = '${assistedInscription || '00000000-0000-0000-0000-000000000000'}';
+      delete from public.inscription where id = '${assistedInscription || '00000000-0000-0000-0000-000000000000'}';
       delete from public.change_request where user_id in (select id from public.profile where email in (${emails}));
       delete from public.participant where inscription_id in (select i.id from public.inscription i join public.profile p on p.id = i.user_id where p.email in (${emails}));
       delete from public.inscription where user_id in (select id from public.profile where email in (${emails}));
@@ -547,6 +550,83 @@ try {
         .eq('id', bigId)
         .maybeSingle()
       check('la inscripción del grupo sigue confirmada', state.data?.status === 'confirmed')
+    }
+  }
+
+  // ------------------------------------ inscripción asistida (sin correo)
+  const ahoraLibre = await admin.from('seat_map').select('*').eq('edition_id', edition)
+  const assistedSeats = (ahoraLibre.data ?? [])
+    .filter(
+      (seat) =>
+        seat.zone_slug === 'familias' &&
+        !seat.participant_id &&
+        !seat.blocked &&
+        !seat.hold_user_id,
+    )
+    .slice(0, 2)
+  check('hay dos plazas para apuntar sin correo', assistedSeats.length === 2)
+
+  if (assistedSeats.length === 2) {
+    const ids = assistedSeats.map((seat) => seat.seat_id)
+    const assisted = await admin.rpc('admin_create_assisted_inscription', {
+      p_seat_ids: ids,
+      p_people: ids.map((seat_id, index) => ({
+        seat_id,
+        first_name: index === 0 ? 'Asistida' : 'Acompanante',
+        last_name1: 'Auditoria',
+        last_name2: null,
+        is_holder: index === 0,
+      })),
+      p_edition: edition,
+      p_key: crypto.randomUUID(),
+    })
+    assistedInscription = assisted.data?.[0]?.inscription_id ?? ''
+    check(
+      'la comisión apunta sin correo y con resguardo',
+      !assisted.error && /^LLI-\d{4}-\d{4}$/.test(assisted.data?.[0]?.code ?? ''),
+      assisted.error?.message,
+    )
+
+    if (assistedInscription) {
+      const row = await admin
+        .from('inscription')
+        .select('user_id, holder_name, created_by_admin')
+        .eq('id', assistedInscription)
+        .maybeSingle()
+      check(
+        'la inscripción no tiene cuenta ni correo',
+        row.data?.user_id === null && row.data?.holder_name === 'Asistida Auditoria',
+      )
+      const gente = await admin
+        .from('participant')
+        .select('id')
+        .eq('inscription_id', assistedInscription)
+      check('el resguardo incluye sus dos plazas', (gente.data ?? []).length === 2)
+
+      const listed = await admin
+        .from('inscription')
+        .select('id, user_id, holder_name, user:user_id(full_name, email)')
+        .eq('id', assistedInscription)
+        .maybeSingle()
+      check(
+        'el panel la lista con su titular y sin cuenta',
+        !listed.error && listed.data?.user_id === null && listed.data?.holder_name === 'Asistida Auditoria',
+        listed.error?.message,
+      )
+
+      const cancelledAssisted = await admin.rpc('admin_cancel_inscription', {
+        p_inscription: assistedInscription,
+      })
+      check(
+        'anular la inscripción sin correo',
+        !cancelledAssisted.error,
+        cancelledAssisted.error?.message,
+      )
+      const freedAssisted = await admin.from('seat_map').select('*').in('seat_id', ids)
+      check(
+        'sus plazas quedan libres al anular',
+        (freedAssisted.data ?? []).every((seat) => !seat.participant_id),
+      )
     }
   }
 

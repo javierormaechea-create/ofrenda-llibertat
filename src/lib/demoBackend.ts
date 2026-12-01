@@ -295,6 +295,7 @@ export const demoBackend: Backend = {
       createdAt: new Date().toISOString(),
       status: 'confirmed',
       reviewFlag: false,
+      assisted: false,
       userEmail: me.email,
       userName: me.fullName,
       zoneName: zone,
@@ -313,6 +314,53 @@ export const demoBackend: Backend = {
       state.taken[person.seatId] = {
         name: [person.firstName, person.lastName1, person.lastName2].filter(Boolean).join(' '),
         email: me.email,
+        participantId: `p-${person.seatId}`,
+      }
+    }
+    notify(state)
+    return { code: inscription.code }
+  },
+
+  async adminCreateAssisted(ids, people, key) {
+    const state = read()
+    if (!currentUser(state)) throw new BackendError('LL403', 'Necesitas iniciar sesión.')
+    const plan = buildPlan(state)
+    const seats = plan.zones.flatMap((z) => z.rows.flatMap((r) => r.seats))
+    for (const id of ids) {
+      if (state.taken[id]) throw new BackendError('LL409', describeError({ message: 'seat_taken' }))
+    }
+    const zone = seats.find((s) => s.seatId === ids[0])?.zoneName ?? ''
+    const holder = people.find((p) => p.isHolder) ?? people[0]
+    const holderName = [holder?.firstName, holder?.lastName1, holder?.lastName2]
+      .filter(Boolean)
+      .join(' ')
+
+    state.sequence += 1
+    const inscription: AdminInscription = {
+      id: `ins-${state.sequence}-${key.slice(0, 4)}`,
+      code: `LLI-2027-${String(state.sequence).padStart(4, '0')}`,
+      createdAt: new Date().toISOString(),
+      status: 'confirmed',
+      reviewFlag: false,
+      assisted: true,
+      userEmail: '',
+      userName: holderName,
+      zoneName: zone,
+      people: people.map((p) => ({
+        id: `p-${p.seatId}`,
+        seatId: p.seatId,
+        firstName: p.firstName,
+        lastName1: p.lastName1,
+        lastName2: p.lastName2,
+        name: [p.firstName, p.lastName1, p.lastName2].filter(Boolean).join(' '),
+        seatLabel: seatLabel(p.seatId),
+      })),
+    }
+    state.inscriptions.unshift(inscription)
+    for (const person of people) {
+      state.taken[person.seatId] = {
+        name: [person.firstName, person.lastName1, person.lastName2].filter(Boolean).join(' '),
+        email: '',
         participantId: `p-${person.seatId}`,
       }
     }

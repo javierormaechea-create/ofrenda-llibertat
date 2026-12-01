@@ -79,6 +79,11 @@ export function Manual({ onClose }: { onClose: () => void }) {
               añaden personas a tu inscripción una vez confirmada.
             </li>
             <li>
+              Si no tienes correo electrónico, pide a la comisión que te apunte: te entregará un
+              resguardo con tu código. Esa inscripción no tendrá cuenta, así que no aparecerá en
+              «Mi inscripción»: los cambios se piden a la comisión con el código.
+            </li>
+            <li>
               Las plazas elegidas quedan <strong>retenidas 10 minutos</strong>. Si se agota el
               tiempo, se liberan solas: vuelve a elegir las mismas plazas y los nombres que ya
               habías escrito se recuperan mientras no cierres la página.
@@ -161,6 +166,19 @@ export function Manual({ onClose }: { onClose: () => void }) {
             </li>
             <li>El plano se actualiza solo cuando alguien reserva, bloquea una plaza o confirma.</li>
           </ul>
+
+          <h3 className="mt-4 font-semibold text-stone-900">Apuntar a alguien sin correo</h3>
+          <p className="mt-1">
+            En la pestaña <strong>Plano</strong>, marca <strong>«Apuntar sin correo»</strong> antes
+            de elegir las plazas. Esa inscripción no crea cuenta ni pide email: solo los nombres
+            de los integrantes, como cualquier otra. Al confirmar se genera su <strong>resguardo
+            con código</strong>, que se imprime o se guarda y se entrega al titular.
+          </p>
+          <p className="mt-1">
+            En <strong>Inscripciones</strong> aparece como «Sin correo · apuntada por la comisión» y
+            se gestiona igual que las demás: mover, corregir nombres, quitar a alguien o anularla.
+            La persona no puede entrar en «Mi inscripción»; cualquier cambio lo hace la comisión.
+          </p>
 
           <h3 className="mt-4 font-semibold text-stone-900">Mover a una persona</h3>
           <p className="mt-1">

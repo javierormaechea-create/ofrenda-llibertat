@@ -109,6 +109,7 @@ beforeAll(async () => {
   await db.exec(read('supabase/migrations/0008_sin_lista.sql'))
   await db.exec(read('supabase/migrations/0009_admin_sin_limite.sql'))
   await db.exec(read('supabase/migrations/0010_quitar_solo_lo_mio.sql'))
+  await db.exec(read('supabase/migrations/0011_inscripcion_sin_correo.sql'))
 
   await db.exec(`
     insert into auth.users (id, email, raw_user_meta_data) values
@@ -940,6 +941,113 @@ describe('la comisión apunta sin tope', () => {
     await as(C)
     const ids = await freeSeats('familias', 6)
     await expectCode(() => hold(ids), 'bad_count')
+  })
+})
+
+describe('inscripción asistida sin correo', () => {
+  const asistidas: string[] = []
+
+  const libres = async (slug: string, limit: number) =>
+    (
+      await db.query<{ id: string }>(
+        `select s.id from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+          where z.slug = $1 and not s.blocked
+            and not exists (select 1 from public.participant p where p.seat_id = s.id)
+          order by r.sort_order, s.position
+          limit $2`,
+        [slug, limit],
+      )
+    ).rows.map((r) => r.id)
+
+  const crear = (ids: string[], key: string, payload = people(ids, 'Titular')) =>
+    db.query<{ inscription_id: string; code: string }>(
+      'select * from public.admin_create_assisted_inscription($1::uuid[], $2::jsonb, $3::uuid, $4::uuid)',
+      [ids, payload, edition, key],
+    )
+
+  it('la comisión apunta a alguien sin cuenta y le da resguardo', async () => {
+    await as(B)
+    const ids = await libres('hombres', 2)
+    const res = await crear(ids, crypto.randomUUID())
+    expect(res.rows[0].code).toMatch(/^LLI-2027-\d{4}$/)
+    const id = res.rows[0].inscription_id
+    asistidas.push(id)
+
+    const row = await db.query<{
+      user_id: string | null
+      holder_name: string
+      created_by_admin: boolean
+      created_by: string
+      status: string
+    }>(
+      'select user_id, holder_name, created_by_admin, created_by, status from public.inscription where id = $1',
+      [id],
+    )
+    expect(row.rows[0].user_id).toBeNull()
+    expect(row.rows[0].holder_name).toBe('Titular Ferrer Gomis')
+    expect(row.rows[0].created_by_admin).toBe(true)
+    expect(row.rows[0].created_by).toBe(B)
+    expect(row.rows[0].status).toBe('confirmed')
+
+    const personas = await db.query<{ n: number }>(
+      'select count(*)::int as n from public.participant where inscription_id = $1',
+      [id],
+    )
+    expect(personas.rows[0].n).toBe(2)
+
+    const audit = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.audit_log where action = 'inscription.create_assisted' and entity_id = $1",
+      [id],
+    )
+    expect(audit.rows[0].n).toBe(1)
+  })
+
+  it('un fallero no puede crear una inscripción asistida', async () => {
+    await as(C)
+    const ids = await libres('hombres', 1)
+    await expectCode(() => crear(ids, crypto.randomUUID()), 'LL403')
+  })
+
+  it('no pisa una butaca ya ocupada', async () => {
+    await as(B)
+    const [ocupada] = (
+      await db.query<{ seat_id: string }>(
+        'select seat_id from public.participant where inscription_id = $1 limit 1',
+        [asistidas[0]],
+      )
+    ).rows
+    await expectCode(() => crear([ocupada.seat_id], crypto.randomUUID()), 'LL409')
+  })
+
+  it('el reintento con la misma clave no duplica el resguardo', async () => {
+    await as(B)
+    const ids = await libres('hombres', 1)
+    const key = crypto.randomUUID()
+    const first = await crear(ids, key)
+    const second = await crear(ids, key)
+    expect(second.rows[0].inscription_id).toBe(first.rows[0].inscription_id)
+    expect(second.rows[0].code).toBe(first.rows[0].code)
+    asistidas.push(first.rows[0].inscription_id)
+  })
+
+  it('anularla libera las plazas y no deja cuentas', async () => {
+    await as(B)
+    for (const id of asistidas) {
+      await db.query('select public.admin_cancel_inscription($1::uuid)', [id])
+    }
+    const ocupadas = await db.query<{ n: number }>(
+      'select count(*)::int as n from public.participant where inscription_id = any($1::uuid[])',
+      [asistidas],
+    )
+    expect(ocupadas.rows[0].n).toBe(0)
+
+    await db.query('delete from public.inscription where id = any($1::uuid[])', [asistidas])
+    const cuentas = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.profile where email like '%titular%'",
+    )
+    expect(cuentas.rows[0].n).toBe(0)
   })
 })
 

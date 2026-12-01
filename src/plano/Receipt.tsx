@@ -14,12 +14,14 @@ export function Receipt({
   code,
   people,
   plan,
+  assisted = false,
   onDone,
   onRefresh,
 }: {
   code: string
   people: Person[]
   plan: Plan
+  assisted?: boolean
   onDone: () => void
   onRefresh: () => Promise<void>
 }) {
@@ -68,8 +70,9 @@ export function Receipt({
         </table>
 
         <p className="mt-6 rounded-lg bg-stone-50 px-3 py-2 text-xs leading-relaxed text-stone-600">
-          Guarda o imprime este resguardo. En «Mi inscripción» puedes consultarla y liberar
-          plazas; para cambiar una plaza o corregir un nombre, solicítalo a la organización.
+          {assisted
+            ? 'Guarda o imprime este resguardo. Esta inscripción no está vinculada a ninguna cuenta ni correo: para cualquier cambio, habla con la comisión con este código.'
+            : 'Guarda o imprime este resguardo. En «Mi inscripción» puedes consultarla y liberar plazas; para cambiar una plaza o corregir un nombre, solicítalo a la organización.'}
         </p>
 
         <div className="mt-6 flex flex-wrap gap-2 no-print">

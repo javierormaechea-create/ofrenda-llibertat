@@ -94,6 +94,8 @@ export type AdminInscription = {
   createdAt: string
   status: 'confirmed' | 'cancelled'
   reviewFlag: boolean
+  /** Apuntada por la comisión sin cuenta ni correo. */
+  assisted: boolean
   userEmail: string
   userName: string
   zoneName: string

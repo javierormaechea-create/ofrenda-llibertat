@@ -135,6 +135,8 @@ export type Backend = {
   adminCancelInscription: (id: string) => Promise<void>
   adminSetEditionStatus: (status: 'draft' | 'open' | 'closed') => Promise<void>
   adminListInscriptions: () => Promise<AdminInscription[]>
+  /** Inscripción de la comisión para alguien sin cuenta ni correo. */
+  adminCreateAssisted: (seatIds: string[], people: Person[], key: string) => Promise<{ code: string }>
   adminMoveParticipant: (participantId: string, seatId: string) => Promise<void>
   adminUpdateParticipant: (
     participantId: string,

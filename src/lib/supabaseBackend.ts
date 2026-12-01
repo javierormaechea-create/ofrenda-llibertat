@@ -399,7 +399,7 @@ export const supabaseBackend: Backend = {
     const { data, error } = await db()
       .from('inscription')
       .select(
-        'id, code, created_at, status, review_flag, user:user_id(full_name, email), zone:zone_id(name), participant(id, seat_id, first_name, last_name1, last_name2, seat:seat_id(position, seat_row:row_id(label)))',
+        'id, code, created_at, status, review_flag, user_id, holder_name, user:user_id(full_name, email), zone:zone_id(name), participant(id, seat_id, first_name, last_name1, last_name2, seat:seat_id(position, seat_row:row_id(label)))',
       )
       .order('created_at', { ascending: false })
     if (error) fail(error)
@@ -409,6 +409,8 @@ export const supabaseBackend: Backend = {
       created_at: string
       status: 'confirmed' | 'cancelled'
       review_flag: boolean
+      user_id: string | null
+      holder_name: string | null
       user: { full_name: string; email: string } | null
       zone: { name: string } | null
       participant: Array<{
@@ -426,8 +428,9 @@ export const supabaseBackend: Backend = {
       createdAt: row.created_at,
       status: row.status,
       reviewFlag: row.review_flag,
+      assisted: !row.user_id,
       userEmail: row.user?.email ?? '',
-      userName: row.user?.full_name ?? '',
+      userName: row.user?.full_name ?? row.holder_name ?? '',
       zoneName: row.zone?.name ?? '',
       people: (row.participant ?? []).map((p) => ({
         id: p.id,
@@ -439,6 +442,25 @@ export const supabaseBackend: Backend = {
         seatLabel: `${p.seat?.seat_row?.label ?? ''} · ${p.seat?.position ?? ''}`,
       })),
     }))
+  },
+
+  async adminCreateAssisted(seatIds, people, key) {
+    const plan = await this.loadPlan()
+    const { data, error } = await db().rpc('admin_create_assisted_inscription', {
+      p_seat_ids: seatIds,
+      p_people: people.map((p) => ({
+        seat_id: p.seatId,
+        first_name: p.firstName,
+        last_name1: p.lastName1,
+        last_name2: p.lastName2 || null,
+        is_holder: p.isHolder,
+      })),
+      p_edition: plan.edition.id,
+      p_key: key,
+    })
+    if (error) fail(error)
+    const rows = (data ?? []) as Array<{ code: string }>
+    return { code: rows[0]?.code ?? '' }
   },
 
   async adminMoveParticipant(participantId, seatId) {

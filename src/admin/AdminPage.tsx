@@ -336,6 +336,10 @@ export function AdminPage({
               className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm sm:w-80"
             />
           </div>
+          <p className="mb-3 text-xs text-stone-500">
+            Para apuntar a alguien sin correo, ve a <strong>Plano</strong> y marca{' '}
+            <strong>«Apuntar sin correo»</strong>: se genera su resguardo sin crear cuenta.
+          </p>
 
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -355,8 +359,14 @@ export function AdminPage({
                       {inscription.code}
                     </td>
                     <td className="py-2 pr-3 align-top text-stone-700">
-                      <div>{inscription.userName}</div>
-                      <div className="text-xs text-stone-500">{inscription.userEmail}</div>
+                      <div>{inscription.userName || 'Sin titular'}</div>
+                      {inscription.assisted ? (
+                        <div className="text-xs font-medium text-amber-800">
+                          Sin correo · apuntada por la comisión
+                        </div>
+                      ) : (
+                        <div className="text-xs text-stone-500">{inscription.userEmail}</div>
+                      )}
                     </td>
                     <td className="py-2 pr-3 align-top text-stone-700">
                       {inscription.people.map((person) => (
