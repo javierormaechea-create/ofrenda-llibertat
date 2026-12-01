@@ -91,7 +91,9 @@ export function Manual({ onClose }: { onClose: () => void }) {
           <p className="mt-2">
             Pulsa <strong>Continuar</strong> y rellena el nombre y los apellidos de cada persona,
             una por plaza. El primer nombre es el de la persona que presenta la inscripción. Los
-            nombres aparecen en el listado de la ofrenda, así que revísalos bien.
+            nombres se ven en el plano (cualquiera con cuenta puede consultar a quién pertenece
+            una plaza ocupada), en tu resguardo y en los listados de la comisión, así que
+            revísalos bien.
           </p>
         </section>
 
@@ -124,7 +126,8 @@ export function Manual({ onClose }: { onClose: () => void }) {
         <section className="rounded-xl border border-stone-200 bg-white p-4">
           <h2 className="text-lg font-bold text-stone-900">Para la comisión</h2>
           <p className="mt-1 text-xs text-stone-500">
-            Esta parte solo la ve quien tiene rol de administrador.
+            Esta parte está escrita para la comisión, pero el manual es público: cualquiera puede
+            leerla. Lo que solo ve un administrador son las pantallas de administración.
           </p>
 
           <h3 className="mt-4 font-semibold text-stone-900">Plano</h3>
