@@ -1,0 +1,358 @@
+// Auditoría de extremo a extremo contra el proyecto real de Supabase.
+//
+// Recorre lo que hace un fallero de verdad (alta, elegir plazas, confirmar,
+// consultar su inscripción, pedir un cambio) y lo que hace la administración
+// (listar, corregir, mover, bloquear, resolver, anular), con la clave anónima
+// real y las mismas llamadas que hace la web. Limpia todo lo que crea.
+//
+//   node scripts/auditoria.mjs
+//
+// Las pruebas de `npm test` cubren el SQL; esto cubre el camino que recorre la
+// persona, que es donde se escapó el fallo del acceso.
+
+import { readFileSync } from 'node:fs'
+import { createClient } from '@supabase/supabase-js'
+
+const REF = 'ldwuxloszrvmqfeotcim'
+const env = readFileSync('.env', 'utf8')
+const pick = (name) => env.match(new RegExp(`^${name}=(.*)$`, 'm'))?.[1]?.trim()
+const url = pick('VITE_SUPABASE_URL')
+const anonKey = pick('VITE_SUPABASE_ANON_KEY')
+if (!url || !anonKey) {
+  console.error('Faltan VITE_SUPABASE_URL o VITE_SUPABASE_ANON_KEY en .env')
+  process.exit(1)
+}
+
+const token = readFileSync('secrets/supabase.token', 'utf8').trim()
+
+async function sql(query, params = []) {
+  // La Management API no acepta parámetros: se interpola solo lo que genera
+  // este script (correos y UUID), nunca texto de fuera.
+  const res = await fetch(`https://api.supabase.com/v1/projects/${REF}/database/query`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query, params }),
+  })
+  if (!res.ok) throw new Error(`SQL ${res.status}: ${(await res.text()).slice(0, 300)}`)
+  return res.json()
+}
+
+const stamp = Date.now()
+const emailA = `auditoria.a.${stamp}@example.com`
+const emailB = `auditoria.b.${stamp}@example.com`
+const password = 'Auditoria123!'
+
+let failures = 0
+function check(name, ok, detail = '') {
+  console.log(`${ok ? 'OK   ' : 'FALLO'} ${name}${detail && !ok ? ` → ${detail}` : ''}`)
+  if (!ok) failures += 1
+}
+
+function client() {
+  return createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  })
+}
+
+const seats = []
+let edition = ''
+let inscriptionId = ''
+let participantIds = []
+let adminSeat = ''
+
+async function cleanup() {
+  const emails = `'${emailA}', '${emailB}'`
+  try {
+    await sql(`
+      delete from public.change_request where user_id in (select id from public.profile where email in (${emails}));
+      delete from public.participant where inscription_id in (select i.id from public.inscription i join public.profile p on p.id = i.user_id where p.email in (${emails}));
+      delete from public.inscription where user_id in (select id from public.profile where email in (${emails}));
+      delete from public.audit_log where actor_id in (select id from public.profile where email in (${emails}));
+      delete from public.seat_hold where user_id in (select id from public.profile where email in (${emails}));
+      update public.seat set blocked = false, block_reason = null where id = '${adminSeat || '00000000-0000-0000-0000-000000000000'}';
+      delete from auth.users where email in (${emails});
+    `)
+  } catch (error) {
+    console.error('Limpieza incompleta:', error.message)
+    failures += 1
+  }
+}
+
+try {
+  // ---------------------------------------------------------------- alta
+  const a = client()
+  const signUp = await a.auth.signUp({
+    email: emailA,
+    password,
+    options: { data: { full_name: 'Auditoría A' } },
+  })
+  check('alta con correo nuevo', !signUp.error && Boolean(signUp.data.session), signUp.error?.message)
+  const uidA = signUp.data.user?.id ?? ''
+  const profileA = await a.from('profile').select('full_name, role').eq('id', uidA).maybeSingle()
+  check(
+    'perfil creado con su nombre',
+    profileA.data?.full_name === 'Auditoría A' && profileA.data?.role === 'fallero',
+    JSON.stringify(profileA.data ?? profileA.error),
+  )
+
+  // ------------------------------------------------------------- el plano
+  const editionRow = await a.from('edition').select('*').order('year', { ascending: false })
+  const openEdition = (editionRow.data ?? []).find((row) => row.status === 'open')
+  check('hay edición abierta', Boolean(openEdition), editionRow.error?.message)
+  edition = openEdition?.id ?? ''
+
+  const map = await a
+    .from('seat_map')
+    .select('*')
+    .eq('edition_id', edition)
+    .order('zone_order')
+  const allSeats = map.data ?? []
+  check('el plano se lee entero', allSeats.length === 750, `${allSeats.length} plazas`)
+  check(
+    'las plazas están libres',
+    allSeats.every((seat) => !seat.participant_id && !seat.blocked),
+  )
+
+  const free = allSeats.filter((seat) => !seat.participant_id && !seat.blocked && !seat.hold_user_id)
+  const byRow = new Map()
+  for (const seat of free) {
+    if (seat.zone_slug !== 'familias') continue
+    const list = byRow.get(seat.row_id) ?? []
+    list.push(seat)
+    byRow.set(seat.row_id, list)
+  }
+  const row = [...byRow.values()].find((list) => list.length >= 2) ?? []
+  seats.push(row[0]?.seat_id, row[1]?.seat_id)
+  check('hay dos plazas libres en la misma fila', seats.every(Boolean))
+
+  // --------------------------------------------------------- reservar
+  const held = await a.rpc('hold_seats', { p_seat_ids: seats, p_edition: edition })
+  check('retener dos plazas', !held.error && held.data?.length === 2, held.error?.message)
+
+  // --------------------------------------------------------- confirmar
+  const key = crypto.randomUUID()
+  const confirmed = await a.rpc('confirm_inscription', {
+    p_seat_ids: seats,
+    p_people: seats.map((seat_id, index) => ({
+      seat_id,
+      first_name: index === 0 ? 'Auditoría' : 'Acompañante',
+      last_name1: 'Prueba',
+      last_name2: null,
+      is_holder: index === 0,
+    })),
+    p_edition: edition,
+    p_key: key,
+  })
+  check(
+    'confirmar la inscripción y obtener resguardo',
+    !confirmed.error && /^LLI-\d{4}-\d{4}$/.test(confirmed.data?.[0]?.code ?? ''),
+    confirmed.error?.message,
+  )
+  inscriptionId = confirmed.data?.[0]?.inscription_id ?? ''
+
+  // Idempotencia: el mismo botón dos veces no duplica.
+  const again = await a.rpc('confirm_inscription', {
+    p_seat_ids: seats,
+    p_people: seats.map((seat_id, index) => ({
+      seat_id,
+      first_name: index === 0 ? 'Auditoría' : 'Acompañante',
+      last_name1: 'Prueba',
+      last_name2: null,
+      is_holder: index === 0,
+    })),
+    p_edition: edition,
+    p_key: key,
+  })
+  check(
+    'reintentar con la misma clave no duplica',
+    again.data?.[0]?.inscription_id === inscriptionId,
+    again.error?.message,
+  )
+
+  // ------------------------------------------------ lo que ve el fallero
+  const mine = await a
+    .from('inscription')
+    .select(
+      'id, code, created_at, zone:zone_id(name), participant(id, first_name, last_name1, seat:seat_id(position, seat_row:row_id(label)))',
+    )
+    .eq('user_id', uidA)
+    .eq('status', 'confirmed')
+    .maybeSingle()
+  check(
+    '«Mi inscripción» devuelve la suya con sus personas',
+    !mine.error && mine.data?.participant?.length === 2,
+    mine.error?.message ?? JSON.stringify(mine.data),
+  )
+  participantIds = (mine.data?.participant ?? []).map((p) => p.id)
+
+  const afterMap = await a.from('seat_map').select('*').eq('edition_id', edition)
+  const taken = (afterMap.data ?? []).filter((seat) => seats.includes(seat.seat_id) && seat.participant_id)
+  check('el plano marca las plazas como ocupadas', taken.length === 2)
+
+  const data = await a.rpc('my_data')
+  check(
+    'descargar mis datos (RGPD)',
+    !data.error && JSON.stringify(data.data ?? {}).includes(emailA),
+    data.error?.message,
+  )
+
+  const change = await a.rpc('create_change_request', {
+    p_inscription: inscriptionId,
+    p_message: 'Auditoría: quiero cambiar un apellido',
+  })
+  check('pedir un cambio', !change.error, change.error?.message)
+
+  // Retener otra plaza estando ya inscrito está permitido; lo que no puede
+  // pasar es confirmar una segunda inscripción.
+  const extraSeat = free.find(
+    (seat) => seat.zone_slug === 'familias' && !seats.includes(seat.seat_id),
+  )
+  const second = await a.rpc('hold_seats', {
+    p_seat_ids: [extraSeat?.seat_id],
+    p_edition: edition,
+  })
+  check('retener otra plaza no rompe nada', !second.error, second.error?.message)
+
+  const secondConfirm = await a.rpc('confirm_inscription', {
+    p_seat_ids: [extraSeat?.seat_id],
+    p_people: [
+      {
+        seat_id: extraSeat?.seat_id,
+        first_name: 'Otra',
+        last_name1: 'Prueba',
+        last_name2: null,
+        is_holder: true,
+      },
+    ],
+    p_edition: edition,
+    p_key: crypto.randomUUID(),
+  })
+  check(
+    'no deja una segunda inscripción',
+    secondConfirm.error?.code === 'LL409',
+    secondConfirm.error?.message ?? 'no falló',
+  )
+  await a.rpc('release_my_holds')
+
+  // ------------------------------------------------------------- sesión
+  await a.auth.signOut()
+  const b = client()
+  const signIn = await b.auth.signInWithPassword({ email: emailA, password })
+  check('volver a entrar con la contraseña', !signIn.error, signIn.error?.message)
+
+  const other = await b.from('inscription').select('id').neq('user_id', uidA)
+  check('un fallero no ve inscripciones ajenas', (other.data ?? []).length === 0)
+
+  const forbidden = await b.rpc('admin_list_users')
+  check(
+    'un fallero no puede usar el panel',
+    Boolean(forbidden.error) && forbidden.error.code === 'LL403',
+    forbidden.error?.message ?? 'no falló',
+  )
+
+  // -------------------------------------------------------- administración
+  await sql(`update public.profile set role = 'admin' where email = '${emailA}'`)
+  const admin = b
+  const users = await admin.rpc('admin_list_users')
+  check('el panel lista las cuentas', !users.error && (users.data ?? []).length >= 2, users.error?.message)
+
+  const inscriptions = await admin
+    .from('inscription')
+    .select('id, code, status, user:user_id(full_name, email), participant(id, first_name, seat_id)')
+    .eq('id', inscriptionId)
+  check('el panel lista la inscripción', !inscriptions.error && inscriptions.data?.length === 1)
+
+  const requests = await admin.rpc('admin_list_change_requests')
+  const request = (requests.data ?? []).find((row) => row.inscription_code === mine.data?.code)
+  check('el panel ve la solicitud de cambio', Boolean(request), requests.error?.message)
+  if (request) {
+    const resolved = await admin.rpc('admin_resolve_change_request', {
+      p_id: request.id,
+      p_status: 'done',
+    })
+    check('resolver la solicitud', !resolved.error, resolved.error?.message)
+  }
+
+  if (participantIds[0]) {
+    const edited = await admin.rpc('admin_update_participant', {
+      p_participant: participantIds[0],
+      p_first: 'Corregida',
+      p_last1: 'Prueba',
+      p_last2: '',
+    })
+    check('corregir un nombre', !edited.error, edited.error?.message)
+    const name = await admin.from('participant').select('first_name').eq('id', participantIds[0]).maybeSingle()
+    check('el nombre corregido se guarda', name.data?.first_name === 'Corregida')
+  }
+
+  const freeElsewhere = (allSeats ?? []).find(
+    (seat) =>
+      seat.zone_slug === allSeats.find((s) => s.seat_id === seats[0])?.zone_slug &&
+      !seat.participant_id &&
+      !seat.blocked &&
+      !seat.hold_user_id &&
+      !seats.includes(seat.seat_id),
+  )
+  if (participantIds[1] && freeElsewhere) {
+    const moved = await admin.rpc('admin_move_participant', {
+      p_participant: participantIds[1],
+      p_seat: freeElsewhere.seat_id,
+    })
+    check('mover a una persona', !moved.error, moved.error?.message)
+    const now = await admin.from('participant').select('seat_id').eq('id', participantIds[1]).maybeSingle()
+    check('la persona queda en la plaza nueva', now.data?.seat_id === freeElsewhere.seat_id)
+  }
+
+  const blockTarget = free.find(
+    (seat) => !seats.includes(seat.seat_id) && seat.zone_slug === 'mujeres',
+  )
+  adminSeat = blockTarget?.seat_id ?? ''
+  if (adminSeat) {
+    const blocked = await admin.rpc('admin_block_seat', {
+      p_seat: adminSeat,
+      p_blocked: true,
+      p_reason: 'Auditoría',
+    })
+    check('bloquear una plaza', !blocked.error, blocked.error?.message)
+    const unblocked = await admin.rpc('admin_block_seat', {
+      p_seat: adminSeat,
+      p_blocked: false,
+      p_reason: '',
+    })
+    check('desbloquearla otra vez', !unblocked.error, unblocked.error?.message)
+  }
+
+  const purge = await admin.rpc('admin_purge_expired_editions', { p_apply: false })
+  check('comprobar la purga sin borrar', !purge.error, purge.error?.message)
+
+  const cancelled = await admin.rpc('admin_cancel_inscription', { p_inscription: inscriptionId })
+  check('anular la inscripción', !cancelled.error, cancelled.error?.message)
+
+  const freed = await admin.from('seat_map').select('*').eq('edition_id', edition)
+  const still = (freed.data ?? []).filter((seat) => seats.includes(seat.seat_id) && seat.participant_id)
+  check('anular libera las plazas', still.length === 0)
+
+  // ------------------------------------------------------- Google (inicio)
+  const google = await fetch(
+    `${url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent('https://javierormaechea-create.github.io/ofrenda-llibertat/')}`,
+    { headers: { apikey: anonKey }, redirect: 'manual' },
+  )
+  const location = google.headers.get('location') ?? ''
+  check(
+    'Google sigue configurado',
+    google.status === 302 && location.includes('accounts.google.com'),
+    `${google.status} ${location.slice(0, 80)}`,
+  )
+} catch (error) {
+  console.error('La auditoría se ha cortado:', error.message)
+  failures += 1
+} finally {
+  await cleanup()
+}
+
+const leftovers = await sql(`
+  select count(*)::int as n from public.profile where email in ('${emailA}', '${emailB}')
+`)
+console.log(`\nCuentas de prueba que quedan: ${leftovers[0]?.n ?? '?'}`)
+console.log(failures === 0 ? 'AUDITORÍA OK' : `AUDITORÍA CON ${failures} FALLO(S)`)
+process.exit(failures === 0 ? 0 : 1)
