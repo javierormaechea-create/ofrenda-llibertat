@@ -5,15 +5,9 @@ on:
     # Minutos desfasados: GitHub atrasa o descarta los slots en punto.
     - cron: '4,14,24,34,44,54 * * * *'
   workflow_dispatch:
-    inputs:
-      probar_aviso:
-        description: 'Simular un fallo para comprobar el aviso'
-        type: boolean
-        default: false
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: vigilancia
@@ -29,44 +23,22 @@ jobs:
         with:
           node-version: 22
 
+      # continue-on-error: un fallo de la web no convierte el run en rojo, así
+      # que GitHub no manda el correo de «run failed» cada diez minutos. El
+      # resultado real queda en el resumen del run.
       - name: Comprobar web, alta y plano
+        continue-on-error: true
         run: node scripts/vigilancia.mjs
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          VIGILANCIA_FORZAR_FALLO: ${{ inputs.probar_aviso && '1' || '' }}
 
-      - name: Avisar del fallo
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - name: Dejar el informe en el resumen
+        if: always()
         run: |
-          if [ -f vigilancia-informe.md ]; then cat vigilancia-informe.md > /tmp/aviso.md; else echo 'La comprobación no llegó a escribir informe.' > /tmp/aviso.md; fi
-          printf '\n\nRun: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> /tmp/aviso.md
-          numero=$(gh issue list --state open --limit 100 --json number,title \
-            --jq '[.[] | select(.title | startswith("[vigilancia]"))][0].number // empty')
-          if [ -n "$numero" ]; then
-            gh issue comment "$numero" --body-file /tmp/aviso.md
+          if [ -f vigilancia-informe.md ]; then
+            cat vigilancia-informe.md >> "$GITHUB_STEP_SUMMARY"
           else
-            gh issue create \
-              --title '[vigilancia] La Ofrenda no responde como debe' \
-              --body-file /tmp/aviso.md \
-              --assignee "$GITHUB_REPOSITORY_OWNER"
-          fi
-
-      - name: Cerrar el aviso si ya va todo
-        if: success()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          numero=$(gh issue list --state open --limit 100 --json number,title \
-            --jq '[.[] | select(.title | startswith("[vigilancia]"))][0].number // empty')
-          if [ -n "$numero" ]; then
-            printf 'La vigilancia vuelve a pasar: la web, el alta y el plano responden.\n\nRun: %s/%s/actions/runs/%s\n' \
-              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > /tmp/cierre.md
-            gh issue comment "$numero" --body-file /tmp/cierre.md
-            gh issue close "$numero"
+            echo 'La comprobación no llegó a escribir informe.' >> "$GITHUB_STEP_SUMMARY"
           fi

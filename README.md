@@ -115,9 +115,9 @@ Medido el 1 de diciembre de 2026: Supabase Auth corta a **30 altas y 30 entradas
 - que el **plano** carga con 750 plazas, 150 filas, 4 zonas y filas de 3 a 5 plazas (solo la última corta),
 - la ocupación: inscritos, libres y retenciones caducadas.
 
-Si algo falla abre un issue `[vigilancia] La Ofrenda no responde como debe`, **asignado a `javierormaechea-create`** (GitHub avisa por correo según tus notificaciones). Cuando vuelve a pasar, comenta y lo cierra solo. Usa el secreto `SUPABASE_SERVICE_ROLE_KEY` únicamente para borrar la cuenta de sondeo; la URL y la clave pública salen de las variables del repositorio.
+No abre issues ni manda correos: el resultado queda en el **resumen del run** (Actions → Vigilancia). El workflow termina en verde aunque una comprobación falle, para no generar el correo de «run failed» cada diez minutos; si el script ni siquiera puede escribir el informe, el resumen lo dice. Usa el secreto `SUPABASE_SERVICE_ROLE_KEY` únicamente para borrar la cuenta de sondeo; la URL y la clave pública salen de las variables del repositorio.
 
-En local: `node --env-file=.env scripts/vigilancia.mjs` (o `npm run vigilancia` con las variables cargadas). `VIGILANCIA_FORZAR_FALLO=1` simula un fallo para probar el aviso sin esperar a que se rompa nada. El cron de GitHub puede retrasarse unos minutos, y GitHub desactiva los workflows programados tras 60 días sin actividad en repos públicos: si dejan de verse ejecuciones, reactívalo en Actions.
+En local: `node --env-file=.env scripts/vigilancia.mjs` (o `npm run vigilancia` con las variables cargadas); sale con código 1 si algo falla, para usarlo a mano. El cron de GitHub puede retrasarse unos minutos, y GitHub desactiva los workflows programados tras 60 días sin actividad en repos públicos: si dejan de verse ejecuciones, reactívalo en Actions.
 
 ## Copias de seguridad
 

@@ -3,8 +3,8 @@
 //
 // Crea una cuenta de sondeo con el alta real y la borra al terminar (necesita
 // la clave de servicio: SUPABASE_SERVICE_ROLE_KEY o `secrets/supabase.token`
-// en local). Sale con código 1 si algo falla y escribe `vigilancia-informe.md`
-// para que el workflow lo pegue en el aviso.
+// en local). Sale con código 1 si algo falla y escribe `vigilancia-informe.md`;
+// el workflow lo pega en el resumen del run sin fallar ni abrir issues.
 //
 // Uso local: node scripts/vigilancia.mjs
 // Variables: APP_URL, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY,
@@ -63,10 +63,6 @@ async function claveDeServicio() {
   const clave = claves.find((k) => k.name === 'service_role')?.api_key
   exigir(clave, 'el proyecto no devolvió la clave de servicio')
   return clave
-}
-
-if (process.env.VIGILANCIA_FORZAR_FALLO === '1') {
-  anotar('aviso de prueba', false, 'fallo simulado para comprobar que el aviso llega')
 }
 
 if (!BASE || !ANON) {
