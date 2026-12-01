@@ -108,6 +108,7 @@ beforeAll(async () => {
   await db.exec(read('supabase/migrations/0007_registro_abierto.sql'))
   await db.exec(read('supabase/migrations/0008_sin_lista.sql'))
   await db.exec(read('supabase/migrations/0009_admin_sin_limite.sql'))
+  await db.exec(read('supabase/migrations/0010_quitar_solo_lo_mio.sql'))
 
   await db.exec(`
     insert into auth.users (id, email, raw_user_meta_data) values
@@ -935,5 +936,97 @@ describe('la comisión apunta sin tope', () => {
     await as(C)
     const ids = await freeSeats('familias', 6)
     await expectCode(() => hold(ids), 'bad_count')
+  })
+})
+
+describe('cada cuenta quita solo lo suyo', () => {
+  const D = '44444444-4444-4444-8444-444444444444'
+  let mineId = ''
+
+  it('prepara una inscripción de Dani con dos plazas', async () => {
+    await db.exec(`
+      insert into auth.users (id, email, raw_user_meta_data)
+      values ('${D}', 'dani@falla.test', '{"full_name":"Dani"}'::jsonb)
+      on conflict (id) do nothing
+    `)
+    await as(D)
+    const seatsFree = (
+      await db.query<{ id: string }>(
+        `select s.id from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+          where z.slug = 'familias' and not s.blocked
+            and not exists (select 1 from public.participant p where p.seat_id = s.id)
+          order by r.sort_order, s.position
+          limit 2`,
+      )
+    ).rows.map((r) => r.id)
+
+    await hold(seatsFree)
+    const res = await confirm(seatsFree, crypto.randomUUID(), people(seatsFree, 'Dani'))
+    mineId = res.rows[0].inscription_id
+    expect(mineId).toBeTruthy()
+  })
+
+  it('no puede quitar la plaza de otra cuenta', async () => {
+    await as(D)
+    const [other] = (
+      await db.query<{ id: string }>(
+        `select p.id from public.participant p
+           join public.inscription i on i.id = p.inscription_id
+          where i.user_id <> '${D}' and i.status = 'confirmed'
+          limit 1`,
+      )
+    ).rows
+    expect(other).toBeTruthy()
+
+    await expectCode(
+      () => db.query('select public.remove_my_participant($1::uuid)', [other.id]),
+      'participant_not_found',
+    )
+
+    const still = await db.query('select 1 from public.participant where id = $1', [other.id])
+    expect(still.rows).toHaveLength(1)
+  })
+
+  it('quita a una persona de su inscripción y libera su plaza', async () => {
+    await as(D)
+    const [person] = (
+      await db.query<{ id: string; seat_id: string }>(
+        'select id, seat_id from public.participant where inscription_id = $1 limit 1',
+        [mineId],
+      )
+    ).rows
+
+    await db.query('select public.remove_my_participant($1::uuid)', [person.id])
+
+    const freed = await db.query('select 1 from public.participant where seat_id = $1', [
+      person.seat_id,
+    ])
+    expect(freed.rows).toHaveLength(0)
+
+    const left = await db.query<{ n: number }>(
+      'select count(*)::int as n from public.participant where inscription_id = $1',
+      [mineId],
+    )
+    expect(left.rows[0].n).toBe(1)
+  })
+
+  it('al quitar a la última persona la inscripción queda anulada', async () => {
+    await as(D)
+    const [last] = (
+      await db.query<{ id: string }>(
+        'select id from public.participant where inscription_id = $1',
+        [mineId],
+      )
+    ).rows
+
+    await db.query('select public.remove_my_participant($1::uuid)', [last.id])
+
+    const state = await db.query<{ status: string }>(
+      'select status from public.inscription where id = $1',
+      [mineId],
+    )
+    expect(state.rows[0].status).toBe('cancelled')
   })
 })

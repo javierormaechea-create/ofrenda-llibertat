@@ -11,6 +11,7 @@ export function MiInscripcion() {
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
   const [dataError, setDataError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -63,6 +64,26 @@ export function MiInscripcion() {
     }
   }
 
+  async function remove(person: { id: string; name: string }) {
+    if (
+      !window.confirm(
+        `¿Quitar a ${person.name} de su plaza? Queda libre y no se puede deshacer.`,
+      )
+    ) {
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await backend.removeMyParticipant(person.id)
+      setInscription(await backend.myInscription())
+    } catch (err) {
+      setError(describeError(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function send() {
     setError('')
     try {
@@ -102,21 +123,37 @@ export function MiInscripcion() {
             <tr className="text-left text-xs uppercase tracking-wide text-stone-500">
               <th className="pb-2">Persona</th>
               <th className="pb-2">Plaza</th>
+              <th className="pb-2" />
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100">
             {inscription.people.map((person) => (
-              <tr key={person.name + person.seatLabel}>
+              <tr key={person.id}>
                 <td className="py-2 pr-3 text-stone-800">{person.name}</td>
                 <td className="py-2 text-stone-600">{person.seatLabel}</td>
+                <td className="py-2 text-right">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void remove(person)}
+                    className="text-xs font-medium text-red-700 underline-offset-2 hover:underline disabled:opacity-50"
+                  >
+                    Quitar
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
 
+        {error && (
+          <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+        )}
+
         <p className="mt-5 text-xs leading-relaxed text-stone-500">
-          Esta inscripción no se puede modificar ni borrar desde tu cuenta. Si algo no está
-          bien, escribe a la organización con el formulario de abajo.
+          Puedes quitar a una persona de esta inscripción: su plaza queda libre. Nunca puedes
+          tocar plazas de otra cuenta. Para cambiar una plaza por otra, usa el formulario de
+          abajo.
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">

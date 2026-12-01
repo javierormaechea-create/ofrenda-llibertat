@@ -281,7 +281,7 @@ export const supabaseBackend: Backend = {
     const { data, error } = await db()
       .from('inscription')
       .select(
-        'id, code, created_at, zone:zone_id(name), participant(first_name, last_name1, last_name2, is_holder, seat:seat_id(position, seat_row:row_id(label)))',
+        'id, code, created_at, zone:zone_id(name), participant(id, first_name, last_name1, last_name2, is_holder, seat:seat_id(position, seat_row:row_id(label)))',
       )
       .eq('user_id', userId)
       .eq('status', 'confirmed')
@@ -296,6 +296,7 @@ export const supabaseBackend: Backend = {
       created_at: string
       zone: { name: string } | null
       participant: Array<{
+        id: string
         first_name: string
         last_name1: string
         last_name2: string | null
@@ -308,10 +309,18 @@ export const supabaseBackend: Backend = {
       createdAt: row.created_at,
       zoneName: row.zone?.name ?? '',
       people: (row.participant ?? []).map((p) => ({
+        id: p.id,
         name: [p.first_name, p.last_name1, p.last_name2].filter(Boolean).join(' '),
         seatLabel: `${p.seat?.seat_row?.label ?? ''} · ${p.seat?.position ?? ''}`,
       })),
     }
+  },
+
+  async removeMyParticipant(participantId) {
+    const { error } = await db().rpc('remove_my_participant', {
+      p_participant: participantId,
+    })
+    if (error) fail(error)
   },
 
   async requestChange(message) {

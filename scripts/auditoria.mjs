@@ -114,6 +114,7 @@ if (process.argv.includes('--solo-lectura')) {
 const stamp = Date.now()
 const emailA = `auditoria.a.${stamp}@example.com`
 const emailB = `auditoria.b.${stamp}@example.com`
+const emailC = `auditoria.c.${stamp}@example.com`
 const password = 'Auditoria123!'
 
 function check(name, ok, detail = '') {
@@ -134,7 +135,7 @@ let participantIds = []
 let adminSeat = ''
 
 async function cleanup() {
-  const emails = `'${emailA}', '${emailB}'`
+  const emails = `'${emailA}', '${emailB}', '${emailC}'`
   try {
     await sql(`
       delete from public.change_request where user_id in (select id from public.profile where email in (${emails}));
@@ -257,6 +258,57 @@ try {
     mine.error?.message ?? JSON.stringify(mine.data),
   )
   participantIds = (mine.data?.participant ?? []).map((p) => p.id)
+
+  // ------------------------- cada cuenta quita solo sus propias plazas
+  const c = client()
+  const signUpC = await c.auth.signUp({
+    email: emailC,
+    password,
+    options: { data: { full_name: 'Auditoría C' } },
+  })
+  check('alta de una tercera cuenta', !signUpC.error && Boolean(signUpC.data.session), signUpC.error?.message)
+
+  const steal = await c.rpc('remove_my_participant', { p_participant: participantIds[0] })
+  check(
+    'un fallero no puede quitar la plaza de otra cuenta',
+    steal.error?.code === 'LL422',
+    steal.error?.message ?? 'no falló',
+  )
+  const stillOwned = await c.from('participant').select('id').eq('id', participantIds[0])
+  check('la plaza ajena sigue ocupada', (stillOwned.data ?? []).length === 1)
+
+  // Su propia plaza sí puede liberarla.
+  const cSeat = free.find((seat) => !seats.includes(seat.seat_id) && seat.zone_slug === 'familias')
+  if (cSeat) {
+    await c.rpc('hold_seats', { p_seat_ids: [cSeat.seat_id], p_edition: edition })
+    const cConfirm = await c.rpc('confirm_inscription', {
+      p_seat_ids: [cSeat.seat_id],
+      p_people: [
+        {
+          seat_id: cSeat.seat_id,
+          first_name: 'Auditoría',
+          last_name1: 'C',
+          last_name2: null,
+          is_holder: true,
+        },
+      ],
+      p_edition: edition,
+      p_key: crypto.randomUUID(),
+    })
+    check('una cuenta normal confirma su propia plaza', !cConfirm.error, cConfirm.error?.message)
+
+    const cPerson = await c
+      .from('participant')
+      .select('id')
+      .eq('inscription_id', cConfirm.data?.[0]?.inscription_id ?? '')
+      .maybeSingle()
+    const cRemove = await c.rpc('remove_my_participant', { p_participant: cPerson.data?.id })
+    check('quitar una plaza propia', !cRemove.error, cRemove.error?.message)
+
+    const cFreed = await c.from('participant').select('id').eq('seat_id', cSeat.seat_id)
+    check('su plaza queda libre', (cFreed.data ?? []).length === 0)
+  }
+  await c.auth.signOut()
 
   const afterMap = await a.from('seat_map').select('*').eq('edition_id', edition)
   const taken = (afterMap.data ?? []).filter((seat) => seats.includes(seat.seat_id) && seat.participant_id)
@@ -524,7 +576,7 @@ try {
 }
 
 const leftovers = await sql(`
-  select count(*)::int as n from public.profile where email in ('${emailA}', '${emailB}')
+  select count(*)::int as n from public.profile where email in ('${emailA}', '${emailB}', '${emailC}')
 `)
 console.log(`\nCuentas de prueba que quedan: ${leftovers[0]?.n ?? '?'}`)
 console.log(failures === 0 ? 'AUDITORÍA OK' : `AUDITORÍA CON ${failures} FALLO(S)`)

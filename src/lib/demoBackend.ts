@@ -338,6 +338,25 @@ export const demoBackend: Backend = {
       : null
   },
 
+  async removeMyParticipant(participantId) {
+    const state = read()
+    const me = currentUser(state)
+    const inscription = state.inscriptions.find(
+      (i) =>
+        i.userEmail === me?.email &&
+        i.status === 'confirmed' &&
+        i.people.some((p) => p.id === participantId),
+    )
+    const person = inscription?.people.find((p) => p.id === participantId)
+    if (!inscription || !person) {
+      throw new BackendError('LL422', describeError({ message: 'participant_not_found' }))
+    }
+    delete state.taken[person.seatId]
+    inscription.people = inscription.people.filter((p) => p.id !== participantId)
+    if (inscription.people.length === 0) inscription.status = 'cancelled'
+    notify(state)
+  },
+
   async requestChange(message) {
     if (!message.trim()) throw new BackendError('LL422', 'Escribe qué necesitas cambiar.')
     const state = read()

@@ -68,7 +68,7 @@ export type MyInscription = {
   code: string
   createdAt: string
   zoneName: string
-  people: { name: string; seatLabel: string }[]
+  people: { id: string; name: string; seatLabel: string }[]
 }
 
 export type AdminPerson = {

@@ -119,6 +119,8 @@ export type Backend = {
   /** Copia completa de los datos de la cuenta, para el derecho de acceso. */
   myData: () => Promise<Record<string, unknown>>
   requestChange: (message: string) => Promise<void>
+  /** Libera una plaza de la propia inscripción; nunca la de otra cuenta. */
+  removeMyParticipant: (participantId: string) => Promise<void>
 
   adminAddRow: (zoneId: string, label: string, seats: number) => Promise<void>
   adminSetRowSeats: (rowId: string, seats: number) => Promise<void>

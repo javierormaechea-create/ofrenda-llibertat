@@ -120,6 +120,11 @@ export function Manual({ onClose }: { onClose: () => void }) {
               hay que mover, una baja.
             </li>
             <li>La comisión responde a esa solicitud y tú ves el estado en el mismo sitio.</li>
+            <li>
+              Puedes <strong>quitar a una persona de tu propia inscripción</strong>: su plaza
+              queda libre. Nunca puedes tocar plazas de otra cuenta; solo la comisión puede
+              hacerlo.
+            </li>
           </ul>
         </section>
 
@@ -167,9 +172,11 @@ export function Manual({ onClose }: { onClose: () => void }) {
 
           <h3 className="mt-4 font-semibold text-stone-900">Quitar a una persona de su plaza</h3>
           <p className="mt-1">
-            Pulsa <strong>Quitar</strong> junto a su nombre. La plaza queda libre sin tocar al
-            resto de la inscripción. Si era la última persona, la inscripción pasa a anulada.
-            Para deshacer una inscripción entera, usa <strong>Anular</strong>.
+            Este botón <strong>solo existe en el panel de administración</strong>: un fallero no
+            lo ve y no puede quitar plazas de otras cuentas (las suyas sí, desde «Mi
+            inscripción»). Pulsa <strong>Quitar</strong> junto al nombre y la plaza queda libre
+            sin tocar al resto de la inscripción. Si era la última persona, la inscripción pasa
+            a anulada. Para deshacer una inscripción entera, usa <strong>Anular</strong>.
           </p>
 
           <h3 className="mt-4 font-semibold text-stone-900">Solicitudes, cuentas y datos</h3>
