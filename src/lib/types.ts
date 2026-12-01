@@ -117,4 +117,28 @@ export type AdminRequest = {
 
 export type PurgeReport = { year: number; people: number; requests: number }
 
+export type AllowlistEntry = {
+  email: string
+  fullName: string | null
+  active: boolean
+  createdAt: string
+  hasAccount: boolean
+  lastSignInAt: string | null
+}
+
+export type AllowlistImport = { added: number; updated: number; skipped: number }
+
+export type AccessRequest = {
+  id: string
+  email: string
+  fullName: string | null
+  message: string | null
+  status: 'open' | 'done' | 'rejected'
+  createdAt: string
+  resolvedAt: string | null
+  hasAccount: boolean
+}
+
+export type AccessRequestResult = 'created' | 'pending' | 'already_allowed'
+
 export type SeatState = 'free' | 'selected' | 'mine' | 'held' | 'taken' | 'blocked'

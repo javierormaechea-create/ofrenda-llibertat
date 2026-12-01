@@ -1,7 +1,11 @@
 import type {
+  AccessRequest,
+  AccessRequestResult,
   AdminInscription,
   AdminRequest,
   AdminUser,
+  AllowlistEntry,
+  AllowlistImport,
   AuthUser,
   MyInscription,
   Person,
@@ -79,6 +83,18 @@ export function describeError(error: unknown): string {
   if (message.includes('short_row_last')) {
     return 'Las filas de 3 o 4 plazas solo pueden ser la última de la zona, y solo una.'
   }
+  if (message.includes('bad_email')) {
+    return 'Ese correo no parece válido. Revísalo y vuelve a intentarlo.'
+  }
+  if (message.includes('allowlist_not_found')) {
+    return 'Ese correo ya no está en la lista. Recarga la página.'
+  }
+  if (message.includes('too_many_entries')) {
+    return 'Pega como mucho 1.000 correos en cada tanda.'
+  }
+  if (message.includes('bad_entries')) {
+    return 'No hemos podido leer la lista de correos. Revisa el formato.'
+  }
   if (message.includes('last_admin')) return 'No puedes dejar la comisión sin ningún administrador activo.'
   if (message.includes('account_disabled')) return 'Tu cuenta está desactivada. Habla con la organización.'
   if (code === 'LL403' || message.includes('forbidden')) return 'No tienes permiso para hacer eso.'
@@ -117,6 +133,12 @@ export type Backend = {
   signInWithGoogle: () => Promise<void>
   signOut: () => Promise<void>
   sendReset: (email: string) => Promise<void>
+  /** Pide el alta a la comisión cuando el correo no está autorizado. */
+  requestAccess: (
+    email: string,
+    fullName: string,
+    message: string,
+  ) => Promise<AccessRequestResult>
 
   loadPlan: () => Promise<Plan>
   subscribePlan: (onChange: () => void) => () => void
@@ -145,5 +167,13 @@ export type Backend = {
   adminSetUserActive: (userId: string, active: boolean) => Promise<void>
   adminListRequests: () => Promise<AdminRequest[]>
   adminResolveRequest: (requestId: string, status: 'done' | 'rejected') => Promise<void>
+  adminListAllowlist: () => Promise<AllowlistEntry[]>
+  adminSaveAllowlist: (
+    entries: { email: string; fullName: string }[],
+  ) => Promise<AllowlistImport>
+  adminSetAllowlistActive: (email: string, active: boolean) => Promise<void>
+  adminDeleteAllowlist: (email: string) => Promise<void>
+  adminListAccessRequests: () => Promise<AccessRequest[]>
+  adminResolveAccessRequest: (id: string, status: 'done' | 'rejected') => Promise<void>
   adminPurge: (apply: boolean) => Promise<PurgeReport[]>
 }

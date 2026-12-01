@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { describeError } from '../lib/backend'
 import type {
+  AccessRequest,
   AdminInscription,
   AdminPerson,
   AdminRequest,
   AdminUser,
+  AllowlistEntry,
   Plan,
   PlanSeat,
   PlanZone,
@@ -14,13 +16,14 @@ import type {
 import { SeatMap } from '../plano/SeatMap'
 import { PersonDialog, type PersonDialogMode } from './PersonDialog'
 
-type Tab = 'plano' | 'inscripciones' | 'solicitudes' | 'usuarios'
+type Tab = 'plano' | 'inscripciones' | 'solicitudes' | 'usuarios' | 'acceso'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'plano', label: 'Plano' },
   { id: 'inscripciones', label: 'Inscripciones' },
   { id: 'solicitudes', label: 'Solicitudes' },
   { id: 'usuarios', label: 'Cuentas' },
+  { id: 'acceso', label: 'Acceso' },
 ]
 
 export function AdminPage({
@@ -35,6 +38,13 @@ export function AdminPage({
   const [inscriptions, setInscriptions] = useState<AdminInscription[]>([])
   const [users, setUsers] = useState<AdminUser[]>([])
   const [requests, setRequests] = useState<AdminRequest[]>([])
+  const [allowlist, setAllowlist] = useState<AllowlistEntry[]>([])
+  const [accessRequests, setAccessRequests] = useState<AccessRequest[]>([])
+  const [bulkText, setBulkText] = useState('')
+  const [bulkNote, setBulkNote] = useState('')
+  const [newEmail, setNewEmail] = useState('')
+  const [newName, setNewName] = useState('')
+  const [allowQuery, setAllowQuery] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [blockMode, setBlockMode] = useState(false)
@@ -50,14 +60,19 @@ export function AdminPage({
 
   async function load() {
     try {
-      const [nextInscriptions, nextUsers, nextRequests] = await Promise.all([
-        backend.adminListInscriptions(),
-        backend.adminListUsers(),
-        backend.adminListRequests(),
-      ])
+      const [nextInscriptions, nextUsers, nextRequests, nextAllowlist, nextAccess] =
+        await Promise.all([
+          backend.adminListInscriptions(),
+          backend.adminListUsers(),
+          backend.adminListRequests(),
+          backend.adminListAllowlist(),
+          backend.adminListAccessRequests(),
+        ])
       setInscriptions(nextInscriptions)
       setUsers(nextUsers)
       setRequests(nextRequests)
+      setAllowlist(nextAllowlist)
+      setAccessRequests(nextAccess)
     } catch (err) {
       setError(describeError(err))
     }
@@ -77,8 +92,11 @@ export function AdminPage({
       blocked: seats.filter((seat) => seat.blocked).length,
       inscriptions: inscriptions.filter((i) => i.status === 'confirmed').length,
       open: requests.filter((request) => request.status === 'open').length,
+      openAccess: accessRequests.filter((request) => request.status === 'open').length,
+      authorized: allowlist.filter((entry) => entry.active).length,
+      accounts: allowlist.filter((entry) => entry.active && entry.hasAccount).length,
     }
-  }, [plan, inscriptions, requests])
+  }, [plan, inscriptions, requests, accessRequests, allowlist])
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -125,6 +143,38 @@ export function AdminPage({
     if (ok) setDialog(null)
   }
 
+  async function saveAllowlist(entries: { email: string; fullName: string }[]) {
+    if (entries.length === 0) {
+      setError('Escribe al menos un correo.')
+      return
+    }
+    await run(async () => {
+      const result = await backend.adminSaveAllowlist(entries)
+      setBulkNote(
+        `${result.added} altas nuevas · ${result.updated} ya estaban · ${result.skipped} descartados`,
+      )
+    })
+  }
+
+  async function addOne() {
+    if (!newEmail.trim()) {
+      setError('Escribe el correo que quieres autorizar.')
+      return
+    }
+    const ok = await run(async () => {
+      const result = await backend.adminSaveAllowlist([
+        { email: newEmail, fullName: newName },
+      ])
+      setBulkNote(
+        result.added ? 'Correo autorizado.' : 'Ese correo ya estaba en la lista.',
+      )
+    })
+    if (ok) {
+      setNewEmail('')
+      setNewName('')
+    }
+  }
+
   function exportCsv() {
     const rows: string[][] = [
       ['Código', 'Persona', 'Plaza', 'Zona', 'Cuenta', 'Email', 'Estado', 'Fecha'],
@@ -166,6 +216,15 @@ export function AdminPage({
       .flatMap((row) => row.seats)
       .filter((seat) => !seat.participantId && !seat.blocked && !seat.holdUserId)
   }
+
+  const allowNeedle = allowQuery.trim().toLowerCase()
+  const allowFiltered = allowlist.filter((entry) => {
+    if (!allowNeedle) return true
+    return (
+      entry.email.includes(allowNeedle) ||
+      (entry.fullName ?? '').toLowerCase().includes(allowNeedle)
+    )
+  })
 
   const needle = query.trim().toLowerCase()
   const filtered = inscriptions.filter((inscription) => {
@@ -253,6 +312,11 @@ export function AdminPage({
             {item.id === 'solicitudes' && stats.open > 0 && (
               <span className="rounded-full bg-[#8a1c2b] px-1.5 py-0.5 text-[10px] font-bold text-white">
                 {stats.open}
+              </span>
+            )}
+            {item.id === 'acceso' && stats.openAccess > 0 && (
+              <span className="rounded-full bg-[#8a1c2b] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {stats.openAccess}
               </span>
             )}
           </button>
@@ -646,6 +710,240 @@ export function AdminPage({
         </section>
       )}
 
+      {tab === 'acceso' && (
+        <section className="space-y-4">
+          <div className="rounded-2xl border border-stone-200 bg-white p-4">
+            <h3 className="font-semibold text-stone-900">Dar de alta falleros</h3>
+            <p className="mb-2 text-sm text-stone-600">
+              Sin autorización nadie puede crear cuenta, ni con contraseña ni con Google. Pega
+              aquí la lista del censo y pulsa «Autorizar»: se admiten un correo por línea, varios
+              separados por comas y el formato <code className="rounded bg-stone-100 px-1">Nombre Apellidos &lt;correo@x.es&gt;</code>.
+            </p>
+            <textarea
+              value={bulkText}
+              onChange={(e) => setBulkText(e.target.value)}
+              rows={7}
+              placeholder={'ana@correo.es\nLuis Pérez <luis@correo.es>'}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 font-mono text-xs outline-none focus:border-[#8a1c2b]"
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void saveAllowlist(parseRoster(bulkText))}
+                className="rounded-lg bg-[#8a1c2b] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                Autorizar la lista
+              </button>
+              <span className="text-xs text-stone-500">
+                {stats.authorized} autorizados · {stats.accounts} con cuenta
+              </span>
+            </div>
+            {bulkNote && <p className="mt-2 text-sm text-emerald-800">{bulkNote}</p>}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                void addOne()
+              }}
+              className="mt-4 flex flex-wrap items-end gap-2 border-t border-stone-200 pt-3"
+            >
+              <label className="flex-1 text-xs font-medium text-stone-600">
+                Correo
+                <input
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-2 py-1.5 text-sm"
+                  placeholder="persona@correo.es"
+                />
+              </label>
+              <label className="flex-1 text-xs font-medium text-stone-600">
+                Nombre (opcional)
+                <input
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-stone-300 px-2 py-1.5 text-sm"
+                  placeholder="Nombre y apellidos"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm font-medium text-stone-700 disabled:opacity-60"
+              >
+                Autorizar
+              </button>
+            </form>
+          </div>
+
+          <div className="rounded-2xl border border-stone-200 bg-white p-4">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold text-stone-900">Solicitudes de alta</h3>
+              <span className="text-xs text-stone-500">{stats.openAccess} pendientes</span>
+            </div>
+            <p className="mb-3 text-sm text-stone-600">
+              Quien no está en la lista puede pedir el alta desde la pantalla de acceso. Al
+              autorizarla, ese correo queda habilitado al instante.
+            </p>
+            {accessRequests.length === 0 && (
+              <p className="py-2 text-sm text-stone-500">No hay solicitudes.</p>
+            )}
+            <ul className="space-y-2">
+              {accessRequests.map((request) => (
+                <li
+                  key={request.id}
+                  className={`rounded-xl border p-3 ${
+                    request.status === 'open'
+                      ? 'border-amber-300 bg-amber-50/60'
+                      : 'border-stone-200'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-sm">
+                      <span className="font-medium text-stone-800">{request.email}</span>
+                      {request.fullName && (
+                        <span className="ml-2 text-xs text-stone-500">{request.fullName}</span>
+                      )}
+                    </div>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                        request.status === 'open'
+                          ? 'bg-amber-200 text-amber-900'
+                          : request.status === 'done'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-stone-200 text-stone-600'
+                      }`}
+                    >
+                      {request.status === 'open'
+                        ? 'pendiente'
+                        : request.status === 'done'
+                          ? 'autorizada'
+                          : 'rechazada'}
+                    </span>
+                  </div>
+                  {request.message && (
+                    <p className="mt-1 whitespace-pre-line text-sm text-stone-700">
+                      {request.message}
+                    </p>
+                  )}
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <span className="text-xs text-stone-500">
+                      {new Date(request.createdAt).toLocaleString('es-ES')}
+                      {request.hasAccount ? ' · ya tiene cuenta' : ''}
+                    </span>
+                    {request.status === 'open' && (
+                      <span className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(() => backend.adminResolveAccessRequest(request.id, 'done'))
+                          }
+                          className="rounded-lg bg-[#8a1c2b] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+                        >
+                          Autorizar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(() =>
+                              backend.adminResolveAccessRequest(request.id, 'rejected'),
+                            )
+                          }
+                          className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-700 disabled:opacity-60"
+                        >
+                          Rechazar
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="rounded-2xl border border-stone-200 bg-white p-4">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold text-stone-900">Correos autorizados</h3>
+              <input
+                value={allowQuery}
+                onChange={(e) => setAllowQuery(e.target.value)}
+                placeholder="Buscar correo o nombre"
+                className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm sm:w-72"
+              />
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs uppercase tracking-wide text-stone-500">
+                    <th className="pb-2">Correo</th>
+                    <th className="pb-2">Nombre</th>
+                    <th className="pb-2">Estado</th>
+                    <th className="pb-2" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {allowFiltered.map((entry) => (
+                    <tr key={entry.email}>
+                      <td className="py-2 pr-3 text-stone-800">{entry.email}</td>
+                      <td className="py-2 pr-3 text-stone-600">{entry.fullName ?? '—'}</td>
+                      <td className="py-2 pr-3 text-xs">
+                        {entry.active ? (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">
+                            {entry.hasAccount ? 'con cuenta' : 'sin cuenta'}
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-stone-200 px-2 py-0.5 font-semibold text-stone-600">
+                            revocada
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 text-right text-xs">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(() =>
+                              backend.adminSetAllowlistActive(entry.email, !entry.active),
+                            )
+                          }
+                          className="font-medium text-stone-700 underline-offset-2 hover:underline"
+                        >
+                          {entry.active ? 'Revocar' : 'Reactivar'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            if (window.confirm(`¿Quitar ${entry.email} de la lista?`)) {
+                              void run(() => backend.adminDeleteAllowlist(entry.email))
+                            }
+                          }}
+                          className="ml-3 font-medium text-red-700 underline-offset-2 hover:underline"
+                        >
+                          Quitar
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {allowFiltered.length === 0 && (
+                    <tr>
+                      <td colSpan={4} className="py-4 text-sm text-stone-500">
+                        {allowlist.length === 0
+                          ? 'Todavía no hay ningún correo autorizado: nadie puede registrarse.'
+                          : 'Ningún correo coincide con la búsqueda.'}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
+
       {dialog && (
         <PersonDialog
           mode={dialog.mode}
@@ -658,6 +956,31 @@ export function AdminPage({
       )}
     </div>
   )
+}
+
+/**
+ * Convierte lo que se pega del censo en filas de correo + nombre. Acepta una
+ * dirección por línea, varias separadas por comas y el formato
+ * `Nombre Apellidos <correo@x.es>`. Devuelve también los correos repetidos una
+ * sola vez, para no contar dos veces a la misma persona.
+ */
+function parseRoster(text: string): { email: string; fullName: string }[] {
+  const seen = new Map<string, string>()
+  for (const chunk of text.split(/[\n;]+/)) {
+    const line = chunk.trim()
+    if (!line) continue
+    const parts = line.includes('<') ? [line] : line.split(',')
+    for (const part of parts) {
+      const raw = part.trim()
+      if (!raw) continue
+      const match = raw.match(/^(.*)<([^>]+)>$/)
+      const email = (match ? match[2] : raw).trim().toLowerCase()
+      const name = match ? match[1].trim().replace(/^["']|["']$/g, '') : ''
+      if (!email) continue
+      if (!seen.get(email)) seen.set(email, name)
+    }
+  }
+  return [...seen].map(([email, fullName]) => ({ email, fullName }))
 }
 
 function ZoneRows({
