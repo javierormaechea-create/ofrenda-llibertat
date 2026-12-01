@@ -105,6 +105,7 @@ beforeAll(async () => {
   await db.exec(read('supabase/migrations/0004_layout_750.sql'))
   await db.exec(read('supabase/migrations/0005_filas_jcf.sql'))
   await db.exec(read('supabase/migrations/0006_acceso.sql'))
+  await db.exec(read('supabase/migrations/0007_registro_abierto.sql'))
 
   // El registro está cerrado: sin estos correos, ni siquiera las pruebas podrían
   // crear cuentas. `baja@falla.test` existe pero desactivado.
@@ -246,70 +247,38 @@ describe('aislamiento (RLS)', () => {
   })
 })
 
-describe('registro cerrado a la lista de falleros', () => {
-  it('deja crear cuenta a un correo autorizado y le hace el perfil', async () => {
+describe('registro abierto: entra cualquier persona', () => {
+  it('crea cuenta y perfil a un correo que no está en ninguna lista', async () => {
+    await db.exec(`
+      insert into auth.users (id, email, raw_user_meta_data) values
+        ('44444444-4444-4444-8444-444444444444', 'dana@falla.test', '{"full_name":"Dana Puig"}'::jsonb),
+        ('55555555-5555-4555-8555-555555555555', 'intruso@example.com', '{}'::jsonb);
+    `)
+    const rows = await db.query<{ email: string; role: string }>(
+      `select email, role from public.profile
+        where email in ('dana@falla.test', 'intruso@example.com') order by email`,
+    )
+    expect(rows.rows.map((r) => [r.email, r.role])).toEqual([
+      ['dana@falla.test', 'fallero'],
+      ['intruso@example.com', 'fallero'],
+    ])
+
+    // Sin nombre en los metadatos, el perfil usa la parte local del correo.
+    const name = await db.query<{ full_name: string }>(
+      "select full_name from public.profile where email = 'intruso@example.com'",
+    )
+    expect(name.rows[0].full_name).toBe('intruso')
+  })
+
+  it('también entra quien estaba desactivado en la lista histórica', async () => {
     await db.exec(`
       insert into auth.users (id, email) values
-        ('44444444-4444-4444-8444-444444444444', 'dana@falla.test');
+        ('66666666-6666-4666-8666-666666666666', 'baja@falla.test');
     `)
-    const p = await db.query<{ role: string }>(
-      "select role from public.profile where email = 'dana@falla.test'",
-    )
-    expect(p.rows[0]?.role).toBe('fallero')
-  })
-
-  it('rechaza un correo que no está en la lista y no deja perfil', async () => {
-    await expectCode(
-      () =>
-        db.exec(`
-          insert into auth.users (id, email) values
-            ('55555555-5555-4555-8555-555555555555', 'intruso@example.com');
-        `),
-      'LL403',
-    )
     const p = await db.query<{ n: number }>(
-      "select count(*)::int as n from public.profile where email = 'intruso@example.com'",
+      "select count(*)::int as n from public.profile where email = 'baja@falla.test'",
     )
-    expect(p.rows[0].n).toBe(0)
-  })
-
-  it('también rechaza a quien fue dado de baja de la lista', async () => {
-    await expectCode(
-      () =>
-        db.exec(`
-          insert into auth.users (id, email) values
-            ('66666666-6666-4666-8666-666666666666', 'baja@falla.test');
-        `),
-      'LL403',
-    )
-  })
-
-  it('normaliza mayúsculas y espacios al comprobar', async () => {
-    const ok = await db.query<{ ok: boolean }>(
-      "select public.is_member_email_allowed('  Ana@Falla.TEST ') as ok",
-    )
-    expect(ok.rows[0].ok).toBe(true)
-    const no = await db.query<{ ok: boolean }>(
-      "select public.is_member_email_allowed('otro@example.com') as ok",
-    )
-    expect(no.rows[0].ok).toBe(false)
-  })
-
-  it('un anónimo no puede leer la lista', async () => {
-    await db.exec('set role anon')
-    await expectCode(() => db.query('select * from public.member_allowlist'), '42501')
-    await db.exec('reset role')
-  })
-
-  it('un fallero tampoco: la lista solo la ve la administración', async () => {
-    await db.exec('set role authenticated')
-    await as(C)
-    const mine = await db.query<{ n: number }>(
-      'select count(*)::int as n from public.member_allowlist',
-    )
-    expect(mine.rows[0].n).toBe(0)
-    await db.exec('reset role')
-    await as(null)
+    expect(p.rows[0].n).toBe(1)
   })
 })
 

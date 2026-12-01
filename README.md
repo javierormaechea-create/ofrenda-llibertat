@@ -27,45 +27,28 @@ Las pruebas **no necesitan Docker**: PGlite es Postgres compilado a WebAssembly.
 2. Aplica el esquema, en este orden, desde el SQL Editor (o con `npx supabase db push` si tienes la CLI):
    - `supabase/migrations/0001_schema.sql` — tablas, vista del plano y RLS
    - `supabase/migrations/0002_functions.sql` — retención, confirmación y administración
-   - `supabase/migrations/0003_allowlist.sql` — registro cerrado a la lista de falleros
+   - `supabase/migrations/0003_allowlist.sql` — lista histórica de correos (ya no condiciona el alta)
    - `supabase/migrations/0004_layout_750.sql` — reparto real: 750 plazas en 150 filas de 5 (Infantil 150, Familias 200, Mujeres 200, Hombres 200)
    - `supabase/migrations/0005_filas_jcf.sql` — norma de la ofrenda: filas de 5 y, solo al final, una de 3 o 4
+   - `supabase/migrations/0006_acceso.sql` — altas masivas y solicitudes desde el panel
+   - `supabase/migrations/0007_registro_abierto.sql` — quita la puerta: cualquiera puede crear cuenta
    - `supabase/seed.sql` — edición 2027 con las cuatro zonas y sus 750 plazas
 
    El reparto se puede cambiar después desde la pestaña *Plano* del panel (añadir filas, cambiar plazas por fila) sin volver a ejecutar migraciones. La base rechaza filas de menos de 3 o más de 5 plazas, y las de 3 o 4 solo se admiten como última fila de la zona.
 3. Copia **Project URL** y **anon public key** en `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
-4. Da de alta tu correo en la lista de autorizados **antes** de registrarte. Sin este paso el alta se rechaza:
-
-   ```sql
-   insert into public.member_allowlist (email, full_name)
-   values ('tu@email.com', 'Tu Nombre')
-   on conflict (email) do update set active = true;
-   ```
-
-   Para cargar la lista de la comisión de golpe:
-
-   ```sql
-   insert into public.member_allowlist (email)
-   select lower(btrim(e))
-     from unnest(array['ana@correo.com', 'bruno@correo.com']) as e
-   on conflict (email) do nothing;
-   ```
-
-5. Regístrate en la app y hazte administrador una sola vez:
+4. Regístrate en la app con tu correo —el registro está abierto, no hay que autorizar a nadie— y hazte administrador una sola vez:
 
    ```sql
    update public.profile set role = 'admin' where email = 'tu@email.com';
    ```
 
-6. Para que el registro por email y la recuperación de contraseña funcionen, conecta un SMTP propio en *Authentication → SMTP* (Brevo gratuito, 300 correos/día). El servidor de serie de Supabase solo envía al equipo del proyecto y dos correos por hora.
-7. Google es opcional: credenciales en Google Cloud con redirect `https://<tu-proyecto>.supabase.co/auth/v1/callback` y activar el proveedor en Supabase. El correo de la cuenta de Google tiene que estar en la lista, igual que el resto.
+5. Para la recuperación de contraseña, conecta un SMTP propio en *Authentication → SMTP* (Brevo gratuito, 300 correos/día). El servidor de serie de Supabase solo envía al equipo del proyecto y dos correos por hora.
+6. Google es opcional: credenciales en Google Cloud con redirect `https://<tu-proyecto>.supabase.co/auth/v1/callback` y activar el proveedor en Supabase. Cualquier cuenta de Google puede entrar.
 
 ## Cómo está protegido
 
 - **Cuota de retenciones.** Cada cuenta puede retener como mucho `hold_limit_per_hour` veces por hora (5 por defecto, configurable en `edition`). Con retenciones de 10 minutos, renovar sin soltar las plazas exige 6 llamadas/hora: la sexta se rechaza con `LL429`, así que una butaca retenida acaba caducando.
-- **El registro está cerrado.** Solo pueden crearse cuentas los correos de `member_allowlist`: un trigger `BEFORE INSERT` sobre `auth.users` rechaza cualquier otro, también si se llama a la API de Supabase directamente sin pasar por la web. Desactivar una entrada (`active = false`) bloquea altas nuevas sin borrar la cuenta existente.
-- **Dar de alta a los falleros.** El panel tiene la pestaña *Acceso*: se pega la lista del censo (un correo por línea, separado por comas o con el formato `Nombre Apellidos <correo@x.es>`) y se autoriza de una vez, sin tocar SQL. Ahí mismo se ve quién ya tiene cuenta y se puede revocar o quitar un correo.
-- **Solicitudes de alta.** Quien no está en la lista puede pedirla desde la pantalla de acceso sin escribir a nadie: la petición aparece en *Acceso* y, al pulsarla, «Autorizar» mete el correo en la lista al instante. Una sola solicitud abierta por correo; aprobar y rechazar queda en la auditoría (`access.approve` / `access.reject`).
+- **El registro está abierto.** Cualquiera puede crear su cuenta con correo y contraseña o con Google: la migración `0007` quitó el trigger que exigía estar en `member_allowlist`. El control está en la inscripción (una por cuenta, plazas verificadas, auditoría), no en el alta.
 - **RLS en todas las tablas**: solo hay políticas de lectura. Ninguna tabla concede `INSERT/UPDATE/DELETE` a `anon` ni a `authenticated`.
 - Toda escritura pasa por funciones `SECURITY DEFINER` (`hold_seats`, `confirm_inscription`, `admin_*`) que comprueban `auth.uid()` y el rol.
 - La reserva es una transacción: `UNIQUE (participant.seat_id)` impide que dos personas ocupen la misma plaza, aunque lleguen en el mismo milisegundo.
