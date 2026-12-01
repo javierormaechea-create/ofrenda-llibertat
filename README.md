@@ -102,6 +102,19 @@ node scripts/sql.mjs "select count(*) from public.seat"
 
 Medido el 1 de diciembre de 2026: Supabase Auth corta a **30 altas y 30 entradas cada 5 minutos por IP**; el resto recibe 429. Con 30 sesiones a la vez la base confirmó 150 plazas sin duplicados ni retenciones huérfanas (p95 de 5 s durante la tormenta de accesos, 0,3 s sin ella), y la carrera por una butaca dejó 1 ganador y 8 `seat_taken`. El primer límite no es Postgres: es el cortafuegos de Auth por IP.
 
+## Vigilancia
+
+`.github/workflows/vigilancia.yml` comprueba cada 15 minutos, sin tocar la app:
+
+- que la web publicada responde y sirve el bundle,
+- que el **alta** de un fallero funciona de verdad (crea una cuenta de sondeo y la borra siempre),
+- que el **plano** carga con 750 plazas, 150 filas, 4 zonas y filas de 3 a 5 plazas (solo la última corta),
+- la ocupación: inscritos, libres y retenciones caducadas.
+
+Si algo falla abre un issue `[vigilancia] La Ofrenda no responde como debe`, **asignado a `javierormaechea-create`** (GitHub avisa por correo según tus notificaciones). Cuando vuelve a pasar, comenta y lo cierra solo. Usa el secreto `SUPABASE_SERVICE_ROLE_KEY` únicamente para borrar la cuenta de sondeo; la URL y la clave pública salen de las variables del repositorio.
+
+En local: `node --env-file=.env scripts/vigilancia.mjs` (o `npm run vigilancia` con las variables cargadas). `VIGILANCIA_FORZAR_FALLO=1` simula un fallo para probar el aviso sin esperar a que se rompa nada. El cron de GitHub puede retrasarse unos minutos, y GitHub desactiva los workflows programados tras 60 días sin actividad en repos públicos: si dejan de verse ejecuciones, reactívalo en Actions.
+
 ## Copias de seguridad
 
 `.github/workflows/backup.yml` está preparado para hacer cada noche un `pg_dump` cifrado con `age` y un latido contra la base (el plan gratuito de Supabase pausa los proyectos tras siete días de inactividad). Mientras no estén los dos secretos, `SUPABASE_DB_URL` y `BACKUP_AGE_PUBLIC_KEY`, **no se ejecuta**: hoy no hay copias automáticas.
