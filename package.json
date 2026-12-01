@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "auditoria": "node scripts/auditoria.mjs"
+    "auditoria": "node scripts/auditoria.mjs",
+    "auditoria:lectura": "node scripts/auditoria.mjs --solo-lectura"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

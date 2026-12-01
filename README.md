@@ -92,6 +92,8 @@ node scripts/sql.mjs "select count(*) from public.seat"
 
 `npm run auditoria` recorre contra el proyecto real lo que hace un fallero (alta, elegir plazas, retener, confirmar, «Mi inscripción», descargar sus datos, pedir un cambio, volver a entrar) y lo que hace la administración (listar, corregir, mover, bloquear, resolver, purgar, anular), usando la clave anónima y las mismas llamadas que la web. Crea dos cuentas de prueba `auditoria.*@example.com`, comprueba 32 cosas y las borra al terminar. Necesita `.env` y `secrets/supabase.token`; no se ejecuta en CI para no ensuciar la base real.
 
+`npm run auditoria:lectura` no crea nada: comprueba el estado y la configuración de Auth (SMTP, confirmación, captcha, límites) y avisa de lo que falte. Es la que se pasa en producción antes de abrir.
+
 ## Copias de seguridad
 
 `.github/workflows/backup.yml` hace cada noche un `pg_dump` cifrado con `age` y un latido contra la base (el plan gratuito de Supabase pausa los proyectos tras siete días de inactividad). Necesita dos secretos: `SUPABASE_DB_URL` y `BACKUP_AGE_PUBLIC_KEY`.

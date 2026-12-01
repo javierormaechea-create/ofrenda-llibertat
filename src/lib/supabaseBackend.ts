@@ -60,7 +60,16 @@ export const supabaseBackend: Backend = {
   mode: 'supabase',
 
   async getSession() {
-    const { data } = await db().auth.getUser()
+    const { data, error } = await db().auth.getUser()
+    if (error) {
+      // Token guardado de una cuenta borrada o caducada: se descarta para no
+      // repetir 403 en cada carga de la página.
+      const status = (error as { status?: number }).status
+      if (status === 401 || status === 403) {
+        await db().auth.signOut({ scope: 'local' })
+      }
+      return null
+    }
     if (!data.user) return null
     const { data: profile } = await db()
       .from('profile')

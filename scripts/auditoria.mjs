@@ -25,6 +25,8 @@ if (!url || !anonKey) {
 
 const token = readFileSync('secrets/supabase.token', 'utf8').trim()
 
+let failures = 0
+
 async function sql(query, params = []) {
   // La Management API no acepta parámetros: se interpola solo lo que genera
   // este script (correos y UUID), nunca texto de fuera.
@@ -37,12 +39,83 @@ async function sql(query, params = []) {
   return res.json()
 }
 
+/** Configuración de Auth del proyecto, sin leer secretos. */
+async function authConfig() {
+  const res = await fetch(`https://api.supabase.com/v1/projects/${REF}/config/auth`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error(`config/auth ${res.status}`)
+  return res.json()
+}
+
+/**
+ * Modo `--solo-lectura`: no crea nada, solo comprueba que el proyecto está como
+ * debe. Sirve para pasarlo en producción antes de abrir las inscripciones.
+ */
+async function auditReadOnly() {
+  const [state] = await sql(`
+    select
+      (select count(*)::int from public.edition where status = 'open') as ediciones_abiertas,
+      (select count(*)::int from public.seat s
+         join public.seat_row r on r.id = s.row_id
+         join public.zone z on z.id = r.zone_id
+        where z.slug in ('infantil','familias','mujeres','hombres')) as plazas,
+      (select count(*)::int from public.seat_row r
+         join public.zone z on z.id = r.zone_id
+        where z.slug in ('infantil','familias','mujeres','hombres')) as filas,
+      (select count(*)::int from public.participant) as personas,
+      (select count(*)::int from public.inscription where status = 'confirmed') as inscripciones,
+      (select count(*)::int from pg_class
+        where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity) as tablas_sin_rls,
+      (select count(*)::int from pg_class
+        where relnamespace = 'public'::regnamespace and relname in ('member_allowlist','access_request')) as tablas_lista,
+      (select count(*)::int from pg_proc
+        where pronamespace = 'public'::regnamespace
+          and proname in ('hold_seats','confirm_inscription','my_data','release_my_holds')) as funciones_clave,
+      (select count(*)::int from public.seat_row r
+         join public.zone z on z.id = r.zone_id
+        where z.slug in ('infantil','familias','mujeres','hombres')
+          and r.seat_count not between 3 and 5) as filas_fuera_de_norma
+  `)
+
+  check('una edición abierta', state.ediciones_abiertas === 1, String(state.ediciones_abiertas))
+  check('750 plazas repartidas', state.plazas === 750, String(state.plazas))
+  check('150 filas en el plano', state.filas === 150, String(state.filas))
+  check('filas de 3 a 5 plazas (norma JCF)', state.filas_fuera_de_norma === 0, String(state.filas_fuera_de_norma))
+  check('RLS en todas las tablas', state.tablas_sin_rls === 0, String(state.tablas_sin_rls))
+  check('sin restos de la lista de acceso', state.tablas_lista === 0, String(state.tablas_lista))
+  check('funciones clave presentes', state.funciones_clave === 4, String(state.funciones_clave))
+  console.log(`INFO  ${state.inscripciones} inscripciones · ${state.personas} personas inscritas`)
+
+  const auth = await authConfig()
+  const warnings = []
+  if (!auth.smtp_host) warnings.push('sin SMTP: no salen correos de confirmación ni de recuperación')
+  if (auth.mailer_autoconfirm) warnings.push('alta sin confirmar el correo: cualquiera puede usar el de otra persona')
+  if (!auth.security_captcha_enabled) warnings.push('sin captcha: un script puede crear cuentas en serie')
+  if (auth.rate_limit_email_sent <= 2) warnings.push('límite de 2 correos/hora (proveedor interno de Supabase)')
+  if (!auth.external_google_enabled) warnings.push('Google desactivado')
+  // Los avisos no son fallos de la app: son ajustes que dependen de cuentas
+  // externas (SMTP, captcha). Se listan para que la lista de apertura sea real.
+  for (const warning of warnings) console.log(`AVISO ${warning}`)
+  if (warnings.length === 0) console.log('OK    configuración de acceso completa')
+}
+
+if (process.argv.includes('--solo-lectura')) {
+  try {
+    await auditReadOnly()
+  } catch (error) {
+    console.error('La comprobación se ha cortado:', error.message)
+    failures += 1
+  }
+  console.log(failures === 0 ? '\nCOMPROBACIÓN DE PRODUCCIÓN OK' : `\nCOMPROBACIÓN CON ${failures} FALLO(S)`)
+  process.exit(failures === 0 ? 0 : 1)
+}
+
 const stamp = Date.now()
 const emailA = `auditoria.a.${stamp}@example.com`
 const emailB = `auditoria.b.${stamp}@example.com`
 const password = 'Auditoria123!'
 
-let failures = 0
 function check(name, ok, detail = '') {
   console.log(`${ok ? 'OK   ' : 'FALLO'} ${name}${detail && !ok ? ` → ${detail}` : ''}`)
   if (!ok) failures += 1
