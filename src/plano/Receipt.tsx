@@ -68,9 +68,8 @@ export function Receipt({
         </table>
 
         <p className="mt-6 rounded-lg bg-stone-50 px-3 py-2 text-xs leading-relaxed text-stone-600">
-          Guarda o imprime este resguardo. La inscripción no se puede modificar ni eliminar
-          desde tu cuenta: si necesitas un cambio, solicítalo a la organización desde
-          "Mi inscripción".
+          Guarda o imprime este resguardo. En «Mi inscripción» puedes consultarla y liberar
+          plazas; para cambiar una plaza o corregir un nombre, solicítalo a la organización.
         </p>
 
         <div className="mt-6 flex flex-wrap gap-2 no-print">

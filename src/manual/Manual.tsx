@@ -187,7 +187,8 @@ export function Manual({ onClose }: { onClose: () => void }) {
             </li>
             <li>
               <strong>Cuentas</strong>: se puede hacer administrador a otro miembro, desactivar
-              una cuenta (no puede entrar pero conserva su inscripción) y ver el rol de cada uno.
+              una cuenta (no puede reservar ni confirmar, pero conserva su inscripción) y ver el
+              rol de cada uno.
             </li>
             <li>
               <strong>Exportar CSV</strong>: listado por plazas para imprimir o para la Junta.
@@ -203,8 +204,8 @@ export function Manual({ onClose }: { onClose: () => void }) {
         <section>
           <h2 className="text-lg font-bold text-stone-900">Privacidad</h2>
           <p className="mt-2">
-            Solo se guardan nombre, apellidos, email y teléfono opcional para organizar la
-            Ofrenda. Los nombres se conservan hasta un año después de la Ofrenda y después la
+            Solo se guardan nombre, apellidos y email para organizar la Ofrenda. Los nombres se
+            conservan hasta un año después de la Ofrenda y después la
             comisión los purga desde el panel; hasta que lo haga, siguen guardados. Puedes
             descargar tus datos desde «Mi inscripción». El detalle está en la política de
             privacidad.

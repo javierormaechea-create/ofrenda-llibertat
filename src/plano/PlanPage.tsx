@@ -466,7 +466,8 @@ export function PlanPage({
 
         <p className="px-1 text-xs leading-relaxed text-stone-500">
           Las plazas se retienen 10 minutos mientras rellenas los datos. Una vez confirmada,
-          la inscripción solo puede modificarla la organización.
+          puedes liberar plazas desde «Mi inscripción»; para cambiar una plaza o un nombre, habla
+          con la organización.
         </p>
       </aside>
 
@@ -482,8 +483,8 @@ export function PlanPage({
               ¿Estás seguro de confirmar la inscripción?
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-stone-600">
-              Una vez confirmada, no podrás modificarla ni eliminarla. Si necesitas un cambio,
-              tendrás que solicitarlo a la organización.
+              Después podrás quitar a personas desde «Mi inscripción», pero no cambiar plazas ni
+              nombres: eso lo hace la organización.
             </p>
             <ul className="mt-3 space-y-1 text-sm text-stone-700">
               {people.map((person) => (

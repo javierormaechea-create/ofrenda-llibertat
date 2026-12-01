@@ -27,7 +27,7 @@ export function Privacidad({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="mt-4 space-y-4 text-sm leading-relaxed text-stone-700">
-          <p className="text-xs text-stone-500">Versión 1 · 30 de noviembre de 2026</p>
+          <p className="text-xs text-stone-500">Versión 1 · 1 de diciembre de 2026</p>
 
           <section>
             <h3 className="font-semibold text-stone-900">Quién trata tus datos</h3>
@@ -41,10 +41,10 @@ export function Privacidad({ onClose }: { onClose: () => void }) {
           <section>
             <h3 className="font-semibold text-stone-900">Qué datos y para qué</h3>
             <p>
-              Nombre, apellidos, correo electrónico y, si lo indicas, teléfono. Se usan
-              únicamente para asignar plazas, identificar a cada persona en el desfile y
-              avisarte de cambios en la Ofrenda. No se recoge DNI, fecha de nacimiento ni
-              sexo. No hay publicidad, analítica de terceros ni cesión de datos a nadie.
+              Nombre, apellidos y correo electrónico. Se usan únicamente para asignar plazas e
+              identificar a cada persona en el desfile. No se recoge DNI, fecha de nacimiento,
+              sexo ni teléfono. No hay publicidad, analítica de terceros ni cesión de datos a
+              nadie.
             </p>
           </section>
 
@@ -62,17 +62,17 @@ export function Privacidad({ onClose }: { onClose: () => void }) {
             <p>
               Los datos son visibles solo para las personas con cuenta en la aplicación
               (nombre y apellidos, para identificar las plazas ocupadas) y para la
-              administración de la comisión. Cada fallero ve únicamente su propia inscripción.
-              La web no se indexa en buscadores y no hay acceso sin sesión.
+              administración de la comisión. Cada fallero solo puede modificar su propia
+              inscripción. La web no se indexa en buscadores y no hay acceso sin sesión.
             </p>
           </section>
 
           <section>
             <h3 className="font-semibold text-stone-900">Dónde se guardan</h3>
             <p>
-              En Supabase (base de datos y autenticación) y en GitHub (alojamiento de la web y
-              copias de seguridad cifradas), que actúan como encargados del tratamiento. Las
-              copias se guardan cifradas y con acceso restringido.
+              En Supabase (base de datos y autenticación), alojado en la Unión Europea, que actúa
+              como encargado del tratamiento. GitHub solo aloja el código y la web: no contiene
+              datos personales.
             </p>
           </section>
 
@@ -94,9 +94,9 @@ export function Privacidad({ onClose }: { onClose: () => void }) {
           </section>
 
           <p className="rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-600">
-            Una inscripción confirmada no se puede modificar ni borrar desde tu cuenta: los
-            cambios los hace la organización, que deja constancia de cada uno. Es una medida
-            para que nadie pierda su plaza por error.
+            Desde tu cuenta puedes liberar plazas de tu propia inscripción. Cambiar una plaza por
+            otra o corregir un nombre lo hace la organización, que deja constancia de cada
+            cambio. Es una medida para que nadie pierda su plaza por error.
           </p>
         </div>
 

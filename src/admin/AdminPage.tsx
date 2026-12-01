@@ -533,7 +533,7 @@ export function AdminPage({
         <section className="rounded-2xl border border-stone-200 bg-white p-4">
           <h3 className="mb-1 font-semibold text-stone-900">Cuentas</h3>
           <p className="mb-3 text-sm text-stone-600">
-            Desactivar una cuenta le impide entrar y reservar, pero no borra su inscripción.
+            Desactivar una cuenta le impide reservar y confirmar, pero no borra su inscripción.
           </p>
 
           <div className="overflow-x-auto">

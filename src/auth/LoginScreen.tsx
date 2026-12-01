@@ -78,7 +78,9 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
     setError('')
     try {
       await backend.sendReset(email.trim())
-      setNotice('Si el email existe, recibirás un enlace para poner una contraseña nueva.')
+      setNotice(
+        'Si el email existe, te enviaremos un enlace para poner una contraseña nueva (si el correo de la falla está configurado; si no llega, avisa a la comisión).',
+      )
     } catch (err) {
       setError(describeError(err))
     }
@@ -238,8 +240,7 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
           >
             política de privacidad
           </button>
-          . Solo guardamos nombre, apellidos, email y teléfono opcional para organizar la
-          Ofrenda.
+          . Solo guardamos nombre, apellidos y email para organizar la Ofrenda.
         </p>
 
         {privacy && <Privacidad onClose={() => setPrivacy(false)} />}

@@ -738,6 +738,10 @@ describe('privacidad: descargar los datos propios y purgar al año', () => {
     expect(text).toContain('LLI-')
     expect(text).toContain('change_requests')
     expect(text).toContain('consent_version')
+    // La política dice que el consentimiento queda con fecha y versión.
+    const account = (res.rows[0].d as { account: Record<string, unknown> }).account
+    expect(account.consent_version).toBe('v1')
+    expect(account.consent_at).toBeTruthy()
   })
 
   it('sin sesión no hay datos que descargar', async () => {

@@ -183,7 +183,7 @@ export function MiInscripcion() {
         </p>
         {sent ? (
           <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-            Solicitud enviada. La organización se pondrá en contacto contigo.
+            Solicitud enviada. Verás aquí si la comisión la marca resuelta o rechazada.
           </p>
         ) : (
           <>

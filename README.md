@@ -98,7 +98,7 @@ node scripts/sql.mjs "select count(*) from public.seat"
 
 ## Copias de seguridad
 
-`.github/workflows/backup.yml` hace cada noche un `pg_dump` cifrado con `age` y un latido contra la base (el plan gratuito de Supabase pausa los proyectos tras siete días de inactividad). Necesita dos secretos: `SUPABASE_DB_URL` y `BACKUP_AGE_PUBLIC_KEY`.
+`.github/workflows/backup.yml` está preparado para hacer cada noche un `pg_dump` cifrado con `age` y un latido contra la base (el plan gratuito de Supabase pausa los proyectos tras siete días de inactividad). Mientras no estén los dos secretos, `SUPABASE_DB_URL` y `BACKUP_AGE_PUBLIC_KEY`, **no se ejecuta**: hoy no hay copias automáticas.
 
 ```bash
 age-keygen -o clave.txt          # guarda la clave privada fuera del repositorio
