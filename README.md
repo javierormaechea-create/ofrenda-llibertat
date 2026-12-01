@@ -128,7 +128,7 @@ En local: `node --env-file=.env scripts/vigilancia.mjs` (o `npm run vigilancia` 
 
 ## Copias de seguridad
 
-`.github/workflows/latido.yml` hace cada madrugada una consulta de solo lectura a la base con la clave pública (las variables `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`, sin secretos nuevos). No comprueba nada de la app: su único fin es que el plan gratuito de Supabase no pause el proyecto tras siete días sin actividad.
+`.github/workflows/latido.yml` hace cada madrugada una consulta de solo lectura a la base con la clave pública (las variables `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`, sin secretos nuevos): llama a `public.latido()`, que devuelve la hora del servidor y no expone ningún dato (la clave pública no tiene permiso para leer tablas, a propósito). No comprueba nada de la app: su único fin es que el plan gratuito de Supabase no pause el proyecto tras siete días sin actividad.
 
 `.github/workflows/backup.yml` está preparado para hacer cada noche un `pg_dump` cifrado con `age` y un latido contra la base (el plan gratuito de Supabase pausa los proyectos tras siete días de inactividad). Mientras no estén los dos secretos, `SUPABASE_DB_URL` y `BACKUP_AGE_PUBLIC_KEY`, **no se ejecuta**: hoy no hay copias automáticas.
 

@@ -36,18 +36,19 @@ jobs:
             exit 1
           fi
 
-          # GET sobre la edición abierta. Con la clave pública y RLS puede venir
-          # vacío; un 200 ya demuestra que el proyecto está despierto.
+          # `public.latido()` devuelve solo la hora del servidor: la clave pública
+          # no puede leer ninguna tabla (y no debe), pero sí esta función.
           code=$(curl -sS --max-time 20 -o latido.json -w '%{http_code}' \
-            "$URL/rest/v1/edition?select=year,status&limit=1" \
+            -X POST "$URL/rest/v1/rpc/latido" \
             -H "apikey: $KEY" \
             -H "Authorization: Bearer $KEY" \
-            -H "Accept: application/json") || code=000
+            -H "Content-Type: application/json" \
+            -d '{}') || code=000
 
           echo "HTTP $code · respuesta: $(cat latido.json 2>/dev/null | head -c 200)"
 
-          if [ "$code" != "200" ]; then
-            echo "::error::Supabase no respondió 200 (código $code)."
+          if [ "$code" != "200" ] || [ ! -s latido.json ]; then
+            echo "::error::Supabase no respondió 200 con la hora del servidor (código $code)."
             exit 1
           fi
 
