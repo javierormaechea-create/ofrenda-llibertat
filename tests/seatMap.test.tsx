@@ -75,9 +75,10 @@ function pintar() {
   const { container } = render(
     <SeatMap plan={plan} userId={null} selected={[]} onSeatClick={() => {}} />,
   )
-  const rect = container.querySelector('g.seat rect') as SVGRectElement
+  const rect = container.querySelector('g.seat rect[data-face="true"]') as SVGRectElement
   const svg = container.querySelector('svg') as SVGSVGElement
   return {
+    container,
     seatW: Number(rect.getAttribute('width')),
     seatH: Number(rect.getAttribute('height')),
     svgW: Number(svg.getAttribute('width')),
@@ -99,5 +100,46 @@ describe('Plano responsivo', () => {
     expect(seatW).toBeGreaterThan(40)
     expect(seatW).toBeLessThanOrEqual(96)
     expect(svgW).toBeLessThanOrEqual(900)
+  })
+
+  it('a 390 px la zona táctil llega a 44×44 sin agrandar el dibujo ni pisar la butaca de al lado', () => {
+    // Tarjeta del plano en una ventana de 390 px: 390 menos los márgenes de la página.
+    conAnchoDeTarjeta(358)
+    const { container, seatW, seatH } = pintar()
+    const caja = (el: Element) => ({
+      x: Number(el.getAttribute('x')),
+      y: Number(el.getAttribute('y')),
+      w: Number(el.getAttribute('width')),
+      h: Number(el.getAttribute('height')),
+    })
+
+    const grupos = [...container.querySelectorAll('g.seat')]
+    const zonas = grupos.map((g) => caja(g.querySelector('rect[data-hit="true"]') as Element))
+    const caras = grupos.map((g) => caja(g.querySelector('rect[data-face="true"]') as Element))
+
+    expect(zonas).toHaveLength(5)
+    for (const [i, zona] of zonas.entries()) {
+      // El dibujo sigue siendo la butaca de siempre y por debajo del mínimo táctil.
+      expect(caras[i].w).toBe(seatW)
+      expect(caras[i].h).toBe(seatH)
+      expect(caras[i].w).toBeLessThan(44)
+
+      // La zona táctil, invisible, sí llega a lo recomendado para el dedo.
+      expect(zona.w).toBeGreaterThanOrEqual(44)
+      expect(zona.h).toBeGreaterThanOrEqual(44)
+      expect(zona.x).toBeLessThanOrEqual(caras[i].x)
+      expect(zona.y).toBeLessThanOrEqual(caras[i].y)
+      expect(zona.x + zona.w).toBeGreaterThanOrEqual(caras[i].x + caras[i].w)
+      expect(zona.y + zona.h).toBeGreaterThanOrEqual(caras[i].y + caras[i].h)
+    }
+
+    // Ni se solapan entre vecinas de la misma fila (un toque no cae en la de al lado).
+    for (let i = 1; i < zonas.length; i += 1) {
+      expect(zonas[i].x).toBeGreaterThanOrEqual(zonas[i - 1].x + zonas[i - 1].w)
+    }
+
+    const primera = grupos[0].querySelector('rect[data-hit="true"]') as Element
+    expect(primera.getAttribute('fill')).toBe('transparent')
+    expect(primera.getAttribute('pointer-events')).toBe('all')
   })
 })

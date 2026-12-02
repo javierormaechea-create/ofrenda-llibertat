@@ -4,6 +4,8 @@ import type { Plan, PlanSeat, SeatState } from '../lib/types'
 const SEAT_MIN = 28
 const SEAT_MAX = 96
 const GAP = 5
+/** Hueco vertical entre butacas: completa la zona táctil sin tocar el dibujo. */
+const ROW_GAP = 14
 const LABEL_W = 86
 const PAD = 16
 const ZONE_HEADER = 34
@@ -103,7 +105,7 @@ export function SeatMap({
     )
     // 32 px de alto mínimo: la butaca se toca con el dedo sin apuntar de más.
     const seatH = Math.max(32, Math.min(44, Math.round(seatW * 0.55)))
-    const rowH = seatH + 14
+    const rowH = seatH + ROW_GAP
 
     // El ancho es el de la rejilla de butacas, no el de la tarjeta: así la
     // zona no deja una franja vacía a la derecha en pantallas grandes.
@@ -257,7 +259,21 @@ export function SeatMap({
                               strokeWidth={3}
                             />
                           )}
+                          {/* Zona táctil invisible: ocupa la celda entera de la
+                              butaca (su ancho más el hueco y su alto de fila), así
+                              el dedo acierta a 390 px (46×46) sin agrandar el
+                              dibujo ni pisar la butaca de al lado. */}
                           <rect
+                            data-hit="true"
+                            x={x - GAP / 2}
+                            y={y - ROW_GAP / 2}
+                            width={layout.seatW + GAP}
+                            height={layout.seatH + ROW_GAP}
+                            fill="transparent"
+                            pointerEvents="all"
+                          />
+                          <rect
+                            data-face="true"
                             x={x}
                             y={y}
                             width={layout.seatW}
