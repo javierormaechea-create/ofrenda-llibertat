@@ -572,9 +572,9 @@ export function AdminPage({
               <thead>
                 <tr className="text-left text-xs uppercase tracking-wide text-stone-500">
                   <th className="pb-2">Persona</th>
-                  <th className="pb-2">Inscripción</th>
+                  <th className="hidden pb-2 sm:table-cell">Inscripción</th>
                   <th className="pb-2">Rol</th>
-                  <th className="pb-2">Estado</th>
+                  <th className="hidden pb-2 sm:table-cell">Estado</th>
                   <th className="pb-2" />
                 </tr>
               </thead>
@@ -585,7 +585,7 @@ export function AdminPage({
                       <div className="text-stone-800">{user.fullName}</div>
                       <div className="text-xs text-stone-500">{user.email}</div>
                     </td>
-                    <td className="py-2 pr-3 font-mono text-xs text-stone-600">
+                    <td className="hidden py-2 pr-3 font-mono text-xs text-stone-600 sm:table-cell">
                       {user.inscriptionCode ?? '—'}
                     </td>
                     <td className="py-2 pr-3">
@@ -606,7 +606,7 @@ export function AdminPage({
                         <option value="admin">admin</option>
                       </select>
                     </td>
-                    <td className="py-2 pr-3">
+                    <td className="hidden py-2 pr-3 sm:table-cell">
                       <span
                         className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                           user.isActive
