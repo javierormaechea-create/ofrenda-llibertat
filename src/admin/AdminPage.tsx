@@ -19,10 +19,10 @@ type Tab = 'plano' | 'inscripciones' | 'solicitudes' | 'usuarios'
 
 /** Familias a las que se les aparta una fila, con el nombre que se ve en el plano. */
 const FAMILIAS_HONOR = [
-  'Familia de la Fallera Mayor',
-  'Familia de la Fallera Infantil',
-  'Familia del Presidente Infantil',
-  'Familia de los Presidentes',
+  { label: 'Familia de la Fallera Mayor', corta: 'Fallera Mayor' },
+  { label: 'Familia de la Fallera Infantil', corta: 'Fallera Infantil' },
+  { label: 'Familia del Presidente Infantil', corta: 'Presidente Infantil' },
+  { label: 'Familia de los Presidentes', corta: 'Presidentes' },
 ]
 
 const TABS: { id: Tab; label: string }[] = [
@@ -807,13 +807,13 @@ function ZoneRows({
                 }`}
               >
                 <option value="">Sin reserva</option>
-                {FAMILIAS_HONOR.map((label) => (
-                  <option key={label} value={label}>
-                    {label.replace('Familia de los ', '').replace('Familia de la ', '')}
+                {FAMILIAS_HONOR.map((familia) => (
+                  <option key={familia.label} value={familia.label}>
+                    {familia.corta}
                   </option>
                 ))}
                 {row.seats[0]?.reservedFor &&
-                  !FAMILIAS_HONOR.includes(row.seats[0].reservedFor) && (
+                  !FAMILIAS_HONOR.some((familia) => familia.label === row.seats[0].reservedFor) && (
                     <option value={row.seats[0].reservedFor}>{row.seats[0].reservedFor}</option>
                   )}
                 <option value="__otra">Otra…</option>
