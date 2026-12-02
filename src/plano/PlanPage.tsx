@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { BackendError, describeError } from '../lib/backend'
 import type { Person, Plan, PlanSeat } from '../lib/types'
+import { Normas } from './Normas'
 import { SeatMap, freeSeat, seatState } from './SeatMap'
 import { Receipt } from './Receipt'
 
@@ -49,6 +50,8 @@ export function PlanPage({
   const hasHold = useRef(false)
   const panelRef = useRef<HTMLElement>(null)
   const mapaRef = useRef<HTMLElement>(null)
+  const listaRef = useRef<HTMLDetailsElement>(null)
+  const filaRef = useRef<HTMLButtonElement>(null)
 
   const max = plan.edition.maxPerUser
   // La comisión apunta grupos enteros; el fallero sigue con su tope.
@@ -90,39 +93,6 @@ export function PlanPage({
     [plan],
   )
 
-  // Las normas, en el mismo sitio y con los números de la edición en curso.
-  const rules: ReactNode[] = [
-    plan.isAdmin ? (
-      <>
-        La comisión apunta <strong>sin tope</strong> de plazas por inscripción.
-      </>
-    ) : (
-      <>
-        Hasta <strong>{max} plazas por inscripción</strong>. Si sois más, habla con la comisión.
-      </>
-    ),
-    ...(plan.edition.sameZoneRule
-      ? [
-          <>
-            Todas las plazas de una inscripción, de la <strong>misma zona</strong>: Infantil,
-            Familias, Mujeres u Hombres.
-          </>,
-        ]
-      : []),
-    <>
-      Las plazas quedan <strong>retenidas 10 minutos</strong> mientras rellenas los datos; si se
-      agota el tiempo, se liberan solas.
-    </>,
-    <>
-      Al confirmar, las plazas y los nombres solo los cambia la comisión. Tú puedes{' '}
-      <strong>liberar plazas</strong> desde «Mi inscripción».
-    </>,
-    <>
-      Cada plaza ocupada dice <strong>quién la reserva</strong> al tocarla, y la lista completa
-      está en «Quién está apuntado».
-    </>,
-  ]
-
   // Buscar sin acentos ni mayúsculas: «perez» encuentra «Pérez».
   const visibles = useMemo(() => {
     const limpia = (texto: string) =>
@@ -146,6 +116,19 @@ export function PlanPage({
     const completa = findSeat(plan, seat.seatId)
     if (completa) setDetail(completa)
     window.setTimeout(() => mapaRef.current?.scrollIntoView?.({ block: 'start' }), 80)
+  }
+
+  /** El camino inverso: la butaca tocada abre la lista con su fila a la vista. */
+  function verEnLaLista(seatId: string) {
+    setResaltada(seatId)
+    // Si un filtro deja fuera a esa persona, no habría fila que enseñar.
+    if (!visibles.some((seat) => seat.seatId === seatId)) setBusca('')
+    if (listaRef.current) listaRef.current.open = true
+    window.setTimeout(() => {
+      // En el móvil hay una barra fija abajo: centrar la fila la deja a la vista.
+      const block = window.matchMedia?.('(min-width: 1024px)').matches ? 'nearest' : 'center'
+      filaRef.current?.scrollIntoView?.({ block })
+    }, 80)
   }
 
   const zoneTabs = plan.zones.map((zone) => {
@@ -208,8 +191,6 @@ export function PlanPage({
 
   function toggle(seat: PlanSeat) {
     setError('')
-    // Tocar el plano manda: se quita el resaltado de la lista.
-    setResaltada(null)
     // Con los datos empezados el plano no es interactivo: no hay forma de que
     // la selección y los nombres se descuadren.
     const state = seatState(seat, selected, user?.id ?? null)
@@ -222,8 +203,12 @@ export function PlanPage({
       (state === 'reserved' && !plan.isAdmin)
     ) {
       setDetail(seat)
+      // Una plaza ocupada lleva a su fila en «Quién está apuntado».
+      if (seat.participantId) verEnLaLista(seat.seatId)
       return
     }
+    // Tocar el plano manda: se quita el resaltado de la lista.
+    setResaltada(null)
     if (state === 'selected') {
       setSelected((current) => current.filter((id) => id !== seat.seatId))
       return
@@ -392,27 +377,14 @@ export function PlanPage({
           </span>
         </div>
 
-        <section
-          aria-labelledby="normas"
-          className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-sm"
-        >
-          <h3
-            id="normas"
-            className="text-sm font-bold tracking-wide text-amber-900 uppercase"
-          >
-            Normas de la Ofrenda
-          </h3>
-          <ol className="mt-2 grid gap-2 text-sm leading-relaxed text-amber-950 sm:grid-cols-2">
-            {rules.map((rule, index) => (
-              <li key={index} className="flex gap-2">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#8a1c2b] text-[11px] font-bold text-white">
-                  {index + 1}
-                </span>
-                <span>{rule}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
+        <Normas
+          className="mt-4"
+          datos={{
+            isAdmin: plan.isAdmin,
+            maxPerUser: max,
+            sameZoneRule: plan.edition.sameZoneRule,
+          }}
+        />
 
         {zoneTabs.length > 1 && (
           <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
@@ -708,7 +680,10 @@ export function PlanPage({
         </p>
 
         {occupied.length > 0 && (
-          <details className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+          <details
+            ref={listaRef}
+            className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm"
+          >
             <summary className="cursor-pointer font-semibold text-stone-900">
               Quién está apuntado ({occupied.length})
             </summary>
@@ -730,6 +705,7 @@ export function PlanPage({
                   <li key={seat.seatId}>
                     <button
                       type="button"
+                      ref={activa ? filaRef : undefined}
                       onClick={() => verEnElPlano(seat)}
                       aria-pressed={activa}
                       aria-label={`Ver en el plano ${seat.name ?? 'esta plaza'}, ${seat.zoneName} ${seat.rowLabel} plaza ${seat.position}`}

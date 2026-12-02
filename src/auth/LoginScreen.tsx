@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from './AuthContext'
 import { describeError } from '../lib/backend'
+import { Normas, NORMAS_SIN_SESION } from '../plano/Normas'
 import { Privacidad } from '../legal/Privacidad'
 
 type Mode = 'login' | 'signup'
@@ -220,6 +221,9 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
             ))}
 
         </div>
+
+        {/* Las mismas normas que se ven dentro, también antes de tener cuenta. */}
+        <Normas className="mt-6" datos={NORMAS_SIN_SESION} />
 
         {backend.mode === 'demo' && (
           <div className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">

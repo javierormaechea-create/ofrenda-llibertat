@@ -136,6 +136,26 @@ describe('Plano', () => {
     expect(normas.getByText(/retenidas 10 minutos/)).toBeTruthy()
   })
 
+  it('deja plegar las normas en el móvil sin dejar de verlas al entrar', () => {
+    pintar()
+    const lista = document.getElementById('normas-lista') as HTMLElement
+    const boton = screen.getByRole('button', { name: 'Ocultar' })
+
+    // Abiertas de entrada y con el botón conectado a la lista.
+    expect(boton.getAttribute('aria-expanded')).toBe('true')
+    expect(boton.getAttribute('aria-controls')).toBe('normas-lista')
+    expect(lista.classList.contains('hidden')).toBe(false)
+
+    fireEvent.click(boton)
+    expect(boton.getAttribute('aria-expanded')).toBe('false')
+    expect(lista.classList.contains('hidden')).toBe(true)
+    // En pantalla grande se siguen viendo aunque se hayan plegado en el móvil.
+    expect(lista.classList.contains('lg:grid')).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver normas' }))
+    expect(lista.classList.contains('hidden')).toBe(false)
+  })
+
   const conFilaApartada = (isAdmin: boolean): Plan => ({
     ...plan,
     isAdmin,
@@ -311,6 +331,57 @@ describe('Plano', () => {
     ).toBeNull()
     const aviso = await screen.findByRole('status')
     expect(aviso.textContent).toContain('José Pérez')
+  })
+
+  it('al tocar una plaza ocupada abre «Quién está apuntado» y resalta su fila', () => {
+    const conDos: Plan = {
+      ...plan,
+      zones: [
+        {
+          ...plan.zones[0],
+          rows: plan.zones[0].rows.map((row, index) => ({
+            ...row,
+            seats: row.seats.map((seat, position) =>
+              position === 0
+                ? {
+                    ...seat,
+                    participantId: index === 0 ? 'p1' : 'p2',
+                    name: index === 0 ? 'Patry Yosima' : 'José Pérez',
+                  }
+                : seat,
+            ),
+          })),
+        },
+        plan.zones[1],
+      ],
+    }
+    render(
+      <AuthContext.Provider value={estado()}>
+        <PlanPage plan={conDos} onRefresh={async () => {}} />
+      </AuthContext.Provider>,
+    )
+
+    const lista = screen.getByText('Quién está apuntado (2)').closest('details')
+    expect(lista?.open).toBe(false)
+
+    // Un filtro activo que deja fuera a esa persona no puede impedir verla.
+    fireEvent.change(screen.getByLabelText('Buscar en quién está apuntado'), {
+      target: { value: 'Patry' },
+    })
+    expect(screen.queryByText('José Pérez')).toBeNull()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Infantil, Fila 2, plaza 1, ocupada por José Pérez' }),
+    )
+
+    // Se despliega la lista, se limpia el filtro y la fila queda marcada.
+    expect(lista?.open).toBe(true)
+    expect(screen.getByLabelText('Buscar en quién está apuntado')).toHaveProperty('value', '')
+    const fila = screen.getByRole('button', {
+      name: 'Ver en el plano José Pérez, Infantil Fila 2 plaza 1',
+    })
+    expect(fila.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText('Patry Yosima')).toBeTruthy()
   })
 
   it('escribe la plaza igual en el resumen y en los datos', () => {

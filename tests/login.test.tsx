@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LoginScreen } from '../src/auth/LoginScreen'
 
@@ -32,6 +32,19 @@ describe('Acceso sin correo de la falla configurado', () => {
     expect(screen.getByText(/Avísale a la comisión y te la restablece/)).toBeTruthy()
     // Nunca se pide un correo de recuperación que no llegaría.
     expect(backend.sendReset).not.toHaveBeenCalled()
+  })
+
+  it('enseña las normas antes de entrar, sin las que atañen a la comisión', () => {
+    render(<LoginScreen />)
+
+    const normas = within(screen.getByRole('region', { name: 'Normas de la Ofrenda' }))
+    expect(normas.getByText(/Hasta/).textContent).toContain('5 plazas por inscripción')
+    expect(normas.getByText(/misma zona/)).toBeTruthy()
+    expect(normas.getByText(/retenidas 10 minutos/)).toBeTruthy()
+    expect(normas.getByText(/liberar plazas/)).toBeTruthy()
+    // Lo que solo le importa a la comisión no se enseña al fallero.
+    expect(normas.queryByText(/La comisión apunta/)).toBeNull()
+    expect(normas.queryByText(/sin tope/)).toBeNull()
   })
 
   it('el resto del acceso sigue igual: se entra con email y contraseña', async () => {
