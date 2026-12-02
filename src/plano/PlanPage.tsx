@@ -180,8 +180,15 @@ export function PlanPage({
     setError('')
     // Con los datos empezados el plano no es interactivo: no hay forma de que
     // la selección y los nombres se descuadren.
-    const state = seatState(seat, selected, user?.id ?? null, plan.isAdmin)
-    if (state === 'taken' || state === 'blocked' || state === 'held' || state === 'reserved') {
+    const state = seatState(seat, selected, user?.id ?? null)
+    // Las plazas apartadas son de una familia de honor: el fallero solo puede
+    // verlas; la comisión sí las coge para sentarla.
+    if (
+      state === 'taken' ||
+      state === 'blocked' ||
+      state === 'held' ||
+      (state === 'reserved' && !plan.isAdmin)
+    ) {
       setDetail(seat)
       return
     }

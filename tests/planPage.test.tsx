@@ -182,7 +182,11 @@ describe('Plano', () => {
       </AuthContext.Provider>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, libre' }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Infantil, Fila 1, plaza 1, apartada para Familia de la Fallera Mayor',
+      }),
+    )
     expect(screen.getByRole('button', { name: 'Continuar' })).toHaveProperty('disabled', false)
   })
 

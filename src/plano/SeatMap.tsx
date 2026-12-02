@@ -28,12 +28,10 @@ export function seatState(
   seat: PlanSeat,
   selected: string[],
   userId: string | null,
-  /** La comisión sí puede sentar a las familias de honor en su fila. */
-  isAdmin = false,
 ): SeatState {
   if (selected.includes(seat.seatId)) return 'selected'
   if (seat.participantId) return 'taken'
-  if (seat.reservedFor && !isAdmin) return 'reserved'
+  if (seat.reservedFor) return 'reserved'
   if (seat.blocked) return 'blocked'
   // Distinguir la retención propia de la ajena: si no, al recargar el plano
   // tus propias butacas aparecen como de otra persona y no dejan elegirlas.
@@ -213,7 +211,7 @@ export function SeatMap({ plan, userId, selected, onSeatClick, interactive = tru
                       {row.label}
                     </text>
                     {row.seats.map((seat) => {
-                      const state = seatState(seat, selected, userId, plan.isAdmin)
+                      const state = seatState(seat, selected, userId)
                       const x = PAD + LABEL_W + (seat.position - 1) * (layout.seatW + GAP)
                       return (
                         <g
