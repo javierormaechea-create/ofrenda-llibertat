@@ -364,7 +364,7 @@ export function PlanPage({
         {detail && (
           <div
             role="status"
-            className="fixed inset-x-3 bottom-24 z-40 mx-auto max-w-md rounded-xl border border-stone-300 bg-white p-3 text-sm shadow-xl lg:static lg:mx-0 lg:mt-3 lg:max-w-none lg:shadow-sm"
+            className="fixed inset-x-3 bottom-24 z-40 mx-auto max-w-md rounded-xl border border-stone-300 bg-white p-3 text-sm shadow-xl lg:bottom-6"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
