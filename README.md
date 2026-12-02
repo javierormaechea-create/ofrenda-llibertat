@@ -92,7 +92,33 @@ node scripts/aplicar-supabase.mjs         # migraciones + seed + comprobación
 node scripts/sql.mjs "select count(*) from public.seat"
 ```
 
-## Contraseña sin correo
+## El día de la apertura
+
+Guion para el día en que se abre la inscripción. Todo lo que dice «comprobado» se probó contra este proyecto el 1 de diciembre de 2026; lo que se apoya en la documentación de Supabase se señala como tal, y no hay ningún paso inventado.
+
+### 1. La web no carga y el proyecto aparece pausado
+
+El plan gratuito pausa el proyecto cuando pasa una semana con poca actividad **de base de datos**. Supabase avisa por correo una semana antes y otra vez al pausarlo. Un proyecto pausado responde **HTTP 540** (documentado: «the project cannot process requests until it is un-paused by the owner»); en el navegador eso se ve como «Failed to fetch», no como un 540, y la web sigue cargando porque está en GitHub Pages.
+
+1. Panel de Supabase → organización → proyecto `ofrenda-llibertat` (marcado como *Paused*).
+2. Botón **Resume project** y confirmar. Vuelve con los mismos datos y la misma configuración, con el mismo `ref`, así que no hay que tocar claves ni `.env`. Hay **un año** desde la pausa para hacerlo.
+3. Tarda unos minutos. Mientras tanto la app sigue dando error: no se toca el plano.
+4. Saber que ya está: pedir el latido y esperar **200**.
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+     "https://ldwuxloszrvmqfeotcim.supabase.co/rest/v1/rpc/latido" \
+     -H "apikey: $VITE_SUPABASE_ANON_KEY" -H "Authorization: Bearer $VITE_SUPABASE_ANON_KEY" \
+     -H "Content-Type: application/json" -d '{}'
+   ```
+
+   `540` sigue pausado; `200` está despierto (comprobado hoy con el proyecto activo y la clave pública del `.env`). En una terminal, exporta antes la variable o pega la clave entre comillas.
+
+Trampas conocidas, todas documentadas por Supabase: el plan gratuito admite **2 proyectos activos** (los pausados no cuentan), así que si al reactivar dice que no hay hueco hay que pausar o borrar otro proyecto de la cuenta; y los proyectos de pago no se pausan nunca. Existe `POST /v1/projects/{ref}/restore` en la Management API, pero el camino normal es el botón.
+
+Que no vuelva a pasar: `.github/workflows/latido.yml` hace una consulta diaria a `public.latido()` y `.github/workflows/vigilancia.yml` golpea la base cada diez minutos. La documentación cuenta como actividad las peticiones que llegan a la base (y abrir el panel también), no las visitas a la web.
+
+### 2. Alguien ha olvidado la contraseña y no hay SMTP
 
 En la pantalla de acceso ya no aparece «He olvidado mi contraseña»: sin correo configurado, ese enlace no llega a ninguna parte. La comisión hace esto:
 
@@ -103,6 +129,28 @@ node --env-file=.env scripts/password.mjs correo@ejemplo.com
 Pone una contraseña nueva de 12 caracteres (sin letras que se confundan al dictarlas por teléfono), la imprime **una sola vez** y la anterior deja de valer. Comprobado de punta a punta con una cuenta temporal, ya borrada: alta, contraseña vieja válida (200), guion, contraseña nueva válida (200) y contraseña vieja rechazada (400).
 
 El panel de Supabase (**Authentication → Users**) sirve para ver y borrar cuentas, y la documentación de *User Management* solo menciona eso; sus acciones de correo (recuperación, enlace mágico) necesitan SMTP. **No hay** ningún botón documentado para fijar una contraseña a mano, así que no se documenta: para eso está el guion, que usa la clave de servicio y nunca la imprime.
+
+### 3. Dar de alta el correo (Brevo, gratis)
+
+Lo único que no puedo hacer yo: crear la cuenta y verificar el buzón son pasos interactivos en Brevo, con tu correo. El resto lo hago yo.
+
+1. Cuenta gratuita en <https://www.brevo.com> (300 correos al día, sin caducidad).
+2. Verificar el remitente: **Settings → Senders, Domains & Dedicated IPs → Senders → Add a sender**, y confirmar el código que llega a ese buzón. Basta una dirección verificada; no hace falta dominio propio (Brevo lo dice así: «verifying an email address you already use enables you to send»).
+3. Sacar las credenciales: **Settings → SMTP & API**, pestaña **SMTP**. El usuario es el *SMTP login* que muestra esa página (a veces con la forma `algo@smtp-brevo.com`, no el correo de la cuenta) y la contraseña se crea con **Generate a new SMTP key**. Tiene que ser una **clave SMTP**, no una API key: el relay no acepta la segunda.
+4. Copiar `secrets/smtp.ejemplo.json` a `secrets/smtp.json` y rellenar `smtp-relay.brevo.com`, puerto `587`, usuario, clave, remitente y nombre. Esa carpeta está en `.gitignore` y no se sube.
+
+Aviso de entrega: enviar desde una dirección `@gmail.com` verificada funciona, pero sin DKIM acaba más veces en spam. Si algún día hay dominio, autenticarlo en Brevo mejora la entrega.
+
+Con el fichero en su sitio: `node scripts/configurar-acceso.mjs` enseña lo que cambiaría y `node scripts/configurar-acceso.mjs --aplicar` lo aplica (SMTP, límite de 100 correos/hora, confirmación de correo y plantillas en español). Después hay que añadir la variable del repositorio `VITE_RECUPERACION_CORREO=si` y volver a pasar la prueba del flujo real: con la confirmación activa, el alta ya no devuelve sesión.
+
+### 4. En qué orden cerrar los cuatro pendientes
+
+1. **Correo de contacto de la privacidad.** Es lo único con plazo legal y lo más rápido: un correo que la comisión controle, en `src/legal/Privacidad.tsx`, y desplegar. No depende de terceros.
+2. **SMTP y confirmación de correo** (los pasos concretos están en el apartado 3). Antes de abrir, porque cambia el alta (deja de devolver sesión al momento) y hay que volver a pasar el flujo real: `secrets/smtp.json`, `npm run acceso:config` y la variable `VITE_RECUPERACION_CORREO=si` para que reaparezca el enlace de recuperación.
+3. **Captcha (Turnstile).** El orden importa y es el error clásico: primero el widget en la app con su `captchaToken` y **desplegar**, y solo después activar la protección en el panel (Authentication → Attack Protection). Al revés, todas las entradas y altas fallan, incluida la propia. Se activa en el mismo panel donde se eligen hCaptcha o Turnstile; las claves se sacan del panel de Cloudflare.
+4. **Copias de seguridad.** No bloquea la apertura (hoy hay 0 inscripciones), pero sí debe estar antes de acumular datos reales: faltan los secretos `SUPABASE_DB_URL` y `BACKUP_AGE_PUBLIC_KEY`, y el workflow `backup.yml` nunca se ha ejecutado.
+
+Antes de dar el paso, repetir `npm run auditoria:lectura` y la prueba del flujo real, y comprobar que el latido diario se ha ejecutado solo (`gh run list --event=schedule`): al escribirse esto, ningún workflow programado había llegado a dispararse todavía.
 
 ## Auditoría de extremo a extremo
 

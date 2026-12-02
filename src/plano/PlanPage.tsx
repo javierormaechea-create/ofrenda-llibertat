@@ -65,6 +65,26 @@ export function PlanPage({
     () => ({ ...plan, zones: plan.zones.filter((zone) => zone.id === zoneId) }),
     [plan, zoneId],
   )
+  // Quién está apuntado, con nombre y plaza: la comisión y los falleros
+  // pueden revisarlo de una vez, sin ir plaza a plaza por el plano.
+  const occupied = useMemo(
+    () =>
+      plan.zones.flatMap((zone) =>
+        zone.rows.flatMap((row) =>
+          row.seats
+            .filter((seat) => seat.participantId)
+            .map((seat) => ({
+              seatId: seat.seatId,
+              zoneName: zone.name,
+              rowLabel: row.label,
+              position: seat.position,
+              name: seat.name,
+            })),
+        ),
+      ),
+    [plan],
+  )
+
   const zoneTabs = plan.zones.map((zone) => {
     const seats = zone.rows.flatMap((row) => row.seats)
     return {
@@ -342,7 +362,10 @@ export function PlanPage({
         />
 
         {detail && (
-          <div className="mt-3 rounded-xl border border-stone-200 bg-white p-3 text-sm">
+          <div
+            role="status"
+            className="fixed inset-x-3 bottom-24 z-40 mx-auto max-w-md rounded-xl border border-stone-300 bg-white p-3 text-sm shadow-xl lg:static lg:mx-0 lg:mt-3 lg:max-w-none lg:shadow-sm"
+          >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-semibold text-stone-900">
@@ -403,9 +426,9 @@ export function PlanPage({
             <>
               {selectedSeats.length === 0 ? (
                 <p className="mt-3 text-sm leading-relaxed text-stone-600">
-                  Pulsa una plaza verde para elegirla. Pasa el ratón (o toca) sobre una plaza
-                  roja para ver quién la ocupa. Todas las plazas deben ser de la misma zona:
-                  cambia de zona con las pestañas de arriba.
+                  Pulsa una plaza verde para elegirla. Toca una plaza roja para ver quién la
+                  ocupa, o abre «Quién está apuntado» para ver la lista entera. Todas las plazas
+                  deben ser de la misma zona: cambia de zona con las pestañas de arriba.
                 </p>
               ) : (
                 <ul className="mt-3 space-y-1.5 text-sm">
@@ -584,6 +607,27 @@ export function PlanPage({
             ? 'Inscripción de la comisión sin cuenta ni correo: no se retienen plazas. Al confirmar se genera el resguardo que se entrega al titular.'
             : 'Las plazas se retienen 10 minutos mientras rellenas los datos. Una vez confirmada, puedes liberar plazas desde «Mi inscripción»; para cambiar una plaza o un nombre, habla con la organización.'}
         </p>
+
+        {occupied.length > 0 && (
+          <details className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+            <summary className="cursor-pointer font-semibold text-stone-900">
+              Quién está apuntado ({occupied.length})
+            </summary>
+            <p className="mt-1 text-xs text-stone-500">
+              Nombre y plaza de cada reserva, en el orden del plano.
+            </p>
+            <ul className="mt-2 max-h-72 space-y-1 overflow-auto text-sm">
+              {occupied.map((seat) => (
+                <li key={seat.seatId} className="flex items-baseline justify-between gap-3">
+                  <span className="text-stone-600">
+                    {seat.zoneName} · {seat.rowLabel} · plaza {seat.position}
+                  </span>
+                  <span className="shrink-0 text-stone-900">{seat.name ?? '—'}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </aside>
 
       {modal && (

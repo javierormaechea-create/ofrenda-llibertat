@@ -127,6 +127,46 @@ describe('Plano', () => {
     expect(screen.getByRole('button', { name: /Anterior|Volver/ })).toBeTruthy()
   })
 
+  it('deja ver quién ha reservado, con su nombre y su plaza', async () => {
+    const conReserva: Plan = {
+      ...plan,
+      zones: [
+        {
+          ...plan.zones[0],
+          rows: plan.zones[0].rows.map((row, index) =>
+            index === 0
+              ? {
+                  ...row,
+                  seats: row.seats.map((seat, position) =>
+                    position === 0
+                      ? { ...seat, participantId: 'p1', name: 'Patry Yosima' }
+                      : seat,
+                  ),
+                }
+              : row,
+          ),
+        },
+        plan.zones[1],
+      ],
+    }
+    render(
+      <AuthContext.Provider value={estado()}>
+        <PlanPage plan={conReserva} onRefresh={async () => {}} />
+      </AuthContext.Provider>,
+    )
+
+    // La lista completa de reservas, sin abrir ni tocar nada.
+    expect(screen.getByText('Quién está apuntado (1)')).toBeTruthy()
+    expect(screen.getByText('Infantil · Fila 1 · plaza 1')).toBeTruthy()
+
+    // Y al tocar la plaza roja, el nombre en el aviso.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, ocupada por Patry Yosima' }),
+    )
+    const aviso = await screen.findByRole('status')
+    expect(aviso.textContent).toContain('Patry Yosima')
+  })
+
   it('escribe la plaza igual en el resumen y en los datos', () => {
     pintar()
     fireEvent.click(screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, libre' }))
