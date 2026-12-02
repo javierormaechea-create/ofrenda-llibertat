@@ -111,6 +111,7 @@ beforeAll(async () => {
   await db.exec(read('supabase/migrations/0010_quitar_solo_lo_mio.sql'))
   await db.exec(read('supabase/migrations/0011_inscripcion_sin_correo.sql'))
   await db.exec(read('supabase/migrations/0016_normas_publicas.sql'))
+  await db.exec(read('supabase/migrations/0017_auditoria.sql'))
 
   await db.exec(`
     insert into auth.users (id, email, raw_user_meta_data) values
@@ -1224,5 +1225,89 @@ describe('el manual dice la verdad', () => {
     const none = await db.query('select id from public.change_request')
     expect(none.rows).toHaveLength(0)
     await db.exec('reset role')
+  })
+})
+
+describe('auditoría de la comisión', () => {
+  // Dos filas de rastro con identificadores irrepetibles: una a las 23:30 de
+  // Madrid del 30 de noviembre y otra a las 00:30 del 2 de diciembre.
+  beforeAll(async () => {
+    await db.query(
+      `insert into public.audit_log
+         (actor_id, action, entity, entity_id, before_json, after_json, created_at)
+       values ($1, 'participant.remove', 'participant', 'z1',
+               '{"name":"Zoé March","seat":"plaza-inexistente-1"}'::jsonb,
+               '{"left":1}'::jsonb, '2026-11-30T22:30:00Z')`,
+      [A],
+    )
+    await db.query(
+      `insert into public.audit_log
+         (actor_id, action, entity, entity_id, before_json, after_json, created_at)
+       values ($1, 'participant.move', 'participant', 'z2',
+               '{"seat":"plaza-inexistente-1"}'::jsonb,
+               '{"seat":"plaza-inexistente-2"}'::jsonb, '2026-12-01T23:30:00Z')`,
+      [B],
+    )
+  })
+
+  it('trae quién actuó, con nombre y correo, y el antes y el después', async () => {
+    await as(A)
+    const rows = await db.query<{
+      entity_id: string
+      actor_name: string | null
+      actor_email: string | null
+      before_json: { name?: string }
+      after_json: { left?: number }
+    }>(`select entity_id, actor_name, actor_email, before_json, after_json
+          from public.admin_list_audit() where entity_id in ('z1', 'z2')`)
+
+    const retirar = rows.rows.find((row) => row.entity_id === 'z1')
+    expect(retirar?.actor_name).toBe('Ana Ferrer')
+    expect(retirar?.actor_email).toBe('ana@falla.test')
+    expect(retirar?.before_json.name).toBe('Zoé March')
+    expect(retirar?.after_json.left).toBe(1)
+    expect(rows.rows.find((row) => row.entity_id === 'z2')?.actor_name).toBe('Bruno Sanz')
+  })
+
+  it('busca por persona sin acentos y por plaza, y filtra por días de Valencia', async () => {
+    await as(A)
+
+    const porNombre = await db.query<{ entity_id: string }>(
+      'select entity_id from public.admin_list_audit(null, null, $1)',
+      ['zoe'],
+    )
+    expect(porNombre.rows.map((row) => row.entity_id)).toEqual(['z1'])
+
+    const porPlaza = await db.query<{ entity_id: string }>(
+      'select entity_id from public.admin_list_audit(null, null, $1)',
+      ['plaza-inexistente-2'],
+    )
+    expect(porPlaza.rows.map((row) => row.entity_id)).toEqual(['z2'])
+
+    // La de las 23:30 UTC del 30 de noviembre es del día 30 en Valencia.
+    const dia30 = await db.query<{ entity_id: string }>(
+      `select entity_id from public.admin_list_audit('2026-11-30', '2026-11-30')`,
+    )
+    expect(dia30.rows.map((row) => row.entity_id)).toContain('z1')
+    expect(dia30.rows.map((row) => row.entity_id)).not.toContain('z2')
+
+    // La de las 23:30 UTC del 1 de diciembre ya es día 2 en Valencia.
+    const dia1 = await db.query<{ entity_id: string }>(
+      `select entity_id from public.admin_list_audit('2026-12-01', '2026-12-01')`,
+    )
+    expect(dia1.rows.map((row) => row.entity_id)).not.toContain('z2')
+
+    const dia2 = await db.query<{ entity_id: string }>(
+      `select entity_id from public.admin_list_audit('2026-12-02', '2026-12-02')`,
+    )
+    expect(dia2.rows.map((row) => row.entity_id)).toContain('z2')
+  })
+
+  it('no deja leer la auditoría a un fallero ni sin sesión', async () => {
+    await as(C)
+    await expectCode(() => db.query('select * from public.admin_list_audit()'), 'LL403')
+
+    await db.exec('set role anon')
+    await expectCode(() => db.query('select * from public.admin_list_audit()'), '42501')
   })
 })

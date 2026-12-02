@@ -1,0 +1,204 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { Auditoria } from '../src/admin/Auditoria'
+import { AuthContext, type AuthState } from '../src/auth/AuthContext'
+import type { Backend } from '../src/lib/backend'
+import type { AdminInscription, AuditEntry, AuditFiltros, Plan, PlanSeat } from '../src/lib/types'
+
+function plaza(id: string, position: number): PlanSeat {
+  return {
+    seatId: id,
+    position,
+    rowId: 'fila-infantil-1',
+    rowLabel: 'Fila 1',
+    zoneId: 'zona-infantil',
+    zoneName: 'Infantil',
+    zoneSlug: 'infantil',
+    colorBg: '#eef7f1',
+    colorFg: '#1f6f4a',
+    blocked: false,
+    blockReason: null,
+    participantId: null,
+    name: null,
+    holdUserId: null,
+    holdExpires: null,
+    reservedFor: null,
+  }
+}
+
+const plan: Plan = {
+  edition: {
+    id: 'edicion-2027',
+    year: 2027,
+    title: 'Ofrenda de Flores 2027',
+    status: 'open',
+    maxPerUser: 5,
+    sameZoneRule: true,
+  },
+  zones: [
+    {
+      id: 'zona-infantil',
+      name: 'Infantil',
+      slug: 'infantil',
+      colorBg: '#eef7f1',
+      colorFg: '#1f6f4a',
+      sortOrder: 1,
+      rows: [
+        {
+          id: 'fila-infantil-1',
+          label: 'Fila 1',
+          sortOrder: 1,
+          gapAfter: 0,
+          seats: [
+            plaza('plaza-infantil-1-1', 1),
+            plaza('plaza-infantil-1-2', 2),
+            plaza('plaza-infantil-1-3', 3),
+          ],
+        },
+      ],
+    },
+  ],
+  isAdmin: true,
+}
+
+const inscriptions: AdminInscription[] = [
+  {
+    id: 'ins-1',
+    code: 'LLI-2027-0001',
+    createdAt: '2026-12-01T09:00:00.000Z',
+    status: 'confirmed',
+    reviewFlag: false,
+    assisted: false,
+    userEmail: 'luis@example.com',
+    userName: 'Luis Ferrer',
+    zoneName: 'Infantil',
+    people: [
+      {
+        id: 'p-luis',
+        seatId: 'plaza-infantil-1-2',
+        firstName: 'Luis',
+        lastName1: 'Ferrer',
+        lastName2: '',
+        name: 'Luis Ferrer',
+        seatLabel: 'Fila 1 · plaza 2',
+      },
+    ],
+  },
+]
+
+const quitar: AuditEntry = {
+  id: 2,
+  createdAt: '2026-12-02T08:15:00.000Z',
+  action: 'participant.remove',
+  entity: 'participant',
+  entityId: 'p-ana',
+  actorName: 'Comisión',
+  actorEmail: 'comision@falla.test',
+  before: { name: 'Ana Pérez', seat: 'plaza-infantil-1-3' },
+  after: { left: 1 },
+}
+
+const mover: AuditEntry = {
+  id: 1,
+  createdAt: '2026-12-01T18:00:00.000Z',
+  action: 'participant.move',
+  entity: 'participant',
+  entityId: 'p-luis',
+  actorName: 'Comisión',
+  actorEmail: 'comision@falla.test',
+  before: { seat: 'plaza-infantil-1-1' },
+  after: { seat: 'plaza-infantil-1-2' },
+}
+
+const llamadas: Array<AuditFiltros | undefined> = []
+
+function estado(entradas: AuditEntry[], overrides: Partial<Backend> = {}): AuthState {
+  const backend = {
+    adminListAudit: async (filtros?: AuditFiltros) => {
+      llamadas.push(filtros)
+      return entradas
+    },
+    ...overrides,
+  } as unknown as Backend
+  return {
+    backend,
+    user: { id: 'u1', email: 'comision@falla.test', fullName: 'Comisión' },
+    loading: false,
+  }
+}
+
+function pintar(value: AuthState) {
+  render(
+    <AuthContext.Provider value={value}>
+      <Auditoria plan={plan} inscriptions={inscriptions} />
+    </AuthContext.Provider>,
+  )
+}
+
+afterEach(() => {
+  cleanup()
+  llamadas.length = 0
+})
+
+describe('Auditoría de la comisión', () => {
+  it('cuenta quién quitó o movió cada plaza, con nombre, correo y fecha', async () => {
+    pintar(estado([quitar, mover]))
+
+    expect(
+      await screen.findByText(
+        'Quitó a Ana Pérez de Infantil · Fila 1 · plaza 3; queda 1 persona en la inscripción',
+      ),
+    ).toBeTruthy()
+    // La persona que se movió sigue en la inscripción: el nombre sale de ahí.
+    expect(
+      screen.getByText(
+        'Movió a Luis Ferrer de Infantil · Fila 1 · plaza 1 a Infantil · Fila 1 · plaza 2',
+      ),
+    ).toBeTruthy()
+    expect(screen.getAllByText('Comisión')).toHaveLength(2)
+    expect(screen.getAllByText('comision@falla.test')).toHaveLength(2)
+    expect(screen.getAllByText(/2026/)).toHaveLength(2)
+  })
+
+  it('pide al servidor solo las fechas y el texto que escribe la comisión', async () => {
+    pintar(estado([quitar]))
+
+    await screen.findByText(/Quitó a Ana Pérez/)
+    expect(llamadas[0]).toEqual({ desde: undefined, hasta: undefined, texto: undefined })
+
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-11-30' } })
+    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-12-02' } })
+    fireEvent.change(screen.getByLabelText('Persona o plaza'), { target: { value: ' ana ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+
+    await waitFor(() =>
+      expect(llamadas.at(-1)).toEqual({
+        desde: '2026-11-30',
+        hasta: '2026-12-02',
+        texto: 'ana',
+      }),
+    )
+  })
+
+  it('si el servidor no deja mirar, lo dice en vez de enseñar una lista vacía', async () => {
+    pintar(
+      estado([], {
+        adminListAudit: async () => {
+          // Lo que devuelve PostgREST cuando la función rechaza a un fallero.
+          throw { code: 'LL403', message: 'forbidden' }
+        },
+      }),
+    )
+
+    const aviso = await screen.findByRole('alert')
+    expect(aviso.textContent).toContain('No tienes permiso para hacer eso.')
+    expect(screen.queryByText(/No hay movimientos con esos filtros/)).toBeNull()
+  })
+
+  it('con filtros que no encuentran nada lo explica y sugiere quitarlos', async () => {
+    pintar(estado([]))
+
+    expect(await screen.findByText(/No hay movimientos con esos filtros/)).toBeTruthy()
+  })
+})

@@ -12,10 +12,11 @@ import type {
   PurgeReport,
 } from '../lib/types'
 import { SeatMap } from '../plano/SeatMap'
+import { Auditoria } from './Auditoria'
 import { PersonDialog, type PersonDialogMode } from './PersonDialog'
 import { PrintPlan } from './PrintPlan'
 
-type Tab = 'plano' | 'inscripciones' | 'solicitudes' | 'usuarios'
+type Tab = 'plano' | 'inscripciones' | 'solicitudes' | 'usuarios' | 'auditoria'
 
 /** Familias a las que se les aparta una fila, con el nombre que se ve en el plano. */
 const FAMILIAS_HONOR = [
@@ -30,6 +31,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'inscripciones', label: 'Inscripciones' },
   { id: 'solicitudes', label: 'Solicitudes' },
   { id: 'usuarios', label: 'Cuentas' },
+  { id: 'auditoria', label: 'Auditoría' },
 ]
 
 export function AdminPage({
@@ -497,6 +499,8 @@ export function AdminPage({
           </div>
         </section>
       )}
+
+      {tab === 'auditoria' && <Auditoria plan={plan} inscriptions={inscriptions} />}
 
       {tab === 'solicitudes' && (
         <section className="rounded-2xl border border-stone-200 bg-white p-4">

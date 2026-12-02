@@ -128,6 +128,28 @@ export type AdminRequest = {
 
 export type PurgeReport = { year: number; people: number; requests: number }
 
+/** Una línea de la auditoría, ya con el nombre y el correo de quien actuó. */
+export type AuditEntry = {
+  id: number
+  createdAt: string
+  action: string
+  entity: string
+  entityId: string
+  actorName: string | null
+  actorEmail: string | null
+  before: unknown
+  after: unknown
+}
+
+export type AuditFiltros = {
+  /** Día completo en hora de Valencia, en formato AAAA-MM-DD. */
+  desde?: string
+  hasta?: string
+  /** Nombre, correo, plaza o identificador; sin acentos ni mayúsculas. */
+  texto?: string
+  limite?: number
+}
+
 export type SeatState =
   | 'free'
   | 'selected'

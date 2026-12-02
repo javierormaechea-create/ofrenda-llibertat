@@ -585,6 +585,38 @@ export const supabaseBackend: Backend = {
     if (error) fail(error)
   },
 
+  async adminListAudit(filtros = {}) {
+    const { data, error } = await db().rpc('admin_list_audit', {
+      p_desde: filtros.desde || null,
+      p_hasta: filtros.hasta || null,
+      p_texto: filtros.texto?.trim() || null,
+      p_limite: filtros.limite ?? 200,
+    })
+    if (error) fail(error)
+    const rows = (data ?? []) as Array<{
+      id: number
+      created_at: string
+      action: string
+      entity: string
+      entity_id: string
+      actor_name: string | null
+      actor_email: string | null
+      before_json: unknown
+      after_json: unknown
+    }>
+    return rows.map((row) => ({
+      id: row.id,
+      createdAt: row.created_at,
+      action: row.action,
+      entity: row.entity,
+      entityId: row.entity_id,
+      actorName: row.actor_name,
+      actorEmail: row.actor_email,
+      before: row.before_json,
+      after: row.after_json,
+    }))
+  },
+
   async myData() {
     const { data, error } = await db().rpc('my_data')
     if (error) fail(error)

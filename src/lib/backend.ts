@@ -2,6 +2,8 @@ import type {
   AdminInscription,
   AdminRequest,
   AdminUser,
+  AuditEntry,
+  AuditFiltros,
   AuthUser,
   MyChangeRequest,
   MyInscription,
@@ -167,6 +169,8 @@ export type Backend = {
   /** Borra la cuenta y sus datos; no puede ser la propia ni la última administradora. */
   adminDeleteUser: (userId: string) => Promise<void>
   adminListRequests: () => Promise<AdminRequest[]>
+  /** Quién movió, liberó o anuló qué, filtrado por persona y fechas. Solo comisión. */
+  adminListAudit: (filtros?: AuditFiltros) => Promise<AuditEntry[]>
   adminResolveRequest: (requestId: string, status: 'done' | 'rejected') => Promise<void>
   adminPurge: (apply: boolean) => Promise<PurgeReport[]>
 }

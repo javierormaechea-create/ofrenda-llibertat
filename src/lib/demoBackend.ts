@@ -724,6 +724,11 @@ export const demoBackend: Backend = {
     return read().requests
   },
 
+  async adminListAudit() {
+    // El modo demostración no guarda rastro: no hay base donde dejarlo.
+    return []
+  },
+
   async adminResolveRequest(requestId, status) {
     const state = read()
     const request = state.requests.find((r) => r.id === requestId)
