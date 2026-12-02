@@ -5,6 +5,12 @@ import { Privacidad } from '../legal/Privacidad'
 
 type Mode = 'login' | 'signup'
 
+// El enlace de recuperación solo sirve con el correo de la falla (SMTP)
+// configurado. Mientras no lo esté no sale ningún mensaje, así que se avisa de
+// quién puede cambiar la contraseña en lugar de ofrecer un botón que no llega a
+// ninguna parte. Se enciende compilando con VITE_RECUPERACION_CORREO=si.
+const recuperacionPorCorreo = import.meta.env.VITE_RECUPERACION_CORREO === 'si'
+
 export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
   const { backend, user } = useAuth()
   const [mode, setMode] = useState<Mode>('login')
@@ -197,15 +203,21 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
             Con Google entras con tu cuenta de Google; si es la primera vez, se crea sola.
           </p>
 
-          {mode === 'login' && (
-            <button
-              type="button"
-              onClick={reset}
-              className="mt-4 w-full text-center text-sm text-stone-500 underline-offset-2 hover:underline"
-            >
-              He olvidado mi contraseña
-            </button>
-          )}
+          {mode === 'login' &&
+            (recuperacionPorCorreo ? (
+              <button
+                type="button"
+                onClick={reset}
+                className="mt-4 w-full text-center text-sm text-stone-500 underline-offset-2 hover:underline"
+              >
+                He olvidado mi contraseña
+              </button>
+            ) : (
+              <p className="mt-4 rounded-lg bg-stone-50 px-3 py-2 text-center text-xs leading-relaxed text-stone-600">
+                ¿Has olvidado la contraseña? Avísale a la comisión y te la restablece desde la
+                organización. Todavía no enviamos correos automáticos.
+              </p>
+            ))}
 
         </div>
 

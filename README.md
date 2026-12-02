@@ -72,6 +72,7 @@ src/lib/               tipos, cliente Supabase, backend y modo demo
 src/plano/             plano SVG, flujo de inscripción y resguardo
 src/mi/                consulta de la inscripción y solicitudes de cambio
 src/admin/             panel de administración y exportación
+scripts/password.mjs   pone una contraseña nueva sin correo (la comisión)
 tests/sql.test.ts      pruebas del núcleo contra Postgres real
 ```
 
@@ -90,6 +91,18 @@ El esquema ya está aplicado. Para volver a aplicarlo o comprobarlo hace falta u
 node scripts/aplicar-supabase.mjs         # migraciones + seed + comprobación
 node scripts/sql.mjs "select count(*) from public.seat"
 ```
+
+## Contraseña sin correo
+
+En la pantalla de acceso ya no aparece «He olvidado mi contraseña»: sin correo configurado, ese enlace no llega a ninguna parte. La comisión hace esto:
+
+```bash
+node --env-file=.env scripts/password.mjs correo@ejemplo.com
+```
+
+Pone una contraseña nueva de 12 caracteres (sin letras que se confundan al dictarlas por teléfono), la imprime **una sola vez** y la anterior deja de valer. Comprobado de punta a punta con una cuenta temporal, ya borrada: alta, contraseña vieja válida (200), guion, contraseña nueva válida (200) y contraseña vieja rechazada (400).
+
+El panel de Supabase (**Authentication → Users**) sirve para ver y borrar cuentas, y la documentación de *User Management* solo menciona eso; sus acciones de correo (recuperación, enlace mágico) necesitan SMTP. **No hay** ningún botón documentado para fijar una contraseña a mano, así que no se documenta: para eso está el guion, que usa la clave de servicio y nunca la imprime.
 
 ## Auditoría de extremo a extremo
 
