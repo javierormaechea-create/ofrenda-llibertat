@@ -7,5 +7,6 @@ supabase/.temp
 supabase/.branches
 secrets/
 vigilancia-informe.md
+humo-informe.md
 *.log
 .DS_Store

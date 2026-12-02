@@ -53,3 +53,42 @@ jobs:
     steps:
       - id: pages
         uses: actions/deploy-pages@v4
+
+  # Con la web ya publicada, un navegador real la abre como un fallero: las
+  # normas antes de entrar, el plano con sesión y la consola sin errores, a
+  # 390 y 1280 px. Solo lee (no reserva ni crea cuentas), así que el plano
+  # necesita una cuenta que ya exista en los secretos HUMO_EMAIL/HUMO_PASSWORD.
+  humo:
+    needs: desplegar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Instalar el navegador del humo
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Abrir la web publicada a 390 y 1280
+        env:
+          APP_URL: https://javierormaechea-create.github.io/ofrenda-llibertat/
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          HUMO_EMAIL: ${{ secrets.HUMO_EMAIL }}
+          HUMO_PASSWORD: ${{ secrets.HUMO_PASSWORD }}
+        run: node scripts/humo.mjs
+
+      - name: Dejar el humo en el resumen
+        if: always()
+        run: |
+          if [ -f humo-informe.md ]; then
+            cat humo-informe.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'El humo no llegó a escribir informe.' >> "$GITHUB_STEP_SUMMARY"
+          fi
