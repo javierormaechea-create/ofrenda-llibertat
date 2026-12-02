@@ -219,7 +219,7 @@ export function Auditoria({
             type="search"
             value={texto}
             onChange={(event) => setTexto(event.target.value)}
-            placeholder="Nombre, correo o plaza"
+            placeholder="Nombre, correo, zona, fila o plaza"
             className="mt-1 block w-full rounded-lg border border-stone-300 px-2 py-1.5 text-sm"
           />
         </label>

@@ -117,6 +117,7 @@ beforeAll(async () => {
   await db.exec(read('supabase/migrations/0016_normas_publicas.sql'))
   await db.exec(read('supabase/migrations/0017_auditoria.sql'))
   await db.exec(read('supabase/migrations/0018_bolsa_liberadas.sql'))
+  await db.exec(read('supabase/migrations/0019_auditoria_plazas.sql'))
 
   await db.exec(`
     insert into auth.users (id, email, raw_user_meta_data) values
@@ -1306,6 +1307,57 @@ describe('auditoría de la comisión', () => {
       `select entity_id from public.admin_list_audit('2026-12-02', '2026-12-02')`,
     )
     expect(dia2.rows.map((row) => row.entity_id)).toContain('z2')
+  })
+
+  it('encuentra por zona, fila y número de plaza, no solo por el identificador de la butaca', async () => {
+    await as(A)
+
+    // Una fila de «Mujeres» con su etiqueta real: no se escribe «Fila 3» a mano
+    // en la prueba, se toma la del plano, igual que haría la comisión.
+    const fila = (
+      await db.query<{ zona: string; fila: string; seats: string[] }>(
+        `select z.name as zona, r.label as fila,
+                array_agg(s.id::text order by s.position) as seats
+           from public.seat_row r
+           join public.zone z on z.id = r.zone_id
+           join public.seat s on s.row_id = r.id
+          where z.slug = 'mujeres'
+          group by z.name, r.label, r.sort_order
+          order by r.sort_order desc
+          limit 1`,
+      )
+    ).rows[0]
+    expect(fila.fila).toMatch(/^Fila \d+$/)
+
+    await db.query(
+      `insert into public.audit_log
+         (actor_id, action, entity, entity_id, before_json, after_json, created_at)
+       values ($1, 'participant.move', 'participant', 'z3',
+               jsonb_build_object('name', 'Nuria Plano', 'seat', $2::text),
+               jsonb_build_object('seat', $3::text), '2026-12-02T10:00:00Z')`,
+      [A, fila.seats[0], fila.seats[1]],
+    )
+
+    const busca = async (texto: string) =>
+      (
+        await db.query<{ entity_id: string }>(
+          'select entity_id from public.admin_list_audit(null, null, $1)',
+          [texto],
+        )
+      ).rows.map((row) => row.entity_id)
+
+    // «Infantil», «Fila 3»…: el rastro solo guarda el identificador, así que la
+    // etiqueta tiene que resolverla el servidor.
+    expect(await busca(fila.zona)).toContain('z3')
+    expect(await busca(fila.fila)).toContain('z3')
+    expect(await busca(`${fila.zona} ${fila.fila}`)).toEqual(expect.arrayContaining(['z3']))
+    expect(await busca(`${fila.fila} plaza 2`)).toContain('z3')
+
+    // Y el identificador exacto sigue encontrándolo.
+    expect(await busca(fila.seats[0])).toContain('z3')
+
+    // Una zona que no toca no lo devuelve: la etiqueta se resuelve de verdad.
+    expect(await busca('Hombres Fila 3')).not.toContain('z3')
   })
 
   it('no deja leer la auditoría a un fallero ni sin sesión', async () => {
