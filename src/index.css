@@ -37,4 +37,22 @@ g.seat:focus-visible rect {
   body {
     background: #fff;
   }
+
+  /* Con el cuadernillo de impresión abierto se imprime solo él, no la web. */
+  html.imprimiendo .app-shell {
+    display: none !important;
+  }
+  html.imprimiendo .print-panel {
+    position: static !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  html.imprimiendo .print-page {
+    break-after: page;
+    page-break-after: always;
+  }
+  html.imprimiendo .print-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
 }

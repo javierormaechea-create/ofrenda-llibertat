@@ -13,8 +13,17 @@ import type {
 } from '../lib/types'
 import { SeatMap } from '../plano/SeatMap'
 import { PersonDialog, type PersonDialogMode } from './PersonDialog'
+import { PrintPlan } from './PrintPlan'
 
 type Tab = 'plano' | 'inscripciones' | 'solicitudes' | 'usuarios'
+
+/** Familias a las que se les aparta una fila, con el nombre que se ve en el plano. */
+const FAMILIAS_HONOR = [
+  'Familia de la Fallera Mayor',
+  'Familia de la Fallera Infantil',
+  'Familia del Presidente Infantil',
+  'Familia de los Presidentes',
+]
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'plano', label: 'Plano' },
@@ -42,6 +51,7 @@ export function AdminPage({
   const [zoneForRow, setZoneForRow] = useState(plan.zones[0]?.id ?? '')
   const [query, setQuery] = useState('')
   const [purge, setPurge] = useState<PurgeReport[] | null>(null)
+  const [printOpen, setPrintOpen] = useState(false)
   const [dialog, setDialog] = useState<{
     mode: PersonDialogMode
     person: AdminPerson
@@ -198,7 +208,7 @@ export function AdminPage({
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => setPrintOpen(true)}
             className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700"
           >
             Imprimir plano
@@ -339,6 +349,12 @@ export function AdminPage({
                 busy={busy}
                 onResize={(rowId, seats) => void run(() => backend.adminSetRowSeats(rowId, seats))}
                 onDelete={(rowId) => void run(() => backend.adminDeleteRow(rowId))}
+                onReserve={(rowId, label) =>
+                  void run(async () => {
+                    await backend.adminReserveRow(rowId, label)
+                    await onRefresh()
+                  })
+                }
               />
             ))}
           </div>
@@ -736,6 +752,8 @@ export function AdminPage({
           onSave={(values) => void savePerson(values)}
         />
       )}
+
+      {printOpen && <PrintPlan plan={plan} onClose={() => setPrintOpen(false)} />}
     </div>
   )
 }
@@ -745,11 +763,13 @@ function ZoneRows({
   busy,
   onResize,
   onDelete,
+  onReserve,
 }: {
   zone: PlanZone
   busy: boolean
   onResize: (rowId: string, seats: number) => void
   onDelete: (rowId: string) => void
+  onReserve: (rowId: string, label: string | null) => void
 }) {
   return (
     <div className="rounded-xl border border-stone-200 p-3">
@@ -763,6 +783,41 @@ function ZoneRows({
               {row.label} · {row.seats.length}
             </span>
             <span className="flex items-center gap-1">
+              <select
+                value={row.seats[0]?.reservedFor ?? ''}
+                disabled={busy}
+                onChange={(event) => {
+                  const value = event.target.value
+                  if (value === '__otra') {
+                    const escrito = window.prompt(
+                      `¿Para quién se aparta ${row.label}?`,
+                      'Familia de la Fallera Mayor',
+                    )
+                    if (escrito === null) return
+                    onReserve(row.id, escrito.trim() || null)
+                    return
+                  }
+                  onReserve(row.id, value || null)
+                }}
+                aria-label={`Reserva de ${row.label}`}
+                className={`max-w-[9rem] rounded border px-1 py-0.5 text-[11px] ${
+                  row.seats[0]?.reservedFor
+                    ? 'border-amber-400 bg-amber-50 text-amber-900'
+                    : 'border-stone-300 text-stone-600'
+                }`}
+              >
+                <option value="">Sin reserva</option>
+                {FAMILIAS_HONOR.map((label) => (
+                  <option key={label} value={label}>
+                    {label.replace('Familia de los ', '').replace('Familia de la ', '')}
+                  </option>
+                ))}
+                {row.seats[0]?.reservedFor &&
+                  !FAMILIAS_HONOR.includes(row.seats[0].reservedFor) && (
+                    <option value={row.seats[0].reservedFor}>{row.seats[0].reservedFor}</option>
+                  )}
+                <option value="__otra">Otra…</option>
+              </select>
               <button
                 type="button"
                 disabled={busy || row.seats.length <= 3}

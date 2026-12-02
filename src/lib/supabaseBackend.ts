@@ -51,6 +51,7 @@ type SeatRow = {
   last_name2: string | null
   hold_user_id: string | null
   hold_expires: string | null
+  reserved_for: string | null
 }
 
 const fullName = (first: string | null, l1: string | null, l2: string | null) =>
@@ -192,6 +193,7 @@ export const supabaseBackend: Backend = {
         name: fullName(raw.first_name, raw.last_name1, raw.last_name2),
         holdUserId: raw.hold_user_id,
         holdExpires: raw.hold_expires,
+        reservedFor: (raw.reserved_for as string | null) ?? null,
       }
       row.seats.push(seat)
     }
@@ -369,6 +371,11 @@ export const supabaseBackend: Backend = {
 
   async adminDeleteRow(rowId) {
     const { error } = await db().rpc('admin_delete_row', { p_row: rowId })
+    if (error) fail(error)
+  },
+
+  async adminReserveRow(rowId, label) {
+    const { error } = await db().rpc('admin_reserve_row', { p_row: rowId, p_label: label })
     if (error) fail(error)
   },
 

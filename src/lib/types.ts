@@ -23,6 +23,8 @@ export type PlanSeat = {
   name: string | null
   holdUserId: string | null
   holdExpires: string | null
+  /** Fila apartada para una familia de honor; null = plaza normal. */
+  reservedFor: string | null
 }
 
 export type PlanRow = {
@@ -126,4 +128,11 @@ export type AdminRequest = {
 
 export type PurgeReport = { year: number; people: number; requests: number }
 
-export type SeatState = 'free' | 'selected' | 'mine' | 'held' | 'taken' | 'blocked'
+export type SeatState =
+  | 'free'
+  | 'selected'
+  | 'mine'
+  | 'held'
+  | 'taken'
+  | 'blocked'
+  | 'reserved'

@@ -31,6 +31,8 @@ type DemoState = {
   roles: Record<string, 'fallero' | 'admin'>
   sequence: number
   editionYear: number
+  /** Filas apartadas para las familias de honor: plaza → para quién. */
+  reserved: Record<string, string>
 }
 
 // Norma de la ofrenda: filas de 5 (750 plazas en total).
@@ -58,6 +60,7 @@ const emptyState = (): DemoState => ({
   roles: {},
   sequence: 0,
   editionYear: 2027,
+  reserved: {},
 })
 
 function read(): DemoState {
@@ -95,8 +98,6 @@ function seatLabel(id: string): string {
 }
 
 function buildPlan(state: DemoState): Plan {
-  const me = currentUser(state)
-
   const zones: PlanZone[] = ZONE_DEFS.map((zone, zoneIndex) => {
     const rowCounts = state.layout[zone.slug] ?? zone.rows
     return {
@@ -130,6 +131,7 @@ function buildPlan(state: DemoState): Plan {
             name: taken?.name ?? null,
             holdUserId: null,
             holdExpires: null,
+            reservedFor: state.reserved?.[id] ?? null,
           }
           return seat
         }),
@@ -147,8 +149,14 @@ function buildPlan(state: DemoState): Plan {
       sameZoneRule: true,
     },
     zones,
-    isAdmin: me ? (state.roles[me.email] ?? (me.email === 'admin@falla.test' ? 'admin' : 'fallero')) === 'admin' : false,
+    isAdmin: esAdmin(state),
   }
+}
+
+function esAdmin(state: DemoState) {
+  const me = currentUser(state)
+  if (!me) return false
+  return (state.roles[me.email] ?? (me.email === 'admin@falla.test' ? 'admin' : 'fallero')) === 'admin'
 }
 
 function notify(state: DemoState) {
@@ -264,6 +272,9 @@ export const demoBackend: Backend = {
       if (!seat) throw new BackendError('LL422', 'Esa plaza no existe.')
       if (seat.participantId) throw new BackendError('LL409', describeError({ message: 'seat_taken' }))
       if (seat.blocked) throw new BackendError('LL422', describeError({ message: 'seat_blocked' }))
+      if (seat.reservedFor && !esAdmin(state)) {
+        throw new BackendError('LL422', describeError({ message: 'seat_reserved' }))
+      }
     }
     const zones = new Set(ids.map((id) => seats.find((s) => s.seatId === id)?.zoneId))
     if (plan.edition.sameZoneRule && zones.size > 1) {
@@ -498,6 +509,26 @@ export const demoBackend: Backend = {
     }
     rows.splice(index, 1)
     state.layout[slug] = rows
+    notify(state)
+  },
+
+  async adminReserveRow(rowId, label) {
+    const state = read()
+    const seats = buildPlan(state)
+      .zones.flatMap((zone) => zone.rows.flatMap((row) => row.seats))
+      .filter((seat) => seat.rowId === rowId)
+    if (seats.length === 0) {
+      throw new BackendError('LL422', describeError({ message: 'row_not_found' }))
+    }
+    if (seats.some((seat) => seat.participantId)) {
+      throw new BackendError('LL422', describeError({ message: 'seat_occupied' }))
+    }
+    const clean = label?.trim() ? label.trim() : null
+    state.reserved = { ...(state.reserved ?? {}) }
+    for (const seat of seats) {
+      if (clean) state.reserved[seat.seatId] = clean
+      else delete state.reserved[seat.seatId]
+    }
     notify(state)
   },
 

@@ -17,19 +17,23 @@ const FILL: Record<SeatState, string> = {
   held: 'url(#held)',
   taken: '#c9453d',
   blocked: '#9aa3ad',
+  reserved: '#b45309',
 }
 
 /** Única definición de butaca disponible: plano, pestañas y administración. */
 export const freeSeat = (seat: PlanSeat) =>
-  !seat.participantId && !seat.blocked && !seat.holdUserId
+  !seat.participantId && !seat.blocked && !seat.holdUserId && !seat.reservedFor
 
 export function seatState(
   seat: PlanSeat,
   selected: string[],
   userId: string | null,
+  /** La comisión sí puede sentar a las familias de honor en su fila. */
+  isAdmin = false,
 ): SeatState {
   if (selected.includes(seat.seatId)) return 'selected'
   if (seat.participantId) return 'taken'
+  if (seat.reservedFor && !isAdmin) return 'reserved'
   if (seat.blocked) return 'blocked'
   // Distinguir la retención propia de la ajena: si no, al recargar el plano
   // tus propias butacas aparecen como de otra persona y no dejan elegirlas.
@@ -43,6 +47,9 @@ function ariaLabel(seat: PlanSeat, state: SeatState) {
   if (state === 'selected') return `${base}, seleccionada`
   if (state === 'mine') return `${base}, retenida por ti`
   if (state === 'blocked') return `${base}, bloqueada`
+  if (state === 'reserved') {
+    return `${base}, apartada para ${seat.reservedFor ?? 'una familia de honor'}`
+  }
   if (state === 'held') return `${base}, retenida por otra persona`
   return `${base}, libre`
 }
@@ -206,7 +213,7 @@ export function SeatMap({ plan, userId, selected, onSeatClick, interactive = tru
                       {row.label}
                     </text>
                     {row.seats.map((seat) => {
-                      const state = seatState(seat, selected, userId)
+                      const state = seatState(seat, selected, userId, plan.isAdmin)
                       const x = PAD + LABEL_W + (seat.position - 1) * (layout.seatW + GAP)
                       return (
                         <g
@@ -270,6 +277,7 @@ function Legend() {
     ['free', 'Libre'],
     ['taken', 'Ocupada'],
     ['blocked', 'Bloqueada'],
+    ['reserved', 'Apartada'],
     ['held', 'Retenida'],
     ['selected', 'Tu selección'],
     ['mine', 'Tu reserva'],

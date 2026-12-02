@@ -231,6 +231,19 @@ export function Manual({ onClose }: { onClose: () => void }) {
               administradora activa, y no se puede deshacer.
             </li>
             <li>
+              <strong>Filas apartadas</strong>: en la pestaña «Plano», cada fila tiene un
+              desplegable para apartarla para la familia de la Fallera Mayor, la Fallera
+              Infantil, el Presidente Infantil o los Presidentes (o escribir otra). Los falleros
+              no pueden coger esas plazas y ven para quién son; la comisión sí puede sentar en
+              ellas. Se quita eligiendo «Sin reserva».
+            </li>
+            <li>
+              <strong>Imprimir plano</strong>: abre un cuadernillo A4 dividido por zonas, con el
+              nombre de quien ocupa cada plaza. Antes de imprimir se elige qué zonas entran, si
+              salen los nombres, A4 vertical u horizontal y cuántas filas por hoja (menos filas,
+              letra más grande); se recuerda para la próxima vez.
+            </li>
+            <li>
               <strong>Exportar CSV</strong>: listado por plazas para imprimir o para la Junta.
             </li>
             <li>

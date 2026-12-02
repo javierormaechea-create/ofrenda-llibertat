@@ -29,6 +29,7 @@ function seat(
     name: null,
     holdUserId: null,
     holdExpires: null,
+    reservedFor: null,
   }
 }
 
@@ -133,6 +134,56 @@ describe('Plano', () => {
     expect(normas.getByText(/Hasta/).textContent).toContain('5 plazas por inscripción')
     expect(normas.getByText(/misma zona/)).toBeTruthy()
     expect(normas.getByText(/retenidas 10 minutos/)).toBeTruthy()
+  })
+
+  const conFilaApartada = (isAdmin: boolean): Plan => ({
+    ...plan,
+    isAdmin,
+    zones: [
+      {
+        ...plan.zones[0],
+        rows: plan.zones[0].rows.map((row, index) =>
+          index === 0
+            ? {
+                ...row,
+                seats: row.seats.map((seat, position) =>
+                  position === 0
+                    ? { ...seat, reservedFor: 'Familia de la Fallera Mayor' }
+                    : seat,
+                ),
+              }
+            : row,
+        ),
+      },
+      plan.zones[1],
+    ],
+  })
+
+  it('no deja elegir una plaza apartada para una familia de honor', () => {
+    render(
+      <AuthContext.Provider value={estado()}>
+        <PlanPage plan={conFilaApartada(false)} onRefresh={async () => {}} />
+      </AuthContext.Provider>,
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Infantil, Fila 1, plaza 1, apartada para Familia de la Fallera Mayor',
+      }),
+    )
+    expect(screen.getByRole('status').textContent).toContain('Apartada para Familia de la Fallera Mayor')
+    expect(screen.getByRole('button', { name: 'Continuar' })).toHaveProperty('disabled', true)
+  })
+
+  it('la comisión sí puede coger la plaza apartada para sentar a la familia', () => {
+    render(
+      <AuthContext.Provider value={estado()}>
+        <PlanPage plan={conFilaApartada(true)} onRefresh={async () => {}} />
+      </AuthContext.Provider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, libre' }))
+    expect(screen.getByRole('button', { name: 'Continuar' })).toHaveProperty('disabled', false)
   })
 
   it('deja ver quién ha reservado, con su nombre y su plaza', async () => {

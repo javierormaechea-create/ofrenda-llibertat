@@ -180,8 +180,8 @@ export function PlanPage({
     setError('')
     // Con los datos empezados el plano no es interactivo: no hay forma de que
     // la selección y los nombres se descuadren.
-    const state = seatState(seat, selected, user?.id ?? null)
-    if (state === 'taken' || state === 'blocked' || state === 'held') {
+    const state = seatState(seat, selected, user?.id ?? null, plan.isAdmin)
+    if (state === 'taken' || state === 'blocked' || state === 'held' || state === 'reserved') {
       setDetail(seat)
       return
     }
@@ -423,7 +423,12 @@ export function PlanPage({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-semibold text-stone-900">
-                  {detail.name ?? (detail.blocked ? 'Plaza bloqueada' : 'Plaza retenida')}
+                  {detail.name ??
+                    (detail.blocked
+                      ? 'Plaza bloqueada'
+                      : detail.reservedFor
+                        ? `Apartada para ${detail.reservedFor}`
+                        : 'Plaza retenida')}
                 </p>
                 <p className="text-stone-600">
                   {detail.zoneName} · {detail.rowLabel} · plaza {detail.position}

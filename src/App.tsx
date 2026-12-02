@@ -83,7 +83,7 @@ function Shell() {
   }
 
   return (
-    <div className="min-h-screen pb-16">
+    <div className="app-shell min-h-screen pb-16">
       <header className="border-b border-stone-200 bg-white no-print">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">

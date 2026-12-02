@@ -68,6 +68,10 @@ export function describeError(error: unknown): string {
   }
   if (message.includes('no_edition')) return 'Todavía no hay ninguna edición que copiar.'
   if (message.includes('auth_required')) return 'Tu sesión ha caducado. Vuelve a entrar.'
+  if (message.includes('seat_reserved')) {
+    return 'Esa plaza está apartada para una familia de honor: no se puede reservar.'
+  }
+  if (message.includes('row_not_found')) return 'Esa fila ya no existe. Recarga el plano.'
   if (message.includes('seat_occupied')) {
     return 'Esa plaza está ocupada: mueve antes a quien la ocupa.'
   }
@@ -140,6 +144,8 @@ export type Backend = {
   adminSetRowSeats: (rowId: string, seats: number) => Promise<void>
   adminDeleteRow: (rowId: string) => Promise<void>
   adminBlockSeat: (seatId: string, blocked: boolean, reason: string) => Promise<void>
+  /** Aparta una fila entera para una familia de honor; null la libera. */
+  adminReserveRow: (rowId: string, label: string | null) => Promise<void>
   adminCancelInscription: (id: string) => Promise<void>
   adminSetEditionStatus: (status: 'draft' | 'open' | 'closed') => Promise<void>
   /** Cierra la edición en curso y crea la del año pedido con el mismo plano. */

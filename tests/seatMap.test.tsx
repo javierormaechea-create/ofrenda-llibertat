@@ -21,6 +21,7 @@ function seat(zoneId: string, zoneName: string, rowId: string, position: number)
     name: null,
     holdUserId: null,
     holdExpires: null,
+    reservedFor: null,
   }
 }
 
