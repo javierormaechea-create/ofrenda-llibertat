@@ -616,13 +616,13 @@ export function PlanPage({
             <p className="mt-1 text-xs text-stone-500">
               Nombre y plaza de cada reserva, en el orden del plano.
             </p>
-            <ul className="mt-2 max-h-72 space-y-1 overflow-auto text-sm">
+            <ul className="mt-2 max-h-72 divide-y divide-stone-100 overflow-auto text-sm">
               {occupied.map((seat) => (
-                <li key={seat.seatId} className="flex items-baseline justify-between gap-3">
-                  <span className="text-stone-600">
+                <li key={seat.seatId} className="py-1.5">
+                  <p className="font-medium leading-snug text-stone-900">{seat.name ?? '—'}</p>
+                  <p className="text-xs text-stone-500">
                     {seat.zoneName} · {seat.rowLabel} · plaza {seat.position}
-                  </span>
-                  <span className="shrink-0 text-stone-900">{seat.name ?? '—'}</span>
+                  </p>
                 </li>
               ))}
             </ul>
