@@ -13,6 +13,7 @@
     "auditoria:lectura": "node scripts/auditoria.mjs --solo-lectura",
     "vigilancia": "node scripts/vigilancia.mjs",
     "humo": "node scripts/humo.mjs",
+    "preview:cerrar": "node scripts/cerrar-preview.mjs",
     "acceso:config": "node scripts/configurar-acceso.mjs --aplicar"
   },
   "dependencies": {
