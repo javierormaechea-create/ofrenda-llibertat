@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MiInscripcion } from '../src/mi/MiInscripcion'
 import { AuthContext, type AuthState } from '../src/auth/AuthContext'
 import type { Backend } from '../src/lib/backend'
@@ -17,15 +17,16 @@ function estado(overrides: Partial<Backend>): AuthState {
   const backend = {
     myInscription: async () => inscripcion,
     myRequests: async () => [],
+    releasedSeats: async () => [],
     ...overrides,
   } as unknown as Backend
   return { backend, user: { id: 'u1', email: 'ana@falla.test', fullName: 'Ana' }, loading: false }
 }
 
-function pintar(value: AuthState) {
+function pintar(value: AuthState, onVerPlano?: () => void) {
   render(
     <AuthContext.Provider value={value}>
-      <MiInscripcion />
+      <MiInscripcion onVerPlano={onVerPlano} />
     </AuthContext.Provider>,
   )
 }
@@ -58,5 +59,57 @@ describe('Mi inscripción', () => {
 
     expect(await screen.findByText('No hemos podido cargar tu inscripción')).toBeTruthy()
     expect(screen.queryByText('Todavía no tienes inscripción')).toBeNull()
+  })
+})
+
+describe('Bolsa de plazas liberadas', () => {
+  const liberadas = [
+    {
+      seatId: 's1',
+      zoneName: 'Infantil',
+      rowLabel: 'Fila 1',
+      position: 3,
+      releasedAt: '2026-12-01T10:00:00.000Z',
+    },
+    {
+      seatId: 's2',
+      zoneName: 'Familias',
+      rowLabel: 'Fila 2',
+      position: 4,
+      releasedAt: '2026-12-02T09:00:00.000Z',
+    },
+  ]
+
+  it('avisa de las plazas liberadas en «Mi inscripción» y lleva al plano', async () => {
+    const verPlano = vi.fn()
+    pintar(estado({ releasedSeats: async () => liberadas }), verPlano)
+
+    expect(await screen.findByText(/Se han liberado 2 plazas/)).toBeTruthy()
+    expect(screen.getByText('Infantil · Fila 1 · plaza 3')).toBeTruthy()
+    expect(screen.getByText('Familias · Fila 2 · plaza 4')).toBeTruthy()
+    expect(screen.getByText(/No enviamos correos/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver el plano' }))
+    expect(verPlano).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin plazas liberadas no enseña el aviso', async () => {
+    pintar(estado({ releasedSeats: async () => [] }))
+
+    expect(await screen.findByText('LLI-2027-0001')).toBeTruthy()
+    expect(screen.queryByText('Plazas liberadas')).toBeNull()
+  })
+
+  it('si la bolsa falla, el resguardo se sigue viendo', async () => {
+    pintar(
+      estado({
+        releasedSeats: async () => {
+          throw new Error('sin conexión')
+        },
+      }),
+    )
+
+    expect(await screen.findByText('LLI-2027-0001')).toBeTruthy()
+    expect(screen.queryByText('Plazas liberadas')).toBeNull()
   })
 })

@@ -257,6 +257,11 @@ export const demoBackend: Backend = {
     return { maxPerUser: edition.maxPerUser, sameZoneRule: edition.sameZoneRule }
   },
 
+  async releasedSeats() {
+    // En demostración no hay rastro de quién dejó qué, así que la bolsa va vacía.
+    return []
+  },
+
   subscribePlan() {
     return () => undefined
   },

@@ -134,7 +134,7 @@ function Shell() {
         {!plan && !error && <p className="text-sm text-stone-500">Cargando el plano…</p>}
 
         {plan && tab === 'plano' && <PlanPage plan={plan} onRefresh={loadPlan} />}
-        {plan && tab === 'mi' && <MiInscripcion />}
+        {plan && tab === 'mi' && <MiInscripcion onVerPlano={() => setTab('plano')} />}
         {plan && tab === 'admin' && plan.isAdmin && (
           <AdminPage plan={plan} onRefresh={loadPlan} />
         )}

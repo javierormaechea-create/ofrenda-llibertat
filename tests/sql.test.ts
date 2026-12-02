@@ -110,8 +110,13 @@ beforeAll(async () => {
   await db.exec(read('supabase/migrations/0009_admin_sin_limite.sql'))
   await db.exec(read('supabase/migrations/0010_quitar_solo_lo_mio.sql'))
   await db.exec(read('supabase/migrations/0011_inscripcion_sin_correo.sql'))
+  await db.exec(read('supabase/migrations/0012_edicion_siguiente.sql'))
+  await db.exec(read('supabase/migrations/0013_latido.sql'))
+  await db.exec(read('supabase/migrations/0014_eliminar_cuenta.sql'))
+  await db.exec(read('supabase/migrations/0015_filas_reservadas.sql'))
   await db.exec(read('supabase/migrations/0016_normas_publicas.sql'))
   await db.exec(read('supabase/migrations/0017_auditoria.sql'))
+  await db.exec(read('supabase/migrations/0018_bolsa_liberadas.sql'))
 
   await db.exec(`
     insert into auth.users (id, email, raw_user_meta_data) values
@@ -1309,5 +1314,94 @@ describe('auditoría de la comisión', () => {
 
     await db.exec('set role anon')
     await expectCode(() => db.query('select * from public.admin_list_audit()'), '42501')
+  })
+})
+
+describe('bolsa de plazas liberadas', () => {
+  let libre: string
+  let antigua: string
+
+  const plazaLibre = async (salvo?: string) => {
+    const row = await db.query<{ id: string }>(
+      `select s.id from public.seat s
+         join public.seat_row r on r.id = s.row_id
+         join public.zone z on z.id = r.zone_id
+        where z.slug = 'hombres' and not s.blocked
+          and ($1::uuid is null or s.id <> $1::uuid)
+          and not exists (select 1 from public.participant p where p.seat_id = s.id)
+          and not exists (
+            select 1 from public.seat_hold h where h.seat_id = s.id and h.expires_at > now()
+          )
+        order by r.sort_order desc, s.position desc limit 1`,
+      [salvo ?? null],
+    )
+    return row.rows[0].id
+  }
+
+  const anotarLiberacion = (seat: string, hace: string) =>
+    db.query(
+      `insert into public.audit_log
+         (actor_id, action, entity, entity_id, before_json, after_json, created_at)
+       values ($1, 'participant.remove', 'participant', 'bolsa',
+               jsonb_build_object('name', 'Prueba Bolsa', 'seat', $2::text),
+               '{"left":1}'::jsonb, now() - $3::interval)`,
+      [A, seat, hace],
+    )
+
+  beforeAll(async () => {
+    libre = await plazaLibre()
+    antigua = await plazaLibre(libre)
+    await anotarLiberacion(libre, '1 hour')
+    await anotarLiberacion(antigua, '40 days')
+  })
+
+  it('enseña la plaza que acaba de quedar libre, sin quién la tenía', async () => {
+    await as(C)
+    const rows = await db.query<Record<string, unknown>>('select * from public.released_seats()')
+    const encontrada = rows.rows.find((row) => row.seat_id === libre)
+
+    expect(encontrada).toBeTruthy()
+    expect(encontrada?.zone_name).toBe('Hombres')
+    expect(String(encontrada?.row_label)).toMatch(/^Fila \d+$/)
+    expect(typeof encontrada?.position).toBe('number')
+    // Solo zona, fila, plaza y fecha: ni nombres ni correos de nadie.
+    expect(Object.keys(encontrada ?? {}).sort()).toEqual([
+      'position',
+      'released_at',
+      'row_label',
+      'seat_id',
+      'zone_name',
+    ])
+  })
+
+  it('deja fuera lo liberado hace más de una semana', async () => {
+    await as(C)
+    const semana = await db.query<{ seat_id: string }>('select seat_id from public.released_seats()')
+    expect(semana.rows.map((row) => row.seat_id)).not.toContain(antigua)
+
+    const mes = await db.query<{ seat_id: string }>('select seat_id from public.released_seats(60)')
+    expect(mes.rows.map((row) => row.seat_id)).toContain(antigua)
+  })
+
+  it('la quita en cuanto la plaza vuelve a estar ocupada o bloqueada', async () => {
+    await as(A)
+    await db.query(`select public.admin_block_seat($1::uuid, true, 'prueba bolsa')`, [libre])
+
+    await as(C)
+    const bloqueada = await db.query<{ seat_id: string }>('select seat_id from public.released_seats()')
+    expect(bloqueada.rows.map((row) => row.seat_id)).not.toContain(libre)
+
+    await as(A)
+    await db.query(`select public.admin_block_seat($1::uuid, false, '')`, [libre])
+    const otraVez = await db.query<{ seat_id: string }>(
+      'select seat_id from public.released_seats() where seat_id = $1',
+      [libre],
+    )
+    expect(otraVez.rows).toHaveLength(1)
+  })
+
+  it('no la puede leer quien no tiene sesión', async () => {
+    await db.exec('set role anon')
+    await expectCode(() => db.query('select * from public.released_seats()'), '42501')
   })
 })

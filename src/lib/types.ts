@@ -126,6 +126,15 @@ export type AdminRequest = {
   resolvedAt: string | null
 }
 
+/** Una plaza que se liberó hace poco y sigue libre: el aviso de «Mi inscripción». */
+export type ReleasedSeat = {
+  seatId: string
+  zoneName: string
+  rowLabel: string
+  position: number
+  releasedAt: string
+}
+
 export type PurgeReport = { year: number; people: number; requests: number }
 
 /** Una línea de la auditoría, ya con el nombre y el correo de quien actuó. */

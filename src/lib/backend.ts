@@ -10,6 +10,7 @@ import type {
   Person,
   Plan,
   PurgeReport,
+  ReleasedSeat,
 } from './types'
 
 export class BackendError extends Error {
@@ -129,6 +130,8 @@ export type Backend = {
   signOut: () => Promise<void>
   sendReset: (email: string) => Promise<void>
   loadPlan: () => Promise<Plan>
+  /** Plazas que se liberaron hace poco y siguen libres. Sin nombres de nadie. */
+  releasedSeats: (dias?: number) => Promise<ReleasedSeat[]>
   /** Tope de plazas y norma de zona de la edición abierta, sin necesidad de cuenta. */
   loadNormas: () => Promise<{ maxPerUser: number; sameZoneRule: boolean } | null>
   subscribePlan: (onChange: () => void) => () => void

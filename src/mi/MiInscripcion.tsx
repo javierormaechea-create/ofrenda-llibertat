@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { describeError } from '../lib/backend'
 import type { MyChangeRequest, MyInscription } from '../lib/types'
+import { BolsaLiberadas } from './BolsaLiberadas'
 
-export function MiInscripcion() {
+export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) {
   const { backend } = useAuth()
   const [inscription, setInscription] = useState<MyInscription | null>(null)
   const [requests, setRequests] = useState<MyChangeRequest[]>([])
@@ -56,13 +57,17 @@ export function MiInscripcion() {
 
   if (!inscription) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-stone-200 bg-white p-6 text-center">
-        <h2 className="text-lg font-bold text-stone-900">
-          {error ? 'No hemos podido cargar tu inscripción' : 'Todavía no tienes inscripción'}
-        </h2>
-        <p className="mt-2 text-sm text-stone-600">
-          {error || 'Cuando confirmes tus plazas aparecerán aquí, con su código de resguardo.'}
-        </p>
+      <div className="mx-auto max-w-xl space-y-6">
+        {/* El aviso de plazas liberadas es justo para quien aún no tiene plaza. */}
+        <BolsaLiberadas onVerPlano={onVerPlano} />
+        <div className="rounded-2xl border border-stone-200 bg-white p-6 text-center">
+          <h2 className="text-lg font-bold text-stone-900">
+            {error ? 'No hemos podido cargar tu inscripción' : 'Todavía no tienes inscripción'}
+          </h2>
+          <p className="mt-2 text-sm text-stone-600">
+            {error || 'Cuando confirmes tus plazas aparecerán aquí, con su código de resguardo.'}
+          </p>
+        </div>
       </div>
     )
   }
@@ -126,6 +131,8 @@ export function MiInscripcion() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
+      <BolsaLiberadas onVerPlano={onVerPlano} />
+
       <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

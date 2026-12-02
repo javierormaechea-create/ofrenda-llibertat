@@ -226,6 +226,25 @@ export const supabaseBackend: Backend = {
   },
 
   // Lo llama el acceso sin sesión: la base expone solo estos dos valores.
+  async releasedSeats(dias = 7) {
+    const { data, error } = await db().rpc('released_seats', { p_dias: dias })
+    if (error) fail(error)
+    const rows = (data ?? []) as Array<{
+      seat_id: string
+      zone_name: string
+      row_label: string
+      position: number
+      released_at: string
+    }>
+    return rows.map((row) => ({
+      seatId: row.seat_id,
+      zoneName: row.zone_name,
+      rowLabel: row.row_label,
+      position: row.position,
+      releasedAt: row.released_at,
+    }))
+  },
+
   async loadNormas() {
     const { data, error } = await db().rpc('normas_publicas')
     if (error) fail(error)
