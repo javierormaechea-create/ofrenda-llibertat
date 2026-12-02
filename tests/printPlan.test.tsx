@@ -132,4 +132,22 @@ describe('Imprimir el plano', () => {
     pintar()
     expect(screen.getByText('Familia de la Fallera Mayor')).toBeTruthy()
   })
+
+  it('descarta las zonas de la edición anterior y las imprime todas', () => {
+    // Al preparar el año que viene las zonas se recrean con otros ids: la
+    // selección guardada ya no coincide con ninguna.
+    localStorage.setItem(
+      'ofrenda-impresion-v1',
+      JSON.stringify({ zones: ['zona-vieja-infantil', 'zona-vieja-familias'] }),
+    )
+
+    pintar()
+
+    const nombres = cabeceras()
+    expect(nombres).toContain('Infantil')
+    expect(nombres).toContain('Familias')
+    expect(screen.queryByText('No hay nada que imprimir con estas opciones.')).toBeNull()
+    // Los ids que ya no existen no se vuelven a guardar.
+    expect(JSON.parse(localStorage.getItem('ofrenda-impresion-v1') ?? '{}').zones).toEqual([])
+  })
 })

@@ -50,6 +50,13 @@ function savePrintOptions(options: PrintOptions) {
 
 type Sheet = { zone: PlanZone; rows: PlanZone['rows']; page: number; pages: number }
 
+// Las zonas se guardan por id y al preparar la edición del año que viene los ids
+// cambian: una selección de la edición anterior no debe dejar la impresión vacía.
+export function zonasVigentes(plan: Plan, seleccion: string[]): string[] {
+  const ids = new Set(plan.zones.map((zone) => zone.id))
+  return seleccion.filter((id) => ids.has(id))
+}
+
 function sheetsFor(plan: Plan, options: PrintOptions): Sheet[] {
   const zonas = plan.zones.filter(
     (zone) => options.zones.length === 0 || options.zones.includes(zone.id),
@@ -79,7 +86,10 @@ function hoy(): string {
 }
 
 export function PrintPlan({ plan, onClose }: { plan: Plan; onClose: () => void }) {
-  const [options, setOptions] = useState<PrintOptions>(readPrintOptions)
+  const [options, setOptions] = useState<PrintOptions>(() => {
+    const guardadas = readPrintOptions()
+    return { ...guardadas, zones: zonasVigentes(plan, guardadas.zones) }
+  })
 
   // Mientras esta vista está abierta, al imprimir se oculta la aplicación y
   // sale solo el cuadernillo.
@@ -116,7 +126,7 @@ export function PrintPlan({ plan, onClose }: { plan: Plan; onClose: () => void }
   const toggleZone = (id: string) => {
     setOptions((current) => {
       const todas = plan.zones.map((zone) => zone.id)
-      const marcadas = current.zones.length === 0 ? todas : current.zones
+      const marcadas = current.zones.length === 0 ? todas : zonasVigentes(plan, current.zones)
       const next = marcadas.includes(id)
         ? marcadas.filter((zoneId) => zoneId !== id)
         : [...marcadas, id]
