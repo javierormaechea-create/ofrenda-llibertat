@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { BackendError, describeError } from '../lib/backend'
 import type { Person, Plan, PlanSeat } from '../lib/types'
@@ -84,6 +84,39 @@ export function PlanPage({
       ),
     [plan],
   )
+
+  // Las normas, en el mismo sitio y con los números de la edición en curso.
+  const rules: ReactNode[] = [
+    plan.isAdmin ? (
+      <>
+        La comisión apunta <strong>sin tope</strong> de plazas por inscripción.
+      </>
+    ) : (
+      <>
+        Hasta <strong>{max} plazas por inscripción</strong>. Si sois más, habla con la comisión.
+      </>
+    ),
+    ...(plan.edition.sameZoneRule
+      ? [
+          <>
+            Todas las plazas de una inscripción, de la <strong>misma zona</strong>: Infantil,
+            Familias, Mujeres u Hombres.
+          </>,
+        ]
+      : []),
+    <>
+      Las plazas quedan <strong>retenidas 10 minutos</strong> mientras rellenas los datos; si se
+      agota el tiempo, se liberan solas.
+    </>,
+    <>
+      Al confirmar, las plazas y los nombres solo los cambia la comisión. Tú puedes{' '}
+      <strong>liberar plazas</strong> desde «Mi inscripción».
+    </>,
+    <>
+      Cada plaza ocupada dice <strong>quién la reserva</strong> al tocarla, y la lista completa
+      está en «Quién está apuntado».
+    </>,
+  ]
 
   const zoneTabs = plan.zones.map((zone) => {
     const seats = zone.rows.flatMap((row) => row.seats)
@@ -306,8 +339,7 @@ export function PlanPage({
                   ),
                 0,
               )}{' '}
-              plazas libres ·{' '}
-              {plan.isAdmin ? 'apuntas sin tope (administración)' : `máximo ${max} por inscripción`}
+              plazas libres
             </p>
           </div>
           <span
@@ -320,6 +352,28 @@ export function PlanPage({
             {plan.edition.status === 'open' ? 'Inscripciones abiertas' : 'Inscripciones cerradas'}
           </span>
         </div>
+
+        <section
+          aria-labelledby="normas"
+          className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-sm"
+        >
+          <h3
+            id="normas"
+            className="text-sm font-bold tracking-wide text-amber-900 uppercase"
+          >
+            Normas de la Ofrenda
+          </h3>
+          <ol className="mt-2 grid gap-2 text-sm leading-relaxed text-amber-950 sm:grid-cols-2">
+            {rules.map((rule, index) => (
+              <li key={index} className="flex gap-2">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#8a1c2b] text-[11px] font-bold text-white">
+                  {index + 1}
+                </span>
+                <span>{rule}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
 
         {zoneTabs.length > 1 && (
           <div className="mb-3 flex gap-2 overflow-x-auto pb-1">

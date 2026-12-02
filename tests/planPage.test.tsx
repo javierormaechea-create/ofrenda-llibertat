@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PlanPage } from '../src/plano/PlanPage'
 import { AuthContext, type AuthState } from '../src/auth/AuthContext'
@@ -125,6 +125,14 @@ describe('Plano', () => {
     // nombres quedarían descuadrados y la confirmación fallaría.
     expect(screen.queryByRole('button', { name: 'Infantil, Fila 1, plaza 2, libre' })).toBeNull()
     expect(screen.getByRole('button', { name: /Anterior|Volver/ })).toBeTruthy()
+  })
+
+  it('enseña las normas con los números de la edición', () => {
+    pintar()
+    const normas = within(screen.getByRole('region', { name: 'Normas de la Ofrenda' }))
+    expect(normas.getByText(/Hasta/).textContent).toContain('5 plazas por inscripción')
+    expect(normas.getByText(/misma zona/)).toBeTruthy()
+    expect(normas.getByText(/retenidas 10 minutos/)).toBeTruthy()
   })
 
   it('deja ver quién ha reservado, con su nombre y su plaza', async () => {
