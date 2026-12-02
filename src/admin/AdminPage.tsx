@@ -618,7 +618,7 @@ export function AdminPage({
                       </span>
                     </td>
                     <td className="py-2 text-right">
-                      <div className="flex justify-end gap-3">
+                      <div className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
                         <button
                           type="button"
                           disabled={busy || me?.id === user.id}
