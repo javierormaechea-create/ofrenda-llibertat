@@ -230,6 +230,89 @@ describe('Plano', () => {
     expect(aviso.textContent).toContain('Patry Yosima')
   })
 
+  it('busca en quién está apuntado y lleva el plano a la butaca que se toca', async () => {
+    const conGente: Plan = {
+      ...plan,
+      zones: [
+        {
+          ...plan.zones[0],
+          rows: plan.zones[0].rows.map((row, index) =>
+            index === 0
+              ? {
+                  ...row,
+                  seats: row.seats.map((seat, position) =>
+                    position === 0
+                      ? { ...seat, participantId: 'p1', name: 'Patry Yosima' }
+                      : seat,
+                  ),
+                }
+              : row,
+          ),
+        },
+        {
+          ...plan.zones[1],
+          rows: plan.zones[1].rows.map((row, index) =>
+            index === 1
+              ? {
+                  ...row,
+                  seats: row.seats.map((seat, position) =>
+                    position === 1
+                      ? { ...seat, participantId: 'p2', name: 'José Pérez' }
+                      : seat,
+                  ),
+                }
+              : row,
+          ),
+        },
+      ],
+    }
+    render(
+      <AuthContext.Provider value={estado()}>
+        <PlanPage plan={conGente} onRefresh={async () => {}} />
+      </AuthContext.Provider>,
+    )
+
+    const buscar = screen.getByLabelText('Buscar en quién está apuntado')
+
+    // Sin acentos y sin mayúsculas: «perez» encuentra «Pérez».
+    fireEvent.change(buscar, { target: { value: 'perez' } })
+    expect(screen.getByText('José Pérez')).toBeTruthy()
+    expect(screen.queryByText('Patry Yosima')).toBeNull()
+    expect(screen.getByText('1 de 2')).toBeTruthy()
+
+    // Y por plaza, no solo por nombre.
+    fireEvent.change(buscar, { target: { value: 'Fila 1' } })
+    expect(screen.getByText('Patry Yosima')).toBeTruthy()
+    expect(screen.queryByText('José Pérez')).toBeNull()
+
+    fireEvent.change(buscar, { target: { value: 'zzz' } })
+    expect(screen.getByText('Nadie coincide con «zzz».')).toBeTruthy()
+
+    fireEvent.change(buscar, { target: { value: 'José' } })
+    const resultado = screen.getByRole('button', {
+      name: 'Ver en el plano José Pérez, Familias Fila 2 plaza 2',
+    })
+    fireEvent.click(resultado)
+
+    // La butaca queda rodeada y es la de esa persona, en su zona.
+    const anillo = document.querySelector('[data-highlight]')
+    expect(anillo?.parentElement?.getAttribute('aria-label')).toBe(
+      'Familias, Fila 2, plaza 2, ocupada por José Pérez',
+    )
+    expect(document.querySelectorAll('[data-highlight]')).toHaveLength(1)
+    expect(resultado.getAttribute('aria-pressed')).toBe('true')
+
+    // Se cambia a la zona de esa plaza y el aviso dice quién es.
+    expect(
+      screen.getByRole('button', { name: 'Familias, Fila 2, plaza 2, ocupada por José Pérez' }),
+    ).toBeTruthy()
+    expect(
+      screen.queryByRole('button', { name: 'Infantil, Fila 1, plaza 1, ocupada por Patry Yosima' }),
+    ).toBeNull()
+    const aviso = await screen.findByRole('status')
+    expect(aviso.textContent).toContain('José Pérez')
+  })
+
   it('escribe la plaza igual en el resumen y en los datos', () => {
     pintar()
     fireEvent.click(screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, libre' }))

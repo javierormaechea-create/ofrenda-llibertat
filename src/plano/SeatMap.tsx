@@ -59,9 +59,18 @@ type Props = {
   onSeatClick: (seat: PlanSeat) => void
   /** En los pasos de datos y revisión el plano solo informa: no se toca. */
   interactive?: boolean
+  /** Plaza que viene marcada desde «Quién está apuntado»: se rodea. */
+  highlight?: string | null
 }
 
-export function SeatMap({ plan, userId, selected, onSeatClick, interactive = true }: Props) {
+export function SeatMap({
+  plan,
+  userId,
+  selected,
+  onSeatClick,
+  interactive = true,
+  highlight = null,
+}: Props) {
   const [zoom, setZoom] = useState(1)
   const [boxWidth, setBoxWidth] = useState(0)
   const observer = useRef<ResizeObserver | null>(null)
@@ -235,6 +244,19 @@ export function SeatMap({ plan, userId, selected, onSeatClick, interactive = tru
                           }
                         >
                           <title>{ariaLabel(seat, state)}</title>
+                          {highlight === seat.seatId && (
+                            <rect
+                              data-highlight="true"
+                              x={x - 3}
+                              y={y - 3}
+                              width={layout.seatW + 6}
+                              height={layout.seatH + 6}
+                              rx={9}
+                              fill="none"
+                              stroke="#8a1c2b"
+                              strokeWidth={3}
+                            />
+                          )}
                           <rect
                             x={x}
                             y={y}

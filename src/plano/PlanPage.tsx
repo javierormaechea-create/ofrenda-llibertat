@@ -43,8 +43,12 @@ export function PlanPage({
   const [assisted, setAssisted] = useState(false)
   const [key, setKey] = useState(() => crypto.randomUUID())
   const [pickedZone, setPickedZone] = useState<string | null>(null)
+  // Buscador de «Quién está apuntado» y plaza que se resalta al tocarla.
+  const [busca, setBusca] = useState('')
+  const [resaltada, setResaltada] = useState<string | null>(null)
   const hasHold = useRef(false)
   const panelRef = useRef<HTMLElement>(null)
+  const mapaRef = useRef<HTMLElement>(null)
 
   const max = plan.edition.maxPerUser
   // La comisión apunta grupos enteros; el fallero sigue con su tope.
@@ -75,6 +79,7 @@ export function PlanPage({
             .filter((seat) => seat.participantId)
             .map((seat) => ({
               seatId: seat.seatId,
+              zoneId: zone.id,
               zoneName: zone.name,
               rowLabel: row.label,
               position: seat.position,
@@ -117,6 +122,31 @@ export function PlanPage({
       está en «Quién está apuntado».
     </>,
   ]
+
+  // Buscar sin acentos ni mayúsculas: «perez» encuentra «Pérez».
+  const visibles = useMemo(() => {
+    const limpia = (texto: string) =>
+      texto
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+    const q = limpia(busca.trim())
+    if (!q) return occupied
+    return occupied.filter((seat) =>
+      limpia(
+        `${seat.name ?? ''} ${seat.zoneName} ${seat.rowLabel} plaza ${seat.position}`,
+      ).includes(q),
+    )
+  }, [occupied, busca])
+
+  /** Lleva el plano a esa butaca y la deja marcada. */
+  function verEnElPlano(seat: (typeof occupied)[number]) {
+    setResaltada(seat.seatId)
+    setPickedZone(seat.zoneId)
+    const completa = findSeat(plan, seat.seatId)
+    if (completa) setDetail(completa)
+    window.setTimeout(() => mapaRef.current?.scrollIntoView?.({ block: 'start' }), 80)
+  }
 
   const zoneTabs = plan.zones.map((zone) => {
     const seats = zone.rows.flatMap((row) => row.seats)
@@ -178,6 +208,8 @@ export function PlanPage({
 
   function toggle(seat: PlanSeat) {
     setError('')
+    // Tocar el plano manda: se quita el resaltado de la lista.
+    setResaltada(null)
     // Con los datos empezados el plano no es interactivo: no hay forma de que
     // la selección y los nombres se descuadren.
     const state = seatState(seat, selected, user?.id ?? null)
@@ -328,7 +360,7 @@ export function PlanPage({
 
   return (
     <div className="grid gap-6 pb-20 lg:grid-cols-[1fr_360px] lg:pb-0">
-      <section className="min-w-0">
+      <section ref={mapaRef} className="min-w-0 scroll-mt-20">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-xl font-bold text-stone-900">{plan.edition.title}</h2>
@@ -420,6 +452,7 @@ export function PlanPage({
           selected={selected}
           onSeatClick={toggle}
           interactive={step === 'select'}
+          highlight={resaltada}
         />
 
         {detail && (
@@ -680,18 +713,51 @@ export function PlanPage({
               Quién está apuntado ({occupied.length})
             </summary>
             <p className="mt-1 text-xs text-stone-500">
-              Nombre y plaza de cada reserva, en el orden del plano.
+              Escribe un nombre o una plaza y toca el resultado para verlo en el plano.
             </p>
+            <input
+              type="search"
+              value={busca}
+              onChange={(event) => setBusca(event.target.value)}
+              placeholder="Nombre, fila o plaza"
+              aria-label="Buscar en quién está apuntado"
+              className="mt-2 w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm"
+            />
             <ul className="mt-2 max-h-72 divide-y divide-stone-100 overflow-auto text-sm">
-              {occupied.map((seat) => (
-                <li key={seat.seatId} className="py-1.5">
-                  <p className="font-medium leading-snug text-stone-900">{seat.name ?? '—'}</p>
-                  <p className="text-xs text-stone-500">
-                    {seat.zoneName} · {seat.rowLabel} · plaza {seat.position}
-                  </p>
+              {visibles.map((seat) => {
+                const activa = seat.seatId === resaltada
+                return (
+                  <li key={seat.seatId}>
+                    <button
+                      type="button"
+                      onClick={() => verEnElPlano(seat)}
+                      aria-pressed={activa}
+                      aria-label={`Ver en el plano ${seat.name ?? 'esta plaza'}, ${seat.zoneName} ${seat.rowLabel} plaza ${seat.position}`}
+                      className={`-mx-1 w-full rounded px-1 py-1.5 text-left transition ${
+                        activa ? 'bg-amber-100 ring-1 ring-amber-400' : 'hover:bg-stone-50'
+                      }`}
+                    >
+                      <span className="block font-medium leading-snug text-stone-900">
+                        {seat.name ?? '—'}
+                      </span>
+                      <span className="block text-xs text-stone-500">
+                        {seat.zoneName} · {seat.rowLabel} · plaza {seat.position}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+              {visibles.length === 0 && (
+                <li className="py-2 text-sm text-stone-500">
+                  Nadie coincide con «{busca.trim()}».
                 </li>
-              ))}
+              )}
             </ul>
+            {busca.trim() !== '' && visibles.length > 0 && (
+              <p className="mt-1 text-xs text-stone-500">
+                {visibles.length} de {occupied.length}
+              </p>
+            )}
           </details>
         )}
       </aside>
