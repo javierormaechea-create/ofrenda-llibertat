@@ -12,6 +12,7 @@ const { backend } = vi.hoisted(() => ({
     signUp: vi.fn(async () => ({ needsConfirmation: false })),
     signInWithGoogle: vi.fn(async () => {}),
     sendReset: vi.fn(async () => {}),
+    loadNormas: vi.fn(async () => ({ maxPerUser: 5, sameZoneRule: true })),
   },
 }))
 
@@ -34,17 +35,38 @@ describe('Acceso sin correo de la falla configurado', () => {
     expect(backend.sendReset).not.toHaveBeenCalled()
   })
 
-  it('enseña las normas antes de entrar, sin las que atañen a la comisión', () => {
+  it('enseña las normas antes de entrar, sin las que atañen a la comisión', async () => {
     render(<LoginScreen />)
 
     const normas = within(screen.getByRole('region', { name: 'Normas de la Ofrenda' }))
-    expect(normas.getByText(/Hasta/).textContent).toContain('5 plazas por inscripción')
+    expect((await normas.findByText(/Hasta/)).textContent).toContain('5 plazas por inscripción')
     expect(normas.getByText(/misma zona/)).toBeTruthy()
     expect(normas.getByText(/retenidas 10 minutos/)).toBeTruthy()
     expect(normas.getByText(/liberar plazas/)).toBeTruthy()
     // Lo que solo le importa a la comisión no se enseña al fallero.
     expect(normas.queryByText(/La comisión apunta/)).toBeNull()
     expect(normas.queryByText(/sin tope/)).toBeNull()
+  })
+
+  it('lee de la base el tope y la norma de zona en lugar de llevarlos escritos', async () => {
+    backend.loadNormas.mockResolvedValueOnce({ maxPerUser: 6, sameZoneRule: false })
+    render(<LoginScreen />)
+
+    const normas = within(screen.getByRole('region', { name: 'Normas de la Ofrenda' }))
+    expect((await normas.findByText(/Hasta/)).textContent).toContain('6 plazas por inscripción')
+    // Con la norma de una sola zona desactivada, no se anuncia.
+    expect(normas.queryByText(/misma zona/)).toBeNull()
+  })
+
+  it('si no puede leer la edición, no inventa el tope ni la norma de zona', async () => {
+    backend.loadNormas.mockRejectedValueOnce(new Error('sin conexión'))
+    render(<LoginScreen />)
+
+    const normas = within(screen.getByRole('region', { name: 'Normas de la Ofrenda' }))
+    expect(normas.getByText(/retenidas 10 minutos/)).toBeTruthy()
+    await vi.waitFor(() => expect(backend.loadNormas).toHaveBeenCalled())
+    expect(normas.queryByText(/plazas por inscripción/)).toBeNull()
+    expect(normas.queryByText(/misma zona/)).toBeNull()
   })
 
   it('el resto del acceso sigue igual: se entra con email y contraseña', async () => {

@@ -252,6 +252,11 @@ export const demoBackend: Backend = {
     return buildPlan(read())
   },
 
+  async loadNormas() {
+    const { edition } = buildPlan(read())
+    return { maxPerUser: edition.maxPerUser, sameZoneRule: edition.sameZoneRule }
+  },
+
   subscribePlan() {
     return () => undefined
   },

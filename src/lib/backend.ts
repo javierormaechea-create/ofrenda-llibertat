@@ -127,6 +127,8 @@ export type Backend = {
   signOut: () => Promise<void>
   sendReset: (email: string) => Promise<void>
   loadPlan: () => Promise<Plan>
+  /** Tope de plazas y norma de zona de la edición abierta, sin necesidad de cuenta. */
+  loadNormas: () => Promise<{ maxPerUser: number; sameZoneRule: boolean } | null>
   subscribePlan: (onChange: () => void) => () => void
   holdSeats: (seatIds: string[]) => Promise<{ expiresAt: string }>
   releaseHolds: () => Promise<void>

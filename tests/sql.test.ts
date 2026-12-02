@@ -110,6 +110,7 @@ beforeAll(async () => {
   await db.exec(read('supabase/migrations/0009_admin_sin_limite.sql'))
   await db.exec(read('supabase/migrations/0010_quitar_solo_lo_mio.sql'))
   await db.exec(read('supabase/migrations/0011_inscripcion_sin_correo.sql'))
+  await db.exec(read('supabase/migrations/0016_normas_publicas.sql'))
 
   await db.exec(`
     insert into auth.users (id, email, raw_user_meta_data) values
@@ -221,6 +222,20 @@ describe('aislamiento (RLS)', () => {
     await db.exec('set role anon')
     await expectCode(() => db.query('select * from public.participant'), '42501')
     await db.exec('reset role')
+  })
+
+  it('deja leer el tope y la norma de zona sin sesión', async () => {
+    const esperado = await db.query<{ max_per_user: number; same_zone_rule: boolean }>(
+      "select max_per_user, same_zone_rule from public.edition where status = 'open' limit 1",
+    )
+
+    await db.exec('set role anon')
+    const res = await db.query<{ max_per_user: number; same_zone_rule: boolean }>(
+      'select * from public.normas_publicas()',
+    )
+    await db.exec('reset role')
+
+    expect(res.rows).toEqual(esperado.rows)
   })
 
   it('un fallero solo ve su propia inscripción', async () => {

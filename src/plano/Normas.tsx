@@ -4,8 +4,9 @@ import { useState, type ReactNode } from 'react'
 // cuenta) y dentro del plano, con los números de la edición en curso.
 export type NormasDatos = {
   isAdmin: boolean
-  maxPerUser: number
-  sameZoneRule: boolean
+  /** null = aún no se conoce (acceso sin conexión): esa regla no se enseña. */
+  maxPerUser: number | null
+  sameZoneRule: boolean | null
 }
 
 // Lo que atañe a la comisión (cuánta gente puede apuntar de una vez) no se
@@ -16,16 +17,20 @@ export function reglasDeLaOfrenda({
   sameZoneRule,
 }: NormasDatos): ReactNode[] {
   return [
-    isAdmin ? (
-      <>
-        La comisión apunta <strong>sin tope</strong> de plazas por inscripción.
-      </>
-    ) : (
-      <>
-        Hasta <strong>{maxPerUser} plazas por inscripción</strong>. Si sois más, habla con la
-        comisión.
-      </>
-    ),
+    ...(isAdmin
+      ? [
+          <>
+            La comisión apunta <strong>sin tope</strong> de plazas por inscripción.
+          </>,
+        ]
+      : maxPerUser !== null
+        ? [
+            <>
+              Hasta <strong>{maxPerUser} plazas por inscripción</strong>. Si sois más, habla con
+              la comisión.
+            </>,
+          ]
+        : []),
     ...(sameZoneRule
       ? [
           <>
@@ -47,15 +52,6 @@ export function reglasDeLaOfrenda({
       está en «Quién está apuntado».
     </>,
   ]
-}
-
-// En el acceso todavía no hay sesión y la base no deja leer la edición, así que
-// se usan los valores con los que está abierta (comprobados en Supabase: 5
-// plazas y una sola zona). Dentro del plano mandan los números reales.
-export const NORMAS_SIN_SESION: NormasDatos = {
-  isAdmin: false,
-  maxPerUser: 5,
-  sameZoneRule: true,
 }
 
 export function Normas({

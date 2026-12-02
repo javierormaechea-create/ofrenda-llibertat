@@ -225,6 +225,15 @@ export const supabaseBackend: Backend = {
     }
   },
 
+  // Lo llama el acceso sin sesión: la base expone solo estos dos valores.
+  async loadNormas() {
+    const { data, error } = await db().rpc('normas_publicas')
+    if (error) fail(error)
+    const row = ((data ?? []) as Array<{ max_per_user: number; same_zone_rule: boolean }>)[0]
+    if (!row) return null
+    return { maxPerUser: row.max_per_user, sameZoneRule: row.same_zone_rule }
+  },
+
   subscribePlan(onChange) {
     const channel = db()
       .channel('plano')

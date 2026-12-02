@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from './AuthContext'
 import { describeError } from '../lib/backend'
-import { Normas, NORMAS_SIN_SESION } from '../plano/Normas'
+import { Normas } from '../plano/Normas'
 import { Privacidad } from '../legal/Privacidad'
 
 type Mode = 'login' | 'signup'
@@ -22,6 +22,9 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [privacy, setPrivacy] = useState(false)
+  // El tope de plazas y la norma de zona los fija la edición: se leen de la base
+  // y, si no se puede, esas dos reglas no se enseñan antes de inventarlas.
+  const [normas, setNormas] = useState<{ maxPerUser: number; sameZoneRule: boolean } | null>(null)
 
   // Si Google (o Supabase) devuelve un error, vuelve aquí con `?error=…`.
   // Sin esto el fallero aterrizaría en el formulario sin saber qué ha pasado.
@@ -45,6 +48,21 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
       window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash,
     )
   }, [])
+
+  useEffect(() => {
+    let vivo = true
+    void backend
+      .loadNormas()
+      .then((datos) => {
+        if (vivo) setNormas(datos)
+      })
+      .catch(() => {
+        // Sin conexión se siguen viendo las normas que no dependen de la edición.
+      })
+    return () => {
+      vivo = false
+    }
+  }, [backend])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -223,7 +241,14 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
         </div>
 
         {/* Las mismas normas que se ven dentro, también antes de tener cuenta. */}
-        <Normas className="mt-6" datos={NORMAS_SIN_SESION} />
+        <Normas
+          className="mt-6"
+          datos={{
+            isAdmin: false,
+            maxPerUser: normas?.maxPerUser ?? null,
+            sameZoneRule: normas?.sameZoneRule ?? null,
+          }}
+        />
 
         {backend.mode === 'demo' && (
           <div className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
