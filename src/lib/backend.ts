@@ -62,6 +62,11 @@ export function describeError(error: unknown): string {
   if (message.includes('bad_status') || message.includes('bad_role')) {
     return 'Ese valor no es válido. Recarga la página y vuelve a intentarlo.'
   }
+  if (message.includes('edition_exists')) return 'Ya hay una edición de ese año.'
+  if (message.includes('bad_year')) {
+    return 'Ese año no es válido: tiene que estar entre 2000 y 2100.'
+  }
+  if (message.includes('no_edition')) return 'Todavía no hay ninguna edición que copiar.'
   if (message.includes('auth_required')) return 'Tu sesión ha caducado. Vuelve a entrar.'
   if (message.includes('seat_occupied')) {
     return 'Esa plaza está ocupada: mueve antes a quien la ocupa.'
@@ -134,6 +139,8 @@ export type Backend = {
   adminBlockSeat: (seatId: string, blocked: boolean, reason: string) => Promise<void>
   adminCancelInscription: (id: string) => Promise<void>
   adminSetEditionStatus: (status: 'draft' | 'open' | 'closed') => Promise<void>
+  /** Cierra la edición en curso y crea la del año pedido con el mismo plano. */
+  adminPrepareNextEdition: (year: number) => Promise<void>
   adminListInscriptions: () => Promise<AdminInscription[]>
   /** Inscripción de la comisión para alguien sin cuenta ni correo. */
   adminCreateAssisted: (seatIds: string[], people: Person[], key: string) => Promise<{ code: string }>

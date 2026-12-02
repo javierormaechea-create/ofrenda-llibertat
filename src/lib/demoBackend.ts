@@ -30,6 +30,7 @@ type DemoState = {
   disabled: string[]
   roles: Record<string, 'fallero' | 'admin'>
   sequence: number
+  editionYear: number
 }
 
 // Norma de la ofrenda: filas de 5 (750 plazas en total).
@@ -56,6 +57,7 @@ const emptyState = (): DemoState => ({
   disabled: [],
   roles: {},
   sequence: 0,
+  editionYear: 2027,
 })
 
 function read(): DemoState {
@@ -137,9 +139,9 @@ function buildPlan(state: DemoState): Plan {
 
   return {
     edition: {
-      id: 'edicion-2027',
-      year: 2027,
-      title: 'Ofrenda de Flores 2027',
+      id: `edicion-${state.editionYear}`,
+      year: state.editionYear,
+      title: `Ofrenda de Flores ${state.editionYear}`,
       status: 'open',
       maxPerUser: 5,
       sameZoneRule: true,
@@ -524,6 +526,21 @@ export const demoBackend: Backend = {
     if (status !== 'open') {
       throw new BackendError('DEMO', 'En modo demo la edición se mantiene abierta.')
     }
+  },
+
+  async adminPrepareNextEdition(year) {
+    const state = read()
+    if (!Number.isInteger(year) || year <= state.editionYear) {
+      throw new BackendError('LL422', 'El año nuevo tiene que ser posterior al actual.')
+    }
+    // Edición nueva: el mismo plano, todas las plazas libres y sin inscripciones.
+    state.editionYear = year
+    state.taken = {}
+    state.blocked = {}
+    state.inscriptions = []
+    state.requests = []
+    state.sequence = 0
+    notify(state)
   },
 
   async adminListInscriptions() {

@@ -217,6 +217,26 @@ export function AdminPage({
           >
             {plan.edition.status === 'open' ? 'Cerrar inscripciones' : 'Reabrir inscripciones'}
           </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              const nextYear = plan.edition.year + 1
+              const ok = window.confirm(
+                `¿Preparar la edición de ${nextYear}?\n\n` +
+                  `Se cerrará la de ${plan.edition.year} y se creará la de ${nextYear} con el mismo ` +
+                  'plano y todas las plazas libres. Las inscripciones de este año se conservan, ' +
+                  'pero dejan de verse en «Mi inscripción».',
+              )
+              if (!ok) return
+              void run(async () => {
+                await backend.adminPrepareNextEdition(nextYear)
+              })
+            }}
+            className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 disabled:opacity-60"
+          >
+            Preparar edición {plan.edition.year + 1}
+          </button>
         </div>
       </header>
 

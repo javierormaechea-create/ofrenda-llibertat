@@ -395,6 +395,11 @@ export const supabaseBackend: Backend = {
     if (error) fail(error)
   },
 
+  async adminPrepareNextEdition(year) {
+    const { error } = await db().rpc('admin_prepare_next_edition', { p_year: year })
+    if (error) fail(error)
+  },
+
   async adminListInscriptions(): Promise<AdminInscription[]> {
     const { data, error } = await db()
       .from('inscription')

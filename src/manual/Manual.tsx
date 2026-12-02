@@ -202,6 +202,16 @@ export function Manual({ onClose }: { onClose: () => void }) {
             a anulada. Para deshacer una inscripción entera, usa <strong>Anular</strong>.
           </p>
 
+          <h3 className="mt-4 font-semibold text-stone-900">La Ofrenda del año que viene</h3>
+          <p className="mt-1">
+            Arriba en el panel, <strong>Preparar edición 2028</strong> cierra la de este año y
+            crea la siguiente con el mismo plano: las cuatro zonas, las 150 filas y las 750
+            plazas, todas libres y abiertas. Las inscripciones de este año no se borran, pero
+            dejan de verse en «Mi inscripción», porque esa pantalla muestra siempre la edición
+            en curso. Después puedes añadir o quitar filas como cualquier otro año, y cerrar o
+            reabrir las inscripciones cuando quieras.
+          </p>
+
           <h3 className="mt-4 font-semibold text-stone-900">Solicitudes, cuentas y datos</h3>
           <ul className="mt-1 list-disc space-y-1.5 pl-5">
             <li>
