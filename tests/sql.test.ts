@@ -118,6 +118,7 @@ beforeAll(async () => {
   await db.exec(read('supabase/migrations/0017_auditoria.sql'))
   await db.exec(read('supabase/migrations/0018_bolsa_liberadas.sql'))
   await db.exec(read('supabase/migrations/0019_auditoria_plazas.sql'))
+  await db.exec(read('supabase/migrations/0020_auditoria_codigo.sql'))
 
   await db.exec(`
     insert into auth.users (id, email, raw_user_meta_data) values
@@ -1455,5 +1456,89 @@ describe('bolsa de plazas liberadas', () => {
   it('no la puede leer quien no tiene sesión', async () => {
     await db.exec('set role anon')
     await expectCode(() => db.query('select * from public.released_seats()'), '42501')
+  })
+})
+
+describe('auditoría por código de resguardo', () => {
+  // Una cuenta propia: las demás ya tienen su inscripción de otros bloques y
+  // solo se puede confirmar una por cuenta.
+  const E = '55555555-5555-4555-8555-555555555555'
+
+  it('con el código se reconstruye apuntar, mover, liberar y anular', async () => {
+    await db.exec('reset role')
+    await db.query(
+      `insert into auth.users (id, email, raw_user_meta_data)
+       values ($1, 'codigo@falla.test', '{"full_name":"Eva Código"}'::jsonb)
+       on conflict (id) do nothing`,
+      [E],
+    )
+    await as(E)
+    await db.query('select public.release_my_holds()')
+
+    const libres = (
+      await db.query<{ id: string }>(
+        `select s.id from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+          where z.slug = 'mujeres' and not s.blocked
+            and not exists (select 1 from public.participant p where p.seat_id = s.id)
+          order by r.sort_order, s.position
+          limit 3`,
+      )
+    ).rows.map((row) => row.id)
+    expect(libres).toHaveLength(3)
+
+    await hold([libres[0], libres[1]])
+    const alta = await confirm(
+      [libres[0], libres[1]],
+      crypto.randomUUID(),
+      people([libres[0], libres[1]], 'Código'),
+    )
+    const inscripcion = alta.rows[0].inscription_id
+    const codigo = alta.rows[0].code
+    expect(codigo).toMatch(/^LLI-2027-\d{4}$/)
+
+    const gente = (
+      await db.query<{ id: string }>(
+        'select id from public.participant where inscription_id = $1 order by seat_id',
+        [inscripcion],
+      )
+    ).rows.map((row) => row.id)
+    expect(gente).toHaveLength(2)
+
+    // La comisión mueve a una persona, quita a la otra y anula la inscripción.
+    await as(A)
+    await db.query('select public.admin_move_participant($1::uuid, $2::uuid)', [
+      gente[1],
+      libres[2],
+    ])
+    await db.query('select public.admin_remove_participant($1::uuid)', [gente[0]])
+    await db.query('select public.admin_cancel_inscription($1::uuid)', [inscripcion])
+
+    const filas = await db.query<{ action: string; entity: string; entity_id: string }>(
+      'select action, entity, entity_id from public.admin_list_audit(null, null, $1)',
+      // En minúsculas y con un espacio de más: el código se reconoce igual.
+      [` ${codigo.toLowerCase()} `],
+    )
+
+    // Lo más reciente primero: anular, liberar, mover y apuntar.
+    expect(filas.rows.map((row) => row.action)).toEqual([
+      'inscription.cancel',
+      'participant.remove',
+      'participant.move',
+      'inscription.create',
+    ])
+
+    // Todas las filas son de esta inscripción y de sus personas, no de otra.
+    for (const fila of filas.rows) {
+      if (fila.entity === 'inscription') expect(fila.entity_id).toBe(inscripcion)
+      else expect(gente).toContain(fila.entity_id)
+    }
+
+    const ajeno = await db.query(
+      'select id from public.admin_list_audit(null, null, $1)',
+      ['LLI-2027-9999'],
+    )
+    expect(ajeno.rows).toHaveLength(0)
   })
 })
