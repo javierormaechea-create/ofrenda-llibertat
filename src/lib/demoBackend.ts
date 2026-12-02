@@ -655,6 +655,35 @@ export const demoBackend: Backend = {
     notify(state)
   },
 
+  async adminDeleteUser(userId) {
+    const state = read()
+    const me = currentUser(state)
+    const user = state.users.find((u) => u.id === userId)
+    if (!user) throw new BackendError('LL422', describeError({ message: 'user_not_found' }))
+    if (user.id === me?.id) {
+      throw new BackendError('LL422', describeError({ message: 'self_delete' }))
+    }
+    const roleOf = (email: string) =>
+      state.roles[email] ?? (email === 'admin@falla.test' ? 'admin' : 'fallero')
+    const admins = state.users.filter(
+      (u) => roleOf(u.email) === 'admin' && !state.disabled.includes(u.email),
+    )
+    if (roleOf(user.email) === 'admin' && admins.length <= 1) {
+      throw new BackendError('LL422', describeError({ message: 'last_admin' }))
+    }
+
+    // Su inscripción se va y sus plazas quedan libres.
+    for (const inscription of state.inscriptions.filter((i) => i.userEmail === user.email)) {
+      for (const person of inscription.people) delete state.taken[person.seatId]
+    }
+    state.inscriptions = state.inscriptions.filter((i) => i.userEmail !== user.email)
+    state.requests = state.requests.filter((r) => r.userEmail !== user.email)
+    state.users = state.users.filter((u) => u.id !== userId)
+    delete state.roles[user.email]
+    state.disabled = state.disabled.filter((email) => email !== user.email)
+    notify(state)
+  },
+
   async adminListRequests() {
     return read().requests
   },

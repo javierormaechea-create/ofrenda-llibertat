@@ -564,6 +564,7 @@ export function AdminPage({
           <h3 className="mb-1 font-semibold text-stone-900">Cuentas</h3>
           <p className="mb-3 text-sm text-stone-600">
             Desactivar una cuenta le impide reservar y confirmar, pero no borra su inscripción.
+          «Eliminar» borra la cuenta y sus datos personales, y no se puede deshacer.
           </p>
 
           <div className="overflow-x-auto">
@@ -617,21 +618,49 @@ export function AdminPage({
                       </span>
                     </td>
                     <td className="py-2 text-right">
-                      <button
-                        type="button"
-                        disabled={busy || me?.id === user.id}
-                        title={
-                          me?.id === user.id
-                            ? 'No puedes desactivar tu propia cuenta'
-                            : undefined
-                        }
-                        onClick={() =>
-                          void run(() => backend.adminSetUserActive(user.id, !user.isActive))
-                        }
-                        className="text-xs font-medium text-stone-700 underline-offset-2 hover:underline disabled:text-stone-400 disabled:no-underline"
-                      >
-                        {user.isActive ? 'Desactivar' : 'Activar'}
-                      </button>
+                      <div className="flex justify-end gap-3">
+                        <button
+                          type="button"
+                          disabled={busy || me?.id === user.id}
+                          title={
+                            me?.id === user.id
+                              ? 'No puedes desactivar tu propia cuenta'
+                              : undefined
+                          }
+                          onClick={() =>
+                            void run(() => backend.adminSetUserActive(user.id, !user.isActive))
+                          }
+                          className="text-xs font-medium text-stone-700 underline-offset-2 hover:underline disabled:text-stone-400 disabled:no-underline"
+                        >
+                          {user.isActive ? 'Desactivar' : 'Activar'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || me?.id === user.id}
+                          title={
+                            me?.id === user.id
+                              ? 'No puedes eliminar tu propia cuenta'
+                              : undefined
+                          }
+                          onClick={() => {
+                            const inscripcion = user.inscriptionCode
+                              ? ` También se borra su inscripción ${user.inscriptionCode} y sus plazas quedan libres.`
+                              : ''
+                            const ok = window.confirm(
+                              `¿Eliminar la cuenta de ${user.fullName} (${user.email})?\n\n` +
+                                'Se borran la cuenta, su perfil y sus peticiones, y no se puede deshacer.' +
+                                `${inscripcion}\n\n` +
+                                'En la auditoría solo queda la fecha y cuántas inscripciones tenía, sin ' +
+                                'ningún dato personal.',
+                            )
+                            if (!ok) return
+                            void run(() => backend.adminDeleteUser(user.id))
+                          }}
+                          className="text-xs font-medium text-red-700 underline-offset-2 hover:underline disabled:text-stone-400 disabled:no-underline"
+                        >
+                          Eliminar
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

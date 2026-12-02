@@ -73,6 +73,9 @@ export function describeError(error: unknown): string {
   }
   if (message.includes('participant_not_found')) return 'Esa persona ya no está en la inscripción. Recarga la lista.'
   if (message.includes('self_deactivate')) return 'No puedes desactivar tu propia cuenta.'
+  if (message.includes('self_delete')) {
+    return 'No puedes eliminar tu propia cuenta: pídeselo a otra administradora.'
+  }
   if (message.includes('request_closed')) return 'Esa solicitud ya estaba resuelta. Recarga la bandeja.'
   if (message.includes('request_not_found')) return 'Esa solicitud ya no existe.'
   if (message.includes('user_not_found')) return 'Esa cuenta ya no existe.'
@@ -153,6 +156,8 @@ export type Backend = {
   adminListUsers: () => Promise<AdminUser[]>
   adminSetUserRole: (userId: string, role: 'fallero' | 'admin') => Promise<void>
   adminSetUserActive: (userId: string, active: boolean) => Promise<void>
+  /** Borra la cuenta y sus datos; no puede ser la propia ni la última administradora. */
+  adminDeleteUser: (userId: string) => Promise<void>
   adminListRequests: () => Promise<AdminRequest[]>
   adminResolveRequest: (requestId: string, status: 'done' | 'rejected') => Promise<void>
   adminPurge: (apply: boolean) => Promise<PurgeReport[]>

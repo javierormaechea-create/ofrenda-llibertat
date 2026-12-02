@@ -224,6 +224,13 @@ export function Manual({ onClose }: { onClose: () => void }) {
               rol de cada uno.
             </li>
             <li>
+              <strong>Eliminar una cuenta</strong>: para una petición de supresión. Borra la
+              cuenta, su perfil, sus peticiones y sus inscripciones (las plazas quedan libres);
+              en la auditoría solo queda la fecha y cuántas inscripciones tenía, sin nombres ni
+              correos. No se puede eliminar la propia cuenta ni dejar la comisión sin ninguna
+              administradora activa, y no se puede deshacer.
+            </li>
+            <li>
               <strong>Exportar CSV</strong>: listado por plazas para imprimir o para la Junta.
             </li>
             <li>
