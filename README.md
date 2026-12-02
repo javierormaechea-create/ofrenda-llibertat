@@ -2,6 +2,13 @@
 
 Plataforma privada para repartir las plazas de las filas de la Ofrenda con un plano interactivo que se ve por zonas (una pestaña por zona) y, en el móvil, con una barra fija que resume la selección y permite continuar sin volver a subir. Los falleros eligen butaca, inscriben hasta cinco personas de su familia y confirman dos veces. La administración diseña las filas, reubica y corrige nombres, atiende las solicitudes de cambio, gestiona las cuentas y exporta el listado definitivo. Los administradores apuntan sin el tope de 5 (crean tantas inscripciones como grupos necesiten), mueven a cada persona eligiendo fila y plaza, y pueden quitarla de su puesto sin anular al resto. Un fallero solo puede liberar plazas de su propia inscripción; nunca las de otra cuenta. Hay un manual de uso dentro de la app, accesible desde el acceso y desde la cabecera, que se puede imprimir.
 
+Cuatro cosas que hace ahora la web, además de inscribir:
+
+- **Antes de entrar**, la pantalla de acceso muestra las normas de la Ofrenda con los datos de la edición abierta: tope de plazas por inscripción y regla de una sola zona. Se leen de la base (función pública `normas_publicas()`); si no se pueden leer, esas dos reglas no se enseñan en vez de inventarlas. En el móvil se pliegan para llegar antes al formulario.
+- **«Quién está apuntado»** tiene buscador por nombre, fila o plaza: al tocar un resultado, el plano salta a esa butaca y la deja marcada.
+- **Tocar una plaza ocupada** en el plano abre esa lista con la fila de la persona a la vista y resaltada; si un filtro la ocultaba, se limpia el filtro.
+- **Imprimir plano** descarta las zonas guardadas de la configuración anterior que ya no existen en la edición en curso (por ejemplo, tras preparar el año siguiente); si no queda ninguna, imprime las cuatro.
+
 **Stack:** React + TypeScript + Vite + Tailwind en el navegador, **Supabase** (Postgres, Auth, RLS, Realtime) como única base de datos y **GitHub Pages** para publicar. Sin servidores propios y sin servicios de pago.
 
 ## Cómo se ejecuta
@@ -15,7 +22,7 @@ npm run dev
 Sin credenciales la app arranca en **modo demo**: los datos viven en el navegador y no hace falta ningún servicio. Entra con cualquier email y contraseña; `admin@falla.test` abre el panel de administración. En ese modo un aviso fijo en la parte superior de todas las pantallas (también en el plano) recuerda que las plazas no se comparten entre dispositivos; desaparece solo cuando las variables de Supabase están definidas.
 
 ```bash
-npm test        # 60 pruebas: núcleo contra Postgres real (PGlite) y pantallas clave
+npm test        # 112 pruebas: núcleo contra Postgres real (PGlite), pantallas clave y manual
 npm run build   # typecheck + build de producción
 ```
 

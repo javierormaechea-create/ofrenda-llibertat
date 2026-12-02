@@ -41,6 +41,17 @@ export function Manual({ onClose }: { onClose: () => void }) {
         </section>
 
         <section>
+          <h2 className="text-lg font-bold text-stone-900">Antes de entrar: las normas</h2>
+          <p className="mt-2">
+            La pantalla de acceso enseña las normas de la Ofrenda <strong>antes de tener
+            cuenta</strong>, con los datos de la edición que está abierta: cuántas plazas puede
+            coger cada inscripción y si todas tienen que ser de la misma zona. Esos dos valores se
+            leen de la base; si no se pueden leer, se ven el resto de normas y no se inventan. En
+            el móvil se pueden plegar con <strong>Ocultar</strong> para llegar antes al formulario.
+          </p>
+        </section>
+
+        <section>
           <h2 className="text-lg font-bold text-stone-900">1. Crear la cuenta</h2>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5">
             <li>
@@ -75,9 +86,17 @@ export function Manual({ onClose }: { onClose: () => void }) {
               junta, elige plazas consecutivas de la misma fila.
             </li>
             <li>
-              El máximo habitual es de <strong>5 plazas por inscripción</strong>. Si sois más,
-              habla con la comisión: puede apuntar al resto en una inscripción aparte. No se
-              añaden personas a tu inscripción una vez confirmada.
+              Abre <strong>«Quién está apuntado»</strong> y busca por nombre, fila o plaza: al
+              tocar un resultado, el plano salta a esa butaca y la deja marcada.
+            </li>
+            <li>
+              Si tocas una <strong>plaza ocupada</strong>, se abre esa lista con la fila de esa
+              persona a la vista y resaltada (si un filtro la ocultaba, se quita el filtro).
+            </li>
+            <li>
+              El tope lo fija la edición, habitualmente <strong>5 plazas por inscripción</strong>.
+              Si sois más, habla con la comisión: puede apuntar al resto en una inscripción
+              aparte. No se añaden personas a tu inscripción una vez confirmada.
             </li>
             <li>
               Si no tienes correo electrónico, pide a la comisión que te apunte: te entregará un
@@ -241,7 +260,9 @@ export function Manual({ onClose }: { onClose: () => void }) {
               <strong>Imprimir plano</strong>: abre un cuadernillo A4 dividido por zonas, con el
               nombre de quien ocupa cada plaza. Antes de imprimir se elige qué zonas entran, si
               salen los nombres, A4 vertical u horizontal y cuántas filas por hoja (menos filas,
-              letra más grande); se recuerda para la próxima vez.
+              letra más grande); se recuerda para la próxima vez. Las zonas guardadas que ya no
+              existen en la edición en curso se descartan: si no queda ninguna, se imprimen
+              todas.
             </li>
             <li>
               <strong>Exportar CSV</strong>: listado por plazas para imprimir o para la Junta.
