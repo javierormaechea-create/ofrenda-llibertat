@@ -7,6 +7,8 @@ import type {
   AdminInscription,
   AdminRequest,
   AdminUser,
+  AuditEntry,
+  AuditFiltros,
   AuthUser,
   MyInscription,
   Plan,
@@ -33,6 +35,9 @@ type DemoState = {
   editionYear: number
   /** Filas apartadas para las familias de honor: plaza → para quién. */
   reserved: Record<string, string>
+  /** Rastro de lo que se hace en la demo, como el de la base real. */
+  audit: AuditEntry[]
+  auditSequence: number
 }
 
 // Norma de la ofrenda: filas de 5 (750 plazas en total).
@@ -61,6 +66,8 @@ const emptyState = (): DemoState => ({
   sequence: 0,
   editionYear: 2027,
   reserved: {},
+  audit: [],
+  auditSequence: 0,
 })
 
 function read(): DemoState {
@@ -163,6 +170,116 @@ function notify(state: DemoState) {
   write(state)
   const user = currentUser(state)
   listeners.forEach((listener) => listener(user))
+}
+
+/** Anota un movimiento con quien lo hizo, como `log_audit` en la base. */
+function logAudit(
+  state: DemoState,
+  action: string,
+  entity: string,
+  entityId: string,
+  before: unknown,
+  after: unknown,
+) {
+  const me = currentUser(state)
+  state.auditSequence += 1
+  state.audit.unshift({
+    id: state.auditSequence,
+    createdAt: new Date().toISOString(),
+    action,
+    entity,
+    entityId,
+    actorName: me?.fullName ?? null,
+    actorEmail: me?.email ?? null,
+    before,
+    after,
+  })
+}
+
+const sinAcentos = (texto: string) =>
+  texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+
+/** El día de Valencia de una fecha, como AAAA-MM-DD, igual que los filtros. */
+function diaDeValencia(iso: string) {
+  const partes = new Intl.DateTimeFormat('es-ES', {
+    timeZone: 'Europe/Madrid',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(iso))
+  const valor = (tipo: string) => partes.find((parte) => parte.type === tipo)?.value ?? ''
+  return `${valor('year')}-${valor('month')}-${valor('day')}`
+}
+
+/** Las plazas citadas en el antes o el después, sueltas (`seat`) o en lista (`seats`). */
+function asientosEn(valor: unknown): string[] {
+  if (Array.isArray(valor)) return valor.flatMap(asientosEn)
+  if (!valor || typeof valor !== 'object') return []
+  return Object.entries(valor as Record<string, unknown>).flatMap(([clave, contenido]) => {
+    if (clave === 'seat') return typeof contenido === 'string' ? [contenido] : []
+    if (clave === 'seats') {
+      return Array.isArray(contenido)
+        ? contenido.filter((id): id is string => typeof id === 'string')
+        : []
+    }
+    return asientosEn(contenido)
+  })
+}
+
+/** «Infantil Fila 1 plaza 3», la etiqueta que se ve en el plano. */
+function etiquetaDePlaza(id: string) {
+  const [, slug, fila, plaza] = id.split('-')
+  const zona = ZONE_DEFS.find((z) => z.slug === slug)
+  return zona && fila && plaza ? `${zona.name} Fila ${fila} plaza ${plaza}` : ''
+}
+
+/** Los mismos filtros que `admin_list_audit`: fechas de Valencia y texto sin acentos. */
+function filtrarAuditoria(
+  entradas: AuditEntry[],
+  inscripciones: AdminInscription[],
+  filtros: AuditFiltros | undefined,
+): AuditEntry[] {
+  const desde = filtros?.desde ?? ''
+  const hasta = filtros?.hasta ?? ''
+  const texto = sinAcentos((filtros?.texto ?? '').trim())
+  const codigo = (filtros?.texto ?? '').replace(/\s+/g, '').toUpperCase()
+  const buscada = /^LLI-[0-9]{4}-[0-9]{4}$/.test(codigo)
+    ? inscripciones.find((inscripcion) => inscripcion.code.toUpperCase() === codigo)
+    : undefined
+  const limite = Math.min(Math.max(filtros?.limite ?? 200, 1), 500)
+
+  return entradas
+    .filter((entrada) => {
+      const dia = diaDeValencia(entrada.createdAt)
+      if ((desde && dia < desde) || (hasta && dia > hasta)) return false
+      if (!texto) return true
+      const plazas = [...new Set([...asientosEn(entrada.before), ...asientosEn(entrada.after)])]
+        .map(etiquetaDePlaza)
+        .join(' ')
+      const pajar = sinAcentos(
+        [
+          entrada.actorName,
+          entrada.actorEmail,
+          entrada.entityId,
+          plazas,
+          JSON.stringify(entrada.before),
+          JSON.stringify(entrada.after),
+        ].join(' '),
+      )
+      if (pajar.includes(texto)) return true
+      // El resguardo: todo lo de esa inscripción, aunque la fila solo lleve identificadores.
+      if (!buscada) return false
+      return (
+        entrada.entityId === buscada.id ||
+        JSON.stringify(entrada.before).includes(buscada.id) ||
+        JSON.stringify(entrada.after).includes(buscada.id)
+      )
+    })
+    .sort((a, b) => (a.createdAt === b.createdAt ? b.id - a.id : a.createdAt < b.createdAt ? 1 : -1))
+    .slice(0, limite)
 }
 
 export const demoBackend: Backend = {
@@ -340,6 +457,11 @@ export const demoBackend: Backend = {
         participantId: `p-${person.seatId}`,
       }
     }
+    // Como `log_audit` en la base: las plazas y el código, nada que el plano ya diga.
+    logAudit(state, 'inscription.create', 'inscription', inscription.id, null, {
+      seats: people.map((person) => person.seatId),
+      code: inscription.code,
+    })
     notify(state)
     return { code: inscription.code }
   },
@@ -387,6 +509,11 @@ export const demoBackend: Backend = {
         participantId: `p-${person.seatId}`,
       }
     }
+    logAudit(state, 'inscription.create_assisted', 'inscription', inscription.id, null, {
+      seats: people.map((person) => person.seatId),
+      code: inscription.code,
+      holder: holderName,
+    })
     notify(state)
     return { code: inscription.code }
   },
@@ -439,6 +566,14 @@ export const demoBackend: Backend = {
     delete state.taken[person.seatId]
     inscription.people = inscription.people.filter((p) => p.id !== participantId)
     if (inscription.people.length === 0) inscription.status = 'cancelled'
+    logAudit(
+      state,
+      'participant.remove_self',
+      'participant',
+      participantId,
+      { seat: person.seatId, inscription: inscription.id },
+      { left: inscription.people.length },
+    )
     notify(state)
   },
 
@@ -556,10 +691,14 @@ export const demoBackend: Backend = {
     const state = read()
     const target = state.inscriptions.find((i) => i.id === id)
     if (!target) throw new BackendError('LL422', 'Inscripción no encontrada.')
+    const gente = target.people.map((person) => ({ name: person.name, seat: person.seatId }))
     target.status = 'cancelled'
     for (const [seat, occupant] of Object.entries(state.taken)) {
       if (occupant.email === target.userEmail) delete state.taken[seat]
     }
+    logAudit(state, 'inscription.cancel', 'inscription', target.id, gente, {
+      status: 'cancelled',
+    })
     notify(state)
   },
 
@@ -581,6 +720,8 @@ export const demoBackend: Backend = {
     state.inscriptions = []
     state.requests = []
     state.sequence = 0
+    state.audit = []
+    state.auditSequence = 0
     notify(state)
   },
 
@@ -606,10 +747,19 @@ export const demoBackend: Backend = {
     if (seat.split('-')[1] !== person.seatId.split('-')[1]) {
       throw new BackendError('LL422', describeError({ message: 'cross_zone' }))
     }
+    const antes = person.seatId
     delete state.taken[person.seatId]
     state.taken[seat] = { name: person.name, email: inscription.userEmail, participantId }
     person.seatId = seat
     person.seatLabel = seatLabel(seat)
+    logAudit(
+      state,
+      'participant.move',
+      'participant',
+      participantId,
+      { name: person.name, seat: antes, inscription: inscription.id },
+      { seat, inscription: inscription.id },
+    )
     notify(state)
   },
 
@@ -625,6 +775,14 @@ export const demoBackend: Backend = {
     delete state.taken[person.seatId]
     inscription.people = inscription.people.filter((p) => p.id !== participantId)
     if (inscription.people.length === 0) inscription.status = 'cancelled'
+    logAudit(
+      state,
+      'participant.remove',
+      'participant',
+      participantId,
+      { name: person.name, seat: person.seatId, inscription: inscription.id },
+      { left: inscription.people.length },
+    )
     notify(state)
   },
 
@@ -643,12 +801,24 @@ export const demoBackend: Backend = {
     if (!firstName || !lastName1) {
       throw new BackendError('LL422', describeError({ message: 'bad_name' }))
     }
+    const antes = {
+      first: person.firstName,
+      last1: person.lastName1,
+      last2: person.lastName2,
+      inscription: inscription.id,
+    }
     person.firstName = firstName
     person.lastName1 = lastName1
     person.lastName2 = lastName2
     person.name = [firstName, lastName1, lastName2].filter(Boolean).join(' ')
     const occupant = state.taken[person.seatId]
     if (occupant) occupant.name = person.name
+    logAudit(state, 'participant.rename', 'participant', participantId, antes, {
+      first: firstName,
+      last1: lastName1,
+      last2: lastName2,
+      inscription: inscription.id,
+    })
     notify(state)
   },
 
@@ -729,9 +899,12 @@ export const demoBackend: Backend = {
     return read().requests
   },
 
-  async adminListAudit() {
-    // El modo demostración no guarda rastro: no hay base donde dejarlo.
-    return []
+  async adminListAudit(filtros) {
+    // En demo el rastro vive en localStorage, pero la búsqueda se comporta igual:
+    // fechas de Valencia, texto sin acentos y también el código de resguardo.
+    const state = read()
+    if (!esAdmin(state)) throw new BackendError('LL403', 'forbidden')
+    return filtrarAuditoria(state.audit ?? [], state.inscriptions, filtros)
   },
 
   async adminResolveRequest(requestId, status) {
