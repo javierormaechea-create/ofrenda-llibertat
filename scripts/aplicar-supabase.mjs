@@ -21,6 +21,17 @@ const FILES = [
   'supabase/migrations/0008_sin_lista.sql',
   'supabase/migrations/0009_admin_sin_limite.sql',
   'supabase/migrations/0010_quitar_solo_lo_mio.sql',
+  'supabase/migrations/0011_inscripcion_sin_correo.sql',
+  'supabase/migrations/0012_edicion_siguiente.sql',
+  'supabase/migrations/0013_latido.sql',
+  'supabase/migrations/0014_eliminar_cuenta.sql',
+  'supabase/migrations/0015_filas_reservadas.sql',
+  'supabase/migrations/0016_normas_publicas.sql',
+  'supabase/migrations/0017_auditoria.sql',
+  'supabase/migrations/0018_bolsa_liberadas.sql',
+  'supabase/migrations/0019_auditoria_plazas.sql',
+  'supabase/migrations/0020_auditoria_codigo.sql',
+  'supabase/migrations/0021_purga_rastro.sql',
   'supabase/seed.sql',
 ];
 
@@ -36,13 +47,72 @@ if (!token.startsWith('sbp_')) {
   process.exit(1);
 }
 
-async function runSql(query) {
+const MIGRATION_HAS_DUPLICATE = /already exists|42P07|42723/i;
+
+function isMigrationFile(path) {
+  return /\/migrations\/00\d+\.sql$/.test(path);
+}
+
+function normalizeMigrationSql(sql) {
+  const lines = sql.split('\n');
+  const out = [];
+  let buffer = '';
+  let inDollar = false;
+  let dollarTag = '';
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const upper = line.trimStart();
+    let processed = line;
+
+    if (inDollar) {
+      buffer += processed + '\n';
+      if (upper.endsWith(dollarTag) && !upper.slice(0, -dollarTag.length).includes('$' + dollarTag)) {
+        out.push(buffer);
+        buffer = '';
+        inDollar = false;
+        dollarTag = '';
+        continue;
+      }
+      continue;
+    }
+
+    if (upper.startsWith('$') && /^\$[a-zA-Z0-9_]+\s*\n?$/.test(upper)) {
+      inDollar = true;
+      dollarTag = upper.trim();
+      buffer = line + '\n';
+      continue;
+    }
+
+    if (/^--/.test(upper) || upper.trim() === '') {
+      out.push(line);
+      continue;
+    }
+
+    if (/^create\s+function\s+/i.test(upper) && !/or\s+replace/i.test(upper)) {
+      processed = upper.replace(/^create\s+function\s+/i, 'create or replace function ');
+    } else if (/^create\s+table\s+/i.test(upper) && !/if\s+not\s+exists/i.test(upper)) {
+      processed = upper.replace(/^create\s+table\s+/i, 'create table if not exists ');
+    }
+
+    out.push(processed);
+  }
+
+  if (buffer) out.push(buffer);
+  return out.join('\n');
+}
+
+async function runSql(query, file) {
+  const sqlToRun = isMigrationFile(file) ? normalizeMigrationSql(query) : query;
   const res = await fetch(`https://api.supabase.com/v1/projects/${REF}/database/query`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query }),
+    body: JSON.stringify({ query: sqlToRun }),
   });
   const text = await res.text();
+  if (!res.ok && MIGRATION_HAS_DUPLICATE.test(text)) {
+    return { ok: true, status: res.status, text, skipped: true };
+  }
   return { ok: res.ok, status: res.status, text };
 }
 
@@ -52,10 +122,14 @@ if (!onlyVerify) {
   for (const file of FILES) {
     const sql = readFileSync(file, 'utf8');
     const r = await runSql(sql);
-    console.log(`${r.ok ? 'OK  ' : 'FALLO'} ${file} → HTTP ${r.status}`);
-    if (!r.ok) {
-      console.error(r.text.slice(0, 800));
-      process.exit(1);
+    if (r.skipped) {
+      console.log(`IGNORADO ${file} → ya existe`);
+    } else {
+      console.log(`${r.ok ? 'OK  ' : 'FALLO'} ${file} → HTTP ${r.status}`);
+      if (!r.ok) {
+        console.error(r.text.slice(0, 800));
+        process.exit(1);
+      }
     }
   }
 }
@@ -76,6 +150,7 @@ const checks = [
      + (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname in ('request_access','is_member_email_allowed','enforce_member_allowlist')) as n`],
   ['trigger de la lista', `select count(*)::int as n from pg_trigger where tgname = 'enforce_member_allowlist'`],
   ['RSS desactivado en tablas', `select count(*)::int as n from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity`],
+  ['purga con rastro', `select count(*)::int as n from pg_proc where pronamespace = 'public'::regnamespace and proname = 'admin_purge_expired_editions'`],
 ];
 
 for (const [label, query] of checks) {

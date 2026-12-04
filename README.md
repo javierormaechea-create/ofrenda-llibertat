@@ -22,7 +22,7 @@ npm run dev
 Sin credenciales la app arranca en **modo demo**: los datos viven en el navegador y no hace falta ningún servicio. Entra con cualquier email y contraseña; `admin@falla.test` abre el panel de administración. En ese modo un aviso fijo en la parte superior de todas las pantallas (también en el plano) recuerda que las plazas no se comparten entre dispositivos; desaparece solo cuando las variables de Supabase están definidas.
 
 ```bash
-npm test        # 122 pruebas: núcleo contra Postgres real (PGlite), pantallas clave y manual
+npm test        # 123 pruebas: núcleo contra Postgres real (PGlite), pantallas clave y manual
 npm run build   # typecheck + build de producción
 ```
 
@@ -68,7 +68,7 @@ Las pruebas **no necesitan Docker**: PGlite es Postgres compilado a WebAssembly.
 ## Privacidad: lo que la política promete, hecho
 
 - **Descargar mis datos.** `my_data()` devuelve la cuenta, la inscripción con sus personas, las solicitudes y la versión de consentimiento, y «Mi inscripción» lo baja como JSON. Es el derecho de acceso y portabilidad cubierto sin escribir a nadie.
-- **Purga al año.** Una edición caduca el 31 de diciembre de su año más un año. Desde el panel (pestaña *Cuentas*) se comprueba cuánto se llevaría la purga y se aplica: borra integrantes y solicitudes de esas ediciones, deja el resguardo como estadística y anota la operación en la auditoría. No depende de `cron`.
+- **Purga al año.** Una edición caduca el 31 de diciembre de su año más un año. Desde el panel (pestaña *Cuentas*) se comprueba cuánto se llevaría la purga y se aplica: borra integrantes, solicitudes y el rastro de movimientos de esas ediciones (los nombres que guardaba la auditoría incluidos), deja el resguardo como estadística y solo anota en la auditoría que se purgó. No depende de `cron`.
 
 ## Estructura
 
