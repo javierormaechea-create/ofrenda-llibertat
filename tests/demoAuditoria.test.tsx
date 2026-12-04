@@ -66,6 +66,12 @@ describe('la auditoría en modo demostración', () => {
     expect(await demoBackend.adminListAudit({ hasta: '2026-12-02' })).toHaveLength(0)
   })
 
+  it('no deja mirar la auditoría a quien no es de la comisión', async () => {
+    await demoBackend.signIn('fallera@falla.test', 'secreta')
+
+    await expect(demoBackend.adminListAudit()).rejects.toMatchObject({ code: 'LL403' })
+  })
+
   it('la caja de la auditoría encuentra el resguardo y avisa cuando no hay nada', async () => {
     await inscribirDesdeLaComision()
     const plan = await demoBackend.loadPlan()
