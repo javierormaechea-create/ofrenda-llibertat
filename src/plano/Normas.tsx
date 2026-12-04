@@ -89,6 +89,41 @@ export function Normas({
           </button>
         )}
       </div>
+      {/* Lo aprobado en junta no cambia con la edición: va antes que las
+          reglas de la edición y se pliega junto con ellas en el móvil. */}
+      <div
+        id="manera-de-desfilar"
+        className={`mt-2 rounded-xl border border-amber-200 bg-amber-100/70 p-3 text-sm leading-relaxed text-amber-950 ${
+          plegable && !abiertas ? 'hidden lg:block' : ''
+        }`}
+      >
+        <p>
+          Según lo aprobado en la <strong>junta extraordinaria del 10 de enero de 2024</strong>{' '}
+          sobre la desfilada en familia en las ofrendas, tanto de Burjassot como de València, las
+          normas siguen siendo las mismas, con las mismas condiciones y las mismas reglas.
+        </p>
+        <h4 className="mt-3 text-xs font-bold tracking-wide text-amber-900 uppercase">
+          Manera de desfilar
+        </h4>
+        <dl className="mt-1 grid gap-1">
+          <div>
+            <dt className="inline font-semibold">Familias:</dt>{' '}
+            <dd className="inline">
+              siempre con un mínimo de un infantil, la pareja del brazo y los niños de la mano.
+            </dd>
+          </div>
+          <div>
+            <dt className="inline font-semibold">Parejas:</dt>{' '}
+            <dd className="inline">se desfila del brazo, para identificar el formato.</dd>
+          </div>
+          <div>
+            <dt className="inline font-semibold">Grupales:</dt>{' '}
+            <dd className="inline">
+              manera de desfilar tradicional de 6 personas por fila, enviando filas completas.
+            </dd>
+          </div>
+        </dl>
+      </div>
       <ol
         id="normas-lista"
         className={`mt-2 grid gap-2 text-sm leading-relaxed text-amber-950 sm:grid-cols-2 ${

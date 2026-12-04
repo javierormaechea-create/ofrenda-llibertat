@@ -136,6 +136,18 @@ describe('Plano', () => {
     expect(normas.getByText(/retenidas 10 minutos/)).toBeTruthy()
   })
 
+  it('enseña antes que nada cómo se desfila, según lo aprobado en junta', () => {
+    pintar()
+    const normas = within(screen.getByRole('region', { name: 'Normas de la Ofrenda' }))
+    const acuerdo = normas.getByText(/junta extraordinaria del 10 de enero de 2024/)
+    // Va antes que la primera regla de la edición.
+    const lista = document.getElementById('normas-lista') as HTMLElement
+    expect(acuerdo.compareDocumentPosition(lista) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(normas.getByText(/mínimo de un infantil/)).toBeTruthy()
+    expect(normas.getByText(/se desfila del brazo, para identificar el formato/)).toBeTruthy()
+    expect(normas.getByText(/6 personas por fila/)).toBeTruthy()
+  })
+
   it('deja plegar las normas en el móvil sin dejar de verlas al entrar', () => {
     pintar()
     const lista = document.getElementById('normas-lista') as HTMLElement

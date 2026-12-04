@@ -163,6 +163,23 @@ async function revisarVista(navegador, vista, normas) {
       return 'normas con tope de plazas'
     })
 
+    await comprobar(id, 'manera de desfilar', async () => {
+      // El acuerdo de la junta va antes que las reglas de la edición y no se
+      // pierde al plegar la lista en el ordenador.
+      const acuerdo = pagina.locator('#manera-de-desfilar')
+      await acuerdo.waitFor({ timeout: TIMEOUT })
+      exigir(await acuerdo.isVisible(), 'no se ve cómo se desfila')
+      const texto = limpio(await acuerdo.innerText())
+      exigir(
+        /junta extraordinaria del 10 de enero de 2024/.test(texto),
+        'la manera de desfilar no cita la junta',
+      )
+      for (const formato of ['Familias', 'Parejas', 'Grupales', '6 personas por fila']) {
+        exigir(texto.includes(formato), `la manera de desfilar no dice «${formato}»`)
+      }
+      return 'familias · parejas · grupales'
+    })
+
     await comprobar(id, 'normas plegables', async () => {
       const lista = pagina.locator('#normas-lista')
       if (vista.movil) {
