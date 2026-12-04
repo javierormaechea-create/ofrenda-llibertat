@@ -9,28 +9,23 @@ export type NormasDatos = {
   sameZoneRule: boolean | null
 }
 
-// Lo que atañe a la comisión (cuánta gente puede apuntar de una vez) no se
-// enseña a los falleros: solo lo ve la propia comisión en el panel.
+// El tope de plazas es el de los falleros. La comisión apunta desde el panel y
+// no tiene límite, así que esa regla no se le enseña: estas normas no hablan de
+// lo que puede hacer la comisión.
 export function reglasDeLaOfrenda({
   isAdmin,
   maxPerUser,
   sameZoneRule,
 }: NormasDatos): ReactNode[] {
   return [
-    ...(isAdmin
+    ...(!isAdmin && maxPerUser !== null
       ? [
           <>
-            La comisión apunta <strong>sin tope</strong> de plazas por inscripción.
+            Hasta <strong>{maxPerUser} plazas por inscripción</strong>. Si sois más, habla con
+            la comisión.
           </>,
         ]
-      : maxPerUser !== null
-        ? [
-            <>
-              Hasta <strong>{maxPerUser} plazas por inscripción</strong>. Si sois más, habla con
-              la comisión.
-            </>,
-          ]
-        : []),
+      : []),
     ...(sameZoneRule
       ? [
           <>

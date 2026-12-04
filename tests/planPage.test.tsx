@@ -168,6 +168,21 @@ describe('Plano', () => {
     expect(lista.classList.contains('hidden')).toBe(false)
   })
 
+  it('no le enseña a la comisión sus propias reglas de apunte', () => {
+    render(
+      <AuthContext.Provider value={estado()}>
+        <PlanPage plan={{ ...plan, isAdmin: true }} onRefresh={async () => {}} />
+      </AuthContext.Provider>,
+    )
+
+    const normas = within(screen.getByRole('region', { name: 'Normas de la Ofrenda' }))
+    expect(normas.queryByText(/La comisión apunta/)).toBeNull()
+    expect(normas.queryByText(/sin tope/)).toBeNull()
+    // El resto de normas es el mismo para todos.
+    expect(normas.getByText(/misma zona/)).toBeTruthy()
+    expect(normas.getByText(/retenidas 10 minutos/)).toBeTruthy()
+  })
+
   const conFilaApartada = (isAdmin: boolean): Plan => ({
     ...plan,
     isAdmin,

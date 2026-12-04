@@ -266,20 +266,18 @@ async function revisarVista(navegador, vista, normas) {
         await comprobar(id, 'normas del plano', async () => {
           const texto = limpio(await pagina.locator('#normas-lista').innerText())
           exigir(/retenidas 10 minutos/.test(texto), 'el plano no enseña las normas')
+          exigir(!/sin tope/.test(texto), 'las normas del plano hablan de lo que puede la comisión')
           if (normas) {
+            // Con la cuenta de sondeo (comisión) no sale la regla del tope: solo
+            // se comprueba el número cuando la sesión es de un fallero.
             const conTope = texto.includes(`Hasta ${normas.max} plazas por inscripción`)
-            const comision = /sin tope/.test(texto)
-            exigir(
-              conTope || comision,
-              `las normas del plano no traen el tope de la edición (${normas.max} plazas)`,
-            )
-            if (!comision) {
+            if (conTope) {
               exigir(
                 /misma zona/.test(texto) === normas.mismaZona,
                 `la regla de una sola zona no coincide con la edición (${normas.mismaZona})`,
               )
             }
-            return `tope de ${normas.max} o comisión · 10 minutos`
+            return conTope ? `tope de ${normas.max} · 10 minutos` : 'sin tope para la comisión · 10 minutos'
           }
           return 'las mismas reglas que en el acceso'
         })
