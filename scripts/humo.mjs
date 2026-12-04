@@ -171,13 +171,14 @@ async function revisarVista(navegador, vista, normas) {
       exigir(await acuerdo.isVisible(), 'no se ve cómo se desfila')
       const texto = limpio(await acuerdo.innerText())
       exigir(
-        /junta extraordinaria del 10 de enero de 2024/.test(texto),
+        /junta extraordinària del dia 10 de gener de 2024/.test(texto),
         'la manera de desfilar no cita la junta',
       )
-      for (const formato of ['Familias', 'Parejas', 'Grupales', '6 personas por fila']) {
+      // El acuerdo se enseña en valencià, tal como se aprobó en junta.
+      for (const formato of ['FAMÍLIES', 'PARELLES', 'GRUPALS', '6 persones per fila']) {
         exigir(texto.includes(formato), `la manera de desfilar no dice «${formato}»`)
       }
-      return 'familias · parejas · grupales'
+      return 'FAMÍLIES · PARELLES · GRUPALS'
     })
 
     await comprobar(id, 'normas plegables', async () => {

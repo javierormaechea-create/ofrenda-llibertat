@@ -93,28 +93,29 @@ export function Normas({
         }`}
       >
         <p>
-          Según lo aprobado en la <strong>junta extraordinaria del 10 de enero de 2024</strong>{' '}
-          sobre la desfilada en familia en las ofrendas, tanto de Burjassot como de València, las
-          normas siguen siendo las mismas, con las mismas condiciones y las mismas reglas.
+          Continuant amb l’aprovat en{' '}
+          <strong>junta extraordinària del dia 10 de gener de 2024</strong> sobre la desfilada en
+          família en les ofrenes tant de Burjassot com de València, les normes continuaran sent les
+          mateixes amb les mateixes condicions i regles a seguir.
         </p>
         <h4 className="mt-3 text-xs font-bold tracking-wide text-amber-900 uppercase">
           Manera de desfilar
         </h4>
         <dl className="mt-1 grid gap-1">
           <div>
-            <dt className="inline font-semibold">Familias:</dt>{' '}
+            <dt className="inline font-semibold">FAMÍLIES:</dt>{' '}
             <dd className="inline">
-              siempre con un mínimo de un infantil, la pareja del brazo y los niños de la mano.
+              Sempre amb mínim un infantil, parella del braç, xiquets de la mà.
             </dd>
           </div>
           <div>
-            <dt className="inline font-semibold">Parejas:</dt>{' '}
-            <dd className="inline">se desfila del brazo, para identificar el formato.</dd>
+            <dt className="inline font-semibold">PARELLES:</dt>{' '}
+            <dd className="inline">Es desfilarà del braç per a identificar el format.</dd>
           </div>
           <div>
-            <dt className="inline font-semibold">Grupales:</dt>{' '}
+            <dt className="inline font-semibold">GRUPALS:</dt>{' '}
             <dd className="inline">
-              manera de desfilar tradicional de 6 personas por fila, enviando filas completas.
+              Manera de desfilar tradicional, 6 persones per fila, enviar files completes.
             </dd>
           </div>
         </dl>
