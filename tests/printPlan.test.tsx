@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PrintPlan } from '../src/admin/PrintPlan'
 import type { Plan, PlanSeat, PlanZone } from '../src/lib/types'
 
@@ -82,6 +82,15 @@ beforeEach(() => localStorage.clear())
 afterEach(cleanup)
 
 describe('Imprimir el plano', () => {
+  it('fecha el plano con el día de Valencia, no con el del navegador', () => {
+    vi.useFakeTimers()
+    // Las 23:30 UTC del 2 de diciembre ya son el día 3 en Valencia.
+    vi.setSystemTime(new Date('2026-12-02T23:30:00Z'))
+
+    pintar()
+    expect(screen.getAllByText('03 de diciembre de 2026').length).toBeGreaterThan(0)
+    vi.useRealTimers()
+  })
   it('escribe el nombre de quien ha reservado', () => {
     pintar()
     expect(nombre()).toBeTruthy()

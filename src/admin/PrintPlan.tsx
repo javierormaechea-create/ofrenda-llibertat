@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { fechaLargaDeValencia } from '../lib/diaValencia'
 import type { Plan, PlanZone } from '../lib/types'
 
 // Lo que se puede cambiar antes de imprimir. Se recuerda entre visitas: la
@@ -82,7 +83,7 @@ function sheetsFor(plan: Plan, options: PrintOptions): Sheet[] {
 }
 
 function hoy(): string {
-  return new Date().toLocaleDateString('es-ES', { day: '2-digit', month: 'long', year: 'numeric' })
+  return fechaLargaDeValencia(new Date())
 }
 
 export function PrintPlan({ plan, onClose }: { plan: Plan; onClose: () => void }) {

@@ -1,3 +1,4 @@
+import { fechaLargaDeValencia } from '../lib/diaValencia'
 import type { Person, Plan } from '../lib/types'
 
 function seatLabel(plan: Plan, seatId: string) {
@@ -36,11 +37,7 @@ export function Receipt({
         <h2 className="mt-2 text-2xl font-bold text-stone-900">{code}</h2>
         <p className="mt-1 text-sm text-stone-600">
           {plan.edition.title} · Zona {zone} ·{' '}
-          {new Date().toLocaleDateString('es-ES', {
-            day: '2-digit',
-            month: 'long',
-            year: 'numeric',
-          })}
+          {fechaLargaDeValencia(new Date())}
         </p>
 
         <table className="mt-6 w-full text-sm">
