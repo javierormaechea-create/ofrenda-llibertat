@@ -113,6 +113,9 @@ const solicitudesPasadas = (): AdminRequest[] => [
   },
 ]
 
+/** Quién hizo los movimientos del rastro sembrado. */
+const COMISION = { actorName: 'Comisión', actorEmail: 'admin@falla.test' }
+
 /** El rastro de esa edición: se va con ella cuando la comisión purga. */
 const rastroPasado = (): AuditEntry[] => [
   {
@@ -121,8 +124,7 @@ const rastroPasado = (): AuditEntry[] => [
     action: 'inscription.create_assisted',
     entity: 'inscription',
     entityId: PASADA.inscription,
-    actorName: 'Comisión',
-    actorEmail: 'admin@falla.test',
+    ...COMISION,
     before: null,
     after: { seats: ['plaza-mujeres-8-1', 'plaza-mujeres-8-2'], code: 'LLI-2024-0001' },
   },
@@ -132,8 +134,7 @@ const rastroPasado = (): AuditEntry[] => [
     action: 'participant.remove',
     entity: 'participant',
     entityId: 'p-2024-2',
-    actorName: 'Comisión',
-    actorEmail: 'admin@falla.test',
+    ...COMISION,
     before: { name: 'Nuria Beltrán', seat: 'plaza-mujeres-8-2', inscription: PASADA.inscription },
     after: { left: 1 },
   },
@@ -160,7 +161,7 @@ const emptyState = (): DemoState => ({
     },
   ],
   audit: rastroPasado(),
-  auditSequence: 2,
+  auditSequence: 2, // las dos líneas de rastroPasado(), para no repetir identificadores
 })
 
 function read(): DemoState {
