@@ -69,6 +69,21 @@ describe('la auditoría en modo demostración', () => {
     ).toBe(true)
   })
 
+  it('toma «%» y «_» como texto, no como comodines', async () => {
+    await inscribirDesdeLaComision()
+    // Esta línea lleva «copiada_de» en el después: un guion bajo de verdad.
+    await demoBackend.adminPrepareNextEdition(2028)
+    const total = await demoBackend.adminListAudit()
+
+    // Ninguna línea lleva un porcentaje: no se lo lleva todo.
+NaN
+    // Y «_» solo encuentra las que llevan ese carácter.
+    const conGuion = await demoBackend.adminListAudit({ texto: '_' })
+    expect(conGuion).toHaveLength(1)
+    expect(conGuion[0]?.action).toBe('edition.prepare')
+    expect(conGuion.length).toBeLessThan(total.length)
+  })
+
   it('no deja mirar la auditoría a quien no es de la comisión', async () => {
     await demoBackend.signIn('fallera@falla.test', 'secreta')
 

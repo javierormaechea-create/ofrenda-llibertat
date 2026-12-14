@@ -357,6 +357,8 @@ function filtrarAuditoria(
           JSON.stringify(entrada.after),
         ].join(' '),
       )
+      // Compara texto, no comodines: «%» y «_» se buscan tal cual, como el
+      // `like` escapado del SQL.
       if (pajar.includes(texto)) return true
       // El resguardo: todo lo de esa inscripción, aunque la fila solo lleve identificadores.
       if (!buscada) return false
