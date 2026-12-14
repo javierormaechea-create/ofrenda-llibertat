@@ -39,6 +39,8 @@ type DemoState = {
   /** Rastro de lo que se hace en la demo, como el de la base real. */
   audit: AuditEntry[]
   auditSequence: number
+  /** Edición anterior ya caducada: la purga se la lleva, como en la base. */
+  pasada: { year: number; inscriptions: AdminInscription[]; requests: AdminRequest[] }
 }
 
 // Norma de la ofrenda: filas de 5 (750 plazas en total).
@@ -54,6 +56,85 @@ const ZONE_DEFS = [
 const defaultLayout = () =>
   Object.fromEntries(ZONE_DEFS.map((z) => [z.slug, [...z.rows]])) as Record<string, number[]>
 
+/**
+ * Edición anterior caducada: en la demo enseña la purga sin tocar la edición en
+ * curso. Sus identificadores no chocan con los de la edición abierta.
+ */
+const PASADA = { year: 2024, inscription: 'ins-2024-0001', request: 'req-2024-0001' }
+
+const inscripcionesPasadas = (): AdminInscription[] => [
+  {
+    id: PASADA.inscription,
+    code: 'LLI-2024-0001',
+    createdAt: '2024-03-02T10:00:00.000Z',
+    status: 'confirmed',
+    reviewFlag: false,
+    assisted: true,
+    userEmail: '',
+    userName: 'Rosa Beltrán',
+    zoneName: 'Mujeres',
+    people: [
+      {
+        id: 'p-2024-1',
+        seatId: 'plaza-mujeres-8-1',
+        firstName: 'Rosa',
+        lastName1: 'Beltrán',
+        lastName2: '',
+        name: 'Rosa Beltrán',
+        seatLabel: 'Fila 8 · plaza 1',
+      },
+      {
+        id: 'p-2024-2',
+        seatId: 'plaza-mujeres-8-2',
+        firstName: 'Nuria',
+        lastName1: 'Beltrán',
+        lastName2: '',
+        name: 'Nuria Beltrán',
+        seatLabel: 'Fila 8 · plaza 2',
+      },
+    ],
+  },
+]
+
+const solicitudesPasadas = (): AdminRequest[] => [
+  {
+    id: PASADA.request,
+    inscriptionCode: 'LLI-2024-0001',
+    userName: 'Rosa Beltrán',
+    userEmail: '',
+    message: 'Queríamos cambiar a la fila 9.',
+    status: 'done',
+    createdAt: '2024-03-10T12:00:00.000Z',
+    resolvedAt: '2024-03-11T09:00:00.000Z',
+  },
+]
+
+/** El rastro de esa edición: se va con ella cuando la comisión purga. */
+const rastroPasado = (): AuditEntry[] => [
+  {
+    id: 1,
+    createdAt: '2024-03-02T10:00:00.000Z',
+    action: 'inscription.create_assisted',
+    entity: 'inscription',
+    entityId: PASADA.inscription,
+    actorName: 'Comisión',
+    actorEmail: 'admin@falla.test',
+    before: null,
+    after: { seats: ['plaza-mujeres-8-1', 'plaza-mujeres-8-2'], code: 'LLI-2024-0001' },
+  },
+  {
+    id: 2,
+    createdAt: '2024-03-05T18:20:00.000Z',
+    action: 'participant.remove',
+    entity: 'participant',
+    entityId: 'p-2024-2',
+    actorName: 'Comisión',
+    actorEmail: 'admin@falla.test',
+    before: { name: 'Nuria Beltrán', seat: 'plaza-mujeres-8-2', inscription: PASADA.inscription },
+    after: { left: 1 },
+  },
+]
+
 const emptyState = (): DemoState => ({
   users: [],
   currentUserId: null,
@@ -67,8 +148,13 @@ const emptyState = (): DemoState => ({
   sequence: 0,
   editionYear: 2027,
   reserved: {},
-  audit: [],
-  auditSequence: 0,
+  pasada: {
+    year: PASADA.year,
+    inscriptions: inscripcionesPasadas(),
+    requests: solicitudesPasadas(),
+  },
+  audit: rastroPasado(),
+  auditSequence: 2,
 })
 
 function read(): DemoState {
@@ -370,9 +456,46 @@ export const demoBackend: Backend = {
     return { maxPerUser: edition.maxPerUser, sameZoneRule: edition.sameZoneRule }
   },
 
-  async releasedSeats() {
-    // En demostración no hay rastro de quién dejó qué, así que la bolsa va vacía.
-    return []
+  async releasedSeats(dias = 7) {
+    // Como `released_seats` en la base: las plazas que el rastro dice que se
+    // liberaron hace poco y siguen libres. El plazo se mide con el reloj fijo
+    // de la demo, no con el día de hoy, así que el aviso no cambia de un día
+    // para otro. Nunca sale quién la tenía.
+    const state = read()
+    const desde = DEMO_CLOCK - Math.max(dias, 1) * 24 * 60 * 60 * 1000
+    const liberadas = new Map<string, number>()
+    for (const entrada of state.audit) {
+      const libera =
+        entrada.action === 'participant.remove' ||
+        entrada.action === 'participant.remove_self' ||
+        entrada.action === 'inscription.cancel'
+      if (!libera) continue
+      const momento = Date.parse(entrada.createdAt)
+      if (Number.isNaN(momento) || momento < desde) continue
+      for (const plaza of asientosEn(entrada.before)) {
+        const antes = liberadas.get(plaza)
+        if (antes === undefined || antes < momento) liberadas.set(plaza, momento)
+      }
+    }
+
+    return buildPlan(state)
+      .zones.flatMap((zona) => zona.rows.flatMap((fila) => fila.seats))
+      .filter(
+        (plaza) =>
+          liberadas.has(plaza.seatId) &&
+          !plaza.participantId &&
+          !plaza.blocked &&
+          !plaza.reservedFor,
+      )
+      .map((plaza) => ({
+        seatId: plaza.seatId,
+        zoneName: plaza.zoneName,
+        rowLabel: plaza.rowLabel,
+        position: plaza.position,
+        releasedAt: new Date(liberadas.get(plaza.seatId) ?? DEMO_CLOCK).toISOString(),
+      }))
+      .sort((a, b) => (a.releasedAt === b.releasedAt ? 0 : a.releasedAt < b.releasedAt ? 1 : -1))
+      .slice(0, 50)
   },
 
   subscribePlan() {
@@ -937,8 +1060,43 @@ export const demoBackend: Backend = {
     }
   },
 
-  async adminPurge() {
-    // En demo la edición siempre es la vigente: nada ha caducado todavía.
-    return []
+  async adminPurge(apply) {
+    const state = read()
+    if (!esAdmin(state)) throw new BackendError('LL403', 'forbidden')
+
+    // La misma regla que el SQL: caduca el 31 de diciembre del año de la edición
+    // más un año. El día de referencia sale del reloj fijo de la demo, así que no
+    // cambia con el día en que se abre.
+    const referencia = diaDeValencia(new Date(DEMO_CLOCK))
+    if (`${state.pasada.year + 1}-12-31` >= referencia) return []
+
+    // El informe se calcula antes de borrar: es lo que enseña el panel.
+    const informe = [
+      {
+        year: state.pasada.year,
+        people: state.pasada.inscriptions.reduce((total, ins) => total + ins.people.length, 0),
+        requests: state.pasada.requests.length,
+      },
+    ]
+    if (!apply) return informe
+
+    // El rastro de esa edición, fuera: la línea que la nombra o que cita a sus
+    // personas o solicitudes, en el antes o en el después.
+    const ids = [
+      ...state.pasada.inscriptions.map((ins) => ins.id),
+      ...state.pasada.inscriptions.flatMap((ins) => ins.people.map((person) => person.id)),
+      ...state.pasada.requests.map((request) => request.id),
+    ]
+    state.audit = state.audit.filter((entrada) => {
+      const citado = JSON.stringify([entrada.before, entrada.after])
+      return !ids.includes(entrada.entityId) && !ids.some((id) => citado.includes(id))
+    })
+    state.pasada.inscriptions = []
+    state.pasada.requests = []
+
+    // Queda solo la anotación de que se purgó, con la fecha de referencia.
+    logAudit(state, 'data.purge', 'edition', 'expired', null, { reference: referencia })
+    notify(state)
+    return informe
   },
 }

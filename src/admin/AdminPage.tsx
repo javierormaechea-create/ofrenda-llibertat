@@ -699,8 +699,9 @@ export function AdminPage({
             <h4 className="text-sm font-semibold text-stone-900">Purga de datos</h4>
             <p className="mt-1 text-xs leading-relaxed text-stone-600">
               La política de privacidad guarda los nombres de una edición hasta un año después
-              de su Ofrenda. «Comprobar» no borra nada; «Purgar» elimina los integrantes y las
-              solicitudes de esas ediciones y lo deja anotado en la auditoría.
+              de su Ofrenda. «Comprobar» no borra nada; «Purgar» elimina los integrantes, las
+              solicitudes y el rastro de movimientos de esas ediciones, y solo deja anotado que se
+              purgaron.
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button
@@ -717,7 +718,7 @@ export function AdminPage({
                 onClick={() => {
                   if (
                     window.confirm(
-                      '¿Purgar los datos de las ediciones caducadas? Los nombres y las solicitudes se borran y no se pueden recuperar.',
+                      '¿Purgar los datos de las ediciones caducadas? Los nombres, las solicitudes y el rastro de movimientos se borran y no se pueden recuperar.',
                     )
                   ) {
                     void run(async () => setPurge(await backend.adminPurge(true)))

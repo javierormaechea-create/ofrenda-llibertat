@@ -61,7 +61,12 @@ describe('la auditoría en modo demostración', () => {
     await inscribirDesdeLaComision()
 
     expect(await demoBackend.adminListAudit({ desde: '2026-12-03' })).toHaveLength(1)
-    expect(await demoBackend.adminListAudit({ hasta: '2026-12-02' })).toHaveLength(0)
+    // Lo anterior al día 3 solo es la edición antigua: nada de hoy cae antes.
+    expect(
+      (await demoBackend.adminListAudit({ hasta: '2026-12-02' })).every((entrada) =>
+        entrada.createdAt.startsWith('2024'),
+      ),
+    ).toBe(true)
   })
 
   it('no deja mirar la auditoría a quien no es de la comisión', async () => {
