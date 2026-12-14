@@ -1301,6 +1301,21 @@ describe('auditoría de la comisión', () => {
     )
     expect(porPlaza.rows.map((row) => row.entity_id)).toEqual(['z2'])
 
+    // El texto es texto: «%» y «_» no hacen de comodines.
+    const comodin = async (texto: string) =>
+      (
+        await db.query<{ entity_id: string }>(
+          'select entity_id from public.admin_list_audit(null, null, $1)',
+          [texto],
+        )
+      ).rows
+    expect(await comodin('%')).toHaveLength(0)
+    // Sin escapar, «z%» y «z_» se llevarían las dos filas de «z1» y «z2».
+    expect(await comodin('z%')).toHaveLength(0)
+    expect(await comodin('z_')).toHaveLength(0)
+    // Y el nombre que lleva un porcentaje se encuentra escribiéndolo tal cual.
+    expect(await comodin('zoe')).toHaveLength(1)
+
     // La de las 23:30 UTC del 30 de noviembre es del día 30 en Valencia.
     const dia30 = await db.query<{ entity_id: string }>(
       `select entity_id from public.admin_list_audit('2026-11-30', '2026-11-30')`,
