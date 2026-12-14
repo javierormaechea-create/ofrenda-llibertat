@@ -7,6 +7,7 @@ import type {
   PlanZone,
 } from './types'
 import { BackendError, describeError, type Backend } from './backend'
+import { diaDeValencia } from './diaValencia'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -644,7 +645,13 @@ export const supabaseBackend: Backend = {
 
   async adminPurge(apply) {
     // Sin `p_apply` no borra: solo cuenta lo que se llevaría por delante.
-    const { data, error } = await db().rpc('admin_purge_expired_editions', { p_apply: apply })
+        // La fecha de referencia va siempre: el SQL no lee el reloj del servidor.
+    // Es el día de Valencia, como el resto de fechas de la app.
+    const reference = diaDeValencia()
+    const { data, error } = await db().rpc('admin_purge_expired_editions', {
+      p_apply: apply,
+      p_reference: reference,
+    })
     if (error) fail(error)
     return ((data ?? []) as Array<{ year: number; people: number; requests: number }>).map(
       (row) => ({ year: row.year, people: row.people, requests: row.requests }),

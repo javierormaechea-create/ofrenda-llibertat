@@ -150,7 +150,14 @@ const checks = [
      + (select count(*)::int from pg_proc where pronamespace = 'public'::regnamespace and proname in ('request_access','is_member_email_allowed','enforce_member_allowlist')) as n`],
   ['trigger de la lista', `select count(*)::int as n from pg_trigger where tgname = 'enforce_member_allowlist'`],
   ['RSS desactivado en tablas', `select count(*)::int as n from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity`],
-  ['purga con rastro', `select count(*)::int as n from pg_proc where pronamespace = 'public'::regnamespace and proname = 'admin_purge_expired_editions'`],
+  ['purga con rastro', `select string_agg(pg_get_function_arguments(p.oid), ' · ') as n
+                          from pg_proc p
+                         where p.pronamespace = 'public'::regnamespace
+                           and p.proname = 'admin_purge_expired_editions'`],
+  ['la purga borra el rastro', `select (position('audit_log' in prosrc) > 0 and position('jsonb_path_query' in prosrc) > 0) as n
+                                  from pg_proc p
+                                 where p.pronamespace = 'public'::regnamespace
+                                   and p.proname = 'admin_purge_expired_editions'`],
 ];
 
 for (const [label, query] of checks) {

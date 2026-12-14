@@ -9,10 +9,7 @@
  */
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-
-const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8')
+import { read as readMigration } from './read-migrations'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -97,28 +94,29 @@ beforeAll(async () => {
     end $do$;
   `)
 
-  await db.exec(read('supabase/migrations/0001_schema.sql'))
-  await db.exec(read('supabase/migrations/0002_functions.sql'))
-  await db.exec(read('supabase/migrations/0003_allowlist.sql'))
-  await db.exec(read('supabase/seed.sql'))
+  await db.exec(readMigration('supabase/migrations/0001_schema.sql'))
+  await db.exec(readMigration('supabase/migrations/0002_functions.sql'))
+  await db.exec(readMigration('supabase/migrations/0003_allowlist.sql'))
+  await db.exec(readMigration('supabase/seed.sql'))
   // Las migraciones del reparto real deben poder aplicarse sobre un plano ya creado.
-  await db.exec(read('supabase/migrations/0004_layout_750.sql'))
-  await db.exec(read('supabase/migrations/0005_filas_jcf.sql'))
-  await db.exec(read('supabase/migrations/0006_acceso.sql'))
-  await db.exec(read('supabase/migrations/0007_registro_abierto.sql'))
-  await db.exec(read('supabase/migrations/0008_sin_lista.sql'))
-  await db.exec(read('supabase/migrations/0009_admin_sin_limite.sql'))
-  await db.exec(read('supabase/migrations/0010_quitar_solo_lo_mio.sql'))
-  await db.exec(read('supabase/migrations/0011_inscripcion_sin_correo.sql'))
-  await db.exec(read('supabase/migrations/0012_edicion_siguiente.sql'))
-  await db.exec(read('supabase/migrations/0013_latido.sql'))
-  await db.exec(read('supabase/migrations/0014_eliminar_cuenta.sql'))
-  await db.exec(read('supabase/migrations/0015_filas_reservadas.sql'))
-  await db.exec(read('supabase/migrations/0016_normas_publicas.sql'))
-  await db.exec(read('supabase/migrations/0017_auditoria.sql'))
-  await db.exec(read('supabase/migrations/0018_bolsa_liberadas.sql'))
-  await db.exec(read('supabase/migrations/0019_auditoria_plazas.sql'))
-  await db.exec(read('supabase/migrations/0020_auditoria_codigo.sql'))
+  await db.exec(readMigration('supabase/migrations/0004_layout_750.sql'))
+  await db.exec(readMigration('supabase/migrations/0005_filas_jcf.sql'))
+  await db.exec(readMigration('supabase/migrations/0006_acceso.sql'))
+  await db.exec(readMigration('supabase/migrations/0007_registro_abierto.sql'))
+  await db.exec(readMigration('supabase/migrations/0008_sin_lista.sql'))
+  await db.exec(readMigration('supabase/migrations/0009_admin_sin_limite.sql'))
+  await db.exec(readMigration('supabase/migrations/0010_quitar_solo_lo_mio.sql'))
+  await db.exec(readMigration('supabase/migrations/0011_inscripcion_sin_correo.sql'))
+  await db.exec(readMigration('supabase/migrations/0012_edicion_siguiente.sql'))
+  await db.exec(readMigration('supabase/migrations/0013_latido.sql'))
+  await db.exec(readMigration('supabase/migrations/0014_eliminar_cuenta.sql'))
+  await db.exec(readMigration('supabase/migrations/0015_filas_reservadas.sql'))
+  await db.exec(readMigration('supabase/migrations/0016_normas_publicas.sql'))
+  await db.exec(readMigration('supabase/migrations/0017_auditoria.sql'))
+  await db.exec(readMigration('supabase/migrations/0018_bolsa_liberadas.sql'))
+  await db.exec(readMigration('supabase/migrations/0019_auditoria_plazas.sql'))
+  await db.exec(readMigration('supabase/migrations/0020_auditoria_codigo.sql'))
+  await db.exec(readMigration('supabase/migrations/0021_purga_rastro.sql'))
 
   await db.exec(`
     insert into auth.users (id, email, raw_user_meta_data) values
@@ -775,6 +773,10 @@ describe('privacidad: descargar los datos propios y purgar al año', () => {
 
   it('la comprobación de la purga cuenta sin borrar nada', async () => {
     await as(A)
+    const auditBefore = await db.query<{ n: number }>(
+      'select count(*)::int as n from public.audit_log',
+    )
+
     const dry = await db.query<{ year: number; people: number }>(
       "select * from public.admin_purge_expired_editions(false, '2030-01-01')",
     )
@@ -784,11 +786,16 @@ describe('privacidad: descargar los datos propios y purgar al año', () => {
 
     const left = await db.query<{ n: number }>('select count(*)::int as n from public.participant')
     expect(left.rows[0].n).toBeGreaterThan(0)
+    // Comprobar tampoco se lleva el rastro por delante.
+    const auditAfter = await db.query<{ n: number }>(
+      'select count(*)::int as n from public.audit_log',
+    )
+    expect(auditAfter.rows[0].n).toBe(auditBefore.rows[0].n)
   })
 
   it('con la fecha de hoy no hay nada caducado', async () => {
     await as(A)
-    const now = await db.query('select * from public.admin_purge_expired_editions(false)')
+    const now = await db.query('select * from public.admin_purge_expired_editions(false, current_date)')
     expect(now.rows).toHaveLength(0)
   })
 
@@ -803,8 +810,18 @@ describe('privacidad: descargar los datos propios y purgar al año', () => {
     )
   })
 
-  it('purgar borra nombres y solicitudes, deja auditoría y es idempotente', async () => {
+  it('purgar borra nombres, solicitudes y su rastro, y es idempotente', async () => {
     await as(A)
+    // Butacas que el rastro citaba antes de la purga.
+    const citadas = (
+      await db.query<{ seat: string }>(
+        `select distinct coalesce(before_json->>'seat', after_json->>'seat') as seat
+           from public.audit_log
+          where action = 'participant.move'`,
+      )
+    ).rows.map((row) => row.seat)
+    expect(citadas.length).toBeGreaterThan(0)
+
     const applied = await db.query<{ people: number }>(
       "select * from public.admin_purge_expired_editions(true, '2030-01-01')",
     )
@@ -817,10 +834,15 @@ describe('privacidad: descargar los datos propios y purgar al año', () => {
     )
     expect(requests.rows[0].n).toBe(0)
 
-    const audit = await db.query<{ n: number }>(
-      "select count(*)::int as n from public.audit_log where action = 'data.purge'",
+    // Del rastro no queda ningún nombre, código de resguardo ni butaca de la
+    // edición: solo la anotación de la purga.
+    const restos = await db.query<{ n: number }>(
+      `select count(*)::int as n from public.audit_log
+        where coalesce(before_json::text, '') ~ any($1::text[])
+           or coalesce(after_json::text, '')  ~ any($1::text[])`,
+      [['Ferrer|Gomis|LLI-2027', ...citadas]],
     )
-    expect(audit.rows[0].n).toBe(1)
+    expect(restos.rows[0].n).toBe(0)
 
     const again = await db.query<{ people: number }>(
       "select * from public.admin_purge_expired_editions(true, '2030-01-01')",
@@ -833,7 +855,7 @@ describe('reparto del plano', () => {
   // Las pruebas de administración modifican el plano; se vuelve a aplicar la
   // migración para comprobar que es idempotente y deja el reparto intacto.
   beforeAll(async () => {
-    await db.exec(read('supabase/migrations/0004_layout_750.sql'))
+    await db.exec(readMigration('supabase/migrations/0004_layout_750.sql'))
   })
 
   it('son 750 plazas: Infantil 150, Familias 200, Mujeres 200, Hombres 200', async () => {

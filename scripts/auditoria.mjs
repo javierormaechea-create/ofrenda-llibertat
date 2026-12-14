@@ -27,6 +27,18 @@ const token = readFileSync('secrets/supabase.token', 'utf8').trim()
 
 let failures = 0
 
+/** El día de Valencia, como AAAA-MM-DD, igual que el resto de fechas de la app. */
+function diaDeValencia() {
+  const partes = new Intl.DateTimeFormat('es-ES', {
+    timeZone: 'Europe/Madrid',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date())
+  const valor = (tipo) => partes.find((parte) => parte.type === tipo)?.value ?? ''
+  return `${valor('year')}-${valor('month')}-${valor('day')}`
+}
+
 async function sql(query, params = []) {
   // La Management API no acepta parámetros: se interpola solo lo que genera
   // este script (correos y UUID), nunca texto de fuera.
@@ -471,7 +483,10 @@ try {
     check('desbloquearla otra vez', !unblocked.error, unblocked.error?.message)
   }
 
-  const purge = await admin.rpc('admin_purge_expired_editions', { p_apply: false })
+  const purge = await admin.rpc('admin_purge_expired_editions', {
+    p_apply: false,
+    p_reference: diaDeValencia(),
+  })
   check('comprobar la purga sin borrar', !purge.error, purge.error?.message)
 
   // ---------------------------------- la comisión apunta sin el tope de 5
