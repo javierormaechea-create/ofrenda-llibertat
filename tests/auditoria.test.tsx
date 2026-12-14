@@ -212,6 +212,17 @@ describe('Auditoría de la comisión', () => {
     expect(await screen.findByText(/No hay movimientos con esos filtros/)).toBeTruthy()
   })
 
+  it('avisa cuando la lista llega al tope y pide acotar', async () => {
+    // El servidor corta en 200: si llegan justo 200, puede haber más.
+    pintar(estado(Array.from({ length: 200 }, (_, i) => ({ ...quitar, id: 100 + i }))))
+    expect(await screen.findByText(/Se ven los 200 movimientos más recientes/)).toBeTruthy()
+
+    cleanup()
+    pintar(estado(Array.from({ length: 199 }, (_, i) => ({ ...quitar, id: 400 + i }))))
+    expect((await screen.findAllByText(/Quitó a Ana Pérez/)).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Se ven los 200 movimientos más recientes/)).toBeNull()
+  })
+
   it('«limpiar filtros» vacía los tres campos y pide la lista sin filtros', async () => {
     pintar(estado([quitar]))
     await screen.findByText(/Quitó a Ana Pérez/)
