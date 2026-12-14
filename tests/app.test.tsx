@@ -50,4 +50,31 @@ describe('Aplicación con sesión abierta', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Entendido' }))
     expect(screen.queryByRole('dialog', { name: 'Política de privacidad' })).toBeNull()
   })
+
+  it('enseña «sin personas» en una inscripción anulada, sin dejar el hueco', async () => {
+    // Como queda una inscripción anulada: sin gente, que se borra en la base.
+    const estado = JSON.parse(localStorage.getItem(STORAGE) ?? '{}')
+    estado.inscriptions = [
+      {
+        id: 'i1',
+        code: 'LLI-2027-0009',
+        createdAt: '2026-12-03T10:00:00.000Z',
+        status: 'cancelled',
+        reviewFlag: false,
+        assisted: true,
+        userEmail: '',
+        userName: 'Ana Pérez',
+        zoneName: 'Infantil',
+        people: [],
+      },
+    ]
+    localStorage.setItem(STORAGE, JSON.stringify(estado))
+
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Administración' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Inscripciones' }))
+
+    expect(await screen.findByText('Sin personas')).toBeTruthy()
+    expect(screen.getByText('anulada')).toBeTruthy()
+  })
 })

@@ -407,6 +407,9 @@ export function AdminPage({
                       )}
                     </td>
                     <td className="py-2 pr-3 align-top text-stone-700">
+                      {inscription.people.length === 0 && (
+                        <div className="text-xs text-stone-400">Sin personas</div>
+                      )}
                       {inscription.people.map((person) => (
                         <div
                           key={person.id}
