@@ -6,3 +6,20 @@
 export function diaDeValencia(fecha: Date | string = new Date()) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date(fecha))
 }
+
+/**
+ * El día y la hora en Valencia, para leerlos con los filtros, que van por días
+ * de allí. Con la zona del navegador, un movimiento de las 00:30 podía salir
+ * como del día anterior.
+ */
+export function horaDeValencia(fecha: Date | string) {
+  return new Intl.DateTimeFormat('es-ES', {
+    timeZone: 'Europe/Madrid',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).format(new Date(fecha))
+}
