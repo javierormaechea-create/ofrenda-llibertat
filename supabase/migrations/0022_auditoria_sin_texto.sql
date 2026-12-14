@@ -32,6 +32,10 @@ declare
   v_texto text := translate(lower(btrim(coalesce(p_texto, ''))), 'áéíóúüñ', 'aeiouun');
   -- El código del resguardo, tal cual se escribe aunque sea en minúsculas.
   v_codigo text := upper(regexp_replace(coalesce(p_texto, ''), '\s+', '', 'g'));
+  -- Las fechas llegan como días de Valencia: el corte se calcula una sola vez y
+  -- lo usan las dos ramas.
+  v_desde timestamptz := p_desde::timestamp at time zone 'Europe/Madrid';
+  v_hasta timestamptz := (p_hasta + 1)::timestamp at time zone 'Europe/Madrid';
   v_ins uuid;
 begin
   if not public.is_admin() then
@@ -53,8 +57,8 @@ begin
              a.after_json
         from public.audit_log a
         left join public.profile p on p.id = a.actor_id
-       where (p_desde is null or a.created_at >= (p_desde::timestamp at time zone 'Europe/Madrid'))
-         and (p_hasta is null or a.created_at < ((p_hasta + 1)::timestamp at time zone 'Europe/Madrid'))
+       where (v_desde is null or a.created_at >= v_desde)
+         and (v_hasta is null or a.created_at < v_hasta)
        order by a.created_at desc, a.id desc
        limit least(greatest(coalesce(p_limite, 200), 1), 500);
     return;
@@ -98,8 +102,8 @@ begin
           join public.seat_row r on r.id = s.row_id
           join public.zone z on z.id = r.zone_id
       ) plano on true
-     where (p_desde is null or a.created_at >= (p_desde::timestamp at time zone 'Europe/Madrid'))
-       and (p_hasta is null or a.created_at < ((p_hasta + 1)::timestamp at time zone 'Europe/Madrid'))
+     where (v_desde is null or a.created_at >= v_desde)
+       and (v_hasta is null or a.created_at < v_hasta)
        and (
          translate(
               lower(concat_ws(' ', p.full_name, p.email, a.entity_id,
