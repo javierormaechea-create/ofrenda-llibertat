@@ -80,6 +80,7 @@ const nombre = () => screen.queryByText('Patry Yosima')
 
 beforeEach(() => localStorage.clear())
 afterEach(cleanup)
+afterEach(() => vi.useRealTimers())
 
 describe('Imprimir el plano', () => {
   it('fecha el plano con el día de Valencia, no con el del navegador', () => {
@@ -89,7 +90,6 @@ describe('Imprimir el plano', () => {
 
     pintar()
     expect(screen.getAllByText('03 de diciembre de 2026').length).toBeGreaterThan(0)
-    vi.useRealTimers()
   })
   it('escribe el nombre de quien ha reservado', () => {
     pintar()

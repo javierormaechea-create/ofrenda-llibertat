@@ -82,10 +82,6 @@ function sheetsFor(plan: Plan, options: PrintOptions): Sheet[] {
   return sheets
 }
 
-function hoy(): string {
-  return fechaLargaDeValencia(new Date())
-}
-
 export function PrintPlan({ plan, onClose }: { plan: Plan; onClose: () => void }) {
   const [options, setOptions] = useState<PrintOptions>(() => {
     const guardadas = readPrintOptions()
@@ -268,7 +264,7 @@ export function PrintPlan({ plan, onClose }: { plan: Plan; onClose: () => void }
                   </h3>
                 </div>
                 <p className="text-right text-[8pt] text-stone-600">
-                  <span className="block">{hoy()}</span>
+                  <span className="block">{fechaLargaDeValencia(new Date())}</span>
                   <span className="block">
                     hoja {sheet.page} de {sheet.pages}
                   </span>
