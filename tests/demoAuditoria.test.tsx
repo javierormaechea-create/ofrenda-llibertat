@@ -69,6 +69,32 @@ describe('la auditoría en modo demostración', () => {
     ).toBe(true)
   })
 
+  it('avanza de página y filtra por acción, como el servidor', async () => {
+    await inscribirDesdeLaComision()
+    await demoBackend.adminRemoveParticipant(`p-${ana.seatId}`)
+
+    const todas = await demoBackend.adminListAudit()
+    expect(todas.slice(0, 2).map((entrada) => entrada.action)).toEqual([
+      'participant.remove',
+      'inscription.create_assisted',
+    ])
+
+    // La página siguiente empieza después de la última línea vista.
+    const primera = await demoBackend.adminListAudit({ limite: 1 })
+    const segunda = await demoBackend.adminListAudit({
+      limite: 1,
+      antesDe: { createdAt: primera[0].createdAt, id: primera[0].id },
+    })
+    expect(segunda).toHaveLength(1)
+    expect(segunda[0].id).not.toBe(primera[0].id)
+
+    const retiradas = await demoBackend.adminListAudit({ accion: 'participant.remove' })
+    expect(retiradas.map((entrada) => entrada.action)).toEqual([
+      'participant.remove',
+      'participant.remove',
+    ])
+  })
+
   it('toma «%» y «_» como texto, no como comodines', async () => {
     await inscribirDesdeLaComision()
     // Esta línea lleva «copiada_de» en el después: un guion bajo de verdad.

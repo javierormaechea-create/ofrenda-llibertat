@@ -1431,12 +1431,70 @@ describe('auditoría de la comisión', () => {
     expect(zona.rows.map((row) => row.entity_id)).not.toContain('z1')
   })
 
+  it('avanza de página sin repetir líneas y filtra por tipo de acción', async () => {
+    await as(A)
+
+    // Cinco líneas propias en octubre: tres con la misma fecha, para probar el
+    // desempate del cursor por identificador.
+    const fechas = [
+      '2026-10-01T10:00:00Z',
+      '2026-10-01T10:00:00Z',
+      '2026-10-01T10:00:00Z',
+      '2026-10-02T10:00:00Z',
+      '2026-10-03T10:00:00Z',
+    ]
+    for (const [indice, fecha] of fechas.entries()) {
+      await db.query(
+        `insert into public.audit_log (actor_id, action, entity, entity_id, created_at)
+         values ($1, $2, 'participant', $3, $4)`,
+        [
+          A,
+          indice < 3 ? 'participant.remove' : 'participant.move',
+          `pag${indice + 1}`,
+          fecha,
+        ],
+      )
+    }
+
+    const base = `select id::text as id, entity_id, created_at::text as fecha
+                    from public.admin_list_audit_pagina('2026-10-01', '2026-10-03', null, 2`
+    type Fila = { id: string; entity_id: string; fecha: string }
+    const ids: string[] = []
+    let cursor: { fecha: string; id: string } | undefined
+    for (let vuelta = 0; vuelta < 5; vuelta += 1) {
+      const anterior = cursor
+      const filas = await db.query<Fila>(
+        anterior ? `${base}, null, $1::timestamptz, $2::bigint)` : `${base})`,
+        anterior ? [anterior.fecha, anterior.id] : [],
+      )
+      for (const fila of filas.rows) ids.push(fila.entity_id)
+      const ultima: Fila | undefined = filas.rows[filas.rows.length - 1]
+      cursor = ultima ? { fecha: ultima.fecha, id: ultima.id } : undefined
+      if (!ultima) break
+    }
+
+    // De lo más nuevo a lo más viejo, sin repetir ni saltar líneas.
+    expect(ids).toEqual(['pag5', 'pag4', 'pag3', 'pag2', 'pag1'])
+
+    // El filtro por acción deja solo esas líneas, también con el cursor.
+    const retiradas = await db.query<{ entity_id: string }>(
+      `select entity_id from public.admin_list_audit_pagina(
+         '2026-10-01', '2026-10-03', null, 200, 'participant.remove')`,
+    )
+    expect(retiradas.rows.map((fila) => fila.entity_id)).toEqual(['pag3', 'pag2', 'pag1'])
+  })
+
   it('no deja leer la auditoría a un fallero ni sin sesión', async () => {
     await as(C)
     await expectCode(() => db.query('select * from public.admin_list_audit()'), 'LL403')
+    await expectCode(() => db.query('select * from public.admin_list_audit_pagina()'), 'LL403')
 
     await db.exec('set role anon')
     await expectCode(() => db.query('select * from public.admin_list_audit()'), '42501')
+    await expectCode(
+      () => db.query('select * from public.admin_list_audit_pagina()'),
+      '42501',
+    )
   })
 })
 

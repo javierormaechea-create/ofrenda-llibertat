@@ -339,11 +339,25 @@ function filtrarAuditoria(
     ? inscripciones.find((inscripcion) => inscripcion.code.toUpperCase() === codigo)
     : undefined
   const limite = Math.min(Math.max(filtros?.limite ?? 200, 1), 500)
+  const accion = filtros?.accion ?? ''
+  const antesDe = filtros?.antesDe
 
   return entradas
     .filter((entrada) => {
       const dia = diaDeValencia(entrada.createdAt)
       if ((desde && dia < desde) || (hasta && dia > hasta)) return false
+      if (accion && entrada.action !== accion) return false
+      // La página siguiente empieza después de la última línea vista, con el
+      // mismo orden que la lista: fecha y, si empatan, identificador.
+      if (
+        antesDe &&
+        !(
+          entrada.createdAt < antesDe.createdAt ||
+          (entrada.createdAt === antesDe.createdAt && entrada.id < antesDe.id)
+        )
+      ) {
+        return false
+      }
       if (!texto) return true
       const plazas = [...new Set([...asientosEn(entrada.before), ...asientosEn(entrada.after)])]
         .map(etiquetaDePlaza)

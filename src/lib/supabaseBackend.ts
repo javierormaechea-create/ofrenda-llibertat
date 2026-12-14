@@ -606,11 +606,14 @@ export const supabaseBackend: Backend = {
   },
 
   async adminListAudit(filtros = {}) {
-    const { data, error } = await db().rpc('admin_list_audit', {
+    const { data, error } = await db().rpc('admin_list_audit_pagina', {
       p_desde: filtros.desde || null,
       p_hasta: filtros.hasta || null,
       p_texto: filtros.texto?.trim() || null,
       p_limite: filtros.limite ?? 200,
+      p_accion: filtros.accion || null,
+      p_antes_fecha: filtros.antesDe?.createdAt ?? null,
+      p_antes_id: filtros.antesDe?.id ?? null,
     })
     if (error) fail(error)
     const rows = (data ?? []) as Array<{

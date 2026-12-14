@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { describeError } from '../lib/backend'
+import { descargarCsv } from '../lib/csv'
 import { horaDeValencia } from '../lib/diaValencia'
 import type {
   AdminInscription,
@@ -156,20 +157,7 @@ export function AdminPage({
         ])
       }
     }
-    const csv = rows
-      .map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(';'))
-      .join('\r\n')
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `ofrenda-${plan.edition.year}-por-plazas.csv`
-    // El enlace tiene que estar en el documento y la URL no se puede revocar
-    // en el mismo instante: en varios navegadores eso cancela la descarga.
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    descargarCsv(rows, `ofrenda-${plan.edition.year}-por-plazas.csv`)
   }
 
   function freeSeatsFor(inscription: AdminInscription): PlanSeat[] {

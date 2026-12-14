@@ -156,6 +156,10 @@ export type AuditFiltros = {
   hasta?: string
   /** Nombre, correo, plaza o identificador; sin acentos ni mayúsculas. */
   texto?: string
+  /** Solo las líneas de esa acción, tal como la anota la base. */
+  accion?: string
+  /** Página siguiente: la última línea ya vista, que ya no se repite. */
+  antesDe?: { createdAt: string; id: number }
   limite?: number
 }
 

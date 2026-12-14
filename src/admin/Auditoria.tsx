@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { describeError } from '../lib/backend'
+import { descargarCsv } from '../lib/csv'
 import { horaDeValencia } from '../lib/diaValencia'
 import type { AdminInscription, AuditEntry, Plan } from '../lib/types'
 
 /** Cómo se cuenta cada acción; lo que no esté aquí se enseña tal cual. */
-const ACCIONES: Record<string, string> = {
+export const ACCIONES: Record<string, string> = {
   'participant.move': 'Cambió una persona de plaza',
   'participant.remove': 'Quitó una persona de su plaza',
   'participant.remove_self': 'Liberó una plaza desde su cuenta',
@@ -32,11 +33,56 @@ const ACCIONES: Record<string, string> = {
   'request.resolve': 'Resolvió una solicitud',
 }
 
-type Contexto = {
+/** El tipo de rastro en palabras que se entienden sin conocer la base. */
+const ENTIDADES: Record<string, string> = {
+  participant: 'Persona',
+  inscription: 'Inscripción',
+  seat: 'Plaza',
+  seat_row: 'Fila',
+  zone: 'Zona',
+  profile: 'Cuenta',
+  edition: 'Edición',
+  change_request: 'Solicitud',
+}
+
+/** Los nombres de los campos del antes y el después. */
+const CAMPOS: Record<string, string> = {
+  first: 'Nombre',
+  last1: 'Primer apellido',
+  last2: 'Segundo apellido',
+  name: 'Nombre',
+  holder: 'Titular',
+  seat: 'Plaza',
+  seats: 'Plazas',
+  inscription: 'Inscripción',
+  code: 'Resguardo',
+  status: 'Estado',
+  left: 'Quedan',
+  year: 'Año',
+  copied_from: 'Copiada de',
+  reason: 'Motivo',
+  blocked: 'Bloqueada',
+  label: 'Nombre',
+  role: 'Rol',
+  active: 'Activa',
+  email: 'Correo',
+  zone: 'Zona',
+  row: 'Fila',
+  count: 'Plazas',
+  reference: 'Día de referencia',
+  people: 'Personas',
+  requests: 'Solicitudes',
+  personas: 'Personas',
+  reserved_for: 'Reservada para',
+}
+
+export type Contexto = {
   /** Plaza → «Zona · Fila 3 · plaza 2». */
   plazas: Map<string, string>
   /** Persona → nombre completo, para las que siguen en la inscripción. */
   personas: Map<string, string>
+  /** Inscripción → código del resguardo. */
+  inscripciones: Map<string, string>
 }
 
 const objeto = (valor: unknown): Record<string, unknown> =>
@@ -64,16 +110,22 @@ export function contextoDe(plan: Plan, inscripciones: AdminInscription[]): Conte
     }
   }
   const personas = new Map<string, string>()
+  const porInscripcion = new Map<string, string>()
   for (const inscripcion of inscripciones) {
+    porInscripcion.set(inscripcion.id, inscripcion.code)
     for (const persona of inscripcion.people) personas.set(persona.id, persona.name)
   }
-  return { plazas, personas }
+  return { plazas, personas, inscripciones: porInscripcion }
 }
 
 function plazaDe(id: unknown, contexto: Contexto) {
   const clave = cadena(id)
   if (!clave) return 'su plaza'
   return contexto.plazas.get(clave) ?? `plaza ${clave}`
+}
+
+function codigoDe(id: string, contexto: Contexto) {
+  return contexto.inscripciones.get(id) ?? id
 }
 
 /** La frase que resuelve «yo tenía esa plaza» sin tener que interpretar el JSON. */
@@ -137,12 +189,130 @@ export function describirAuditoria(entrada: AuditEntry, contexto: Contexto): str
   }
 }
 
-type Filtros = { desde: string; hasta: string; texto: string }
+/** Traduce un valor del antes o el después para que se lea sin la base delante. */
+function valorDe(clave: string, valor: unknown, contexto: Contexto): string {
+  if (valor === null || valor === undefined) return '—'
+  if (Array.isArray(valor)) {
+    if (valor.length === 0) return 'ninguna'
+    if (clave === 'seats') {
+      return valor.map((id) => plazaDe(id, contexto)).join(' · ')
+    }
+    return valor
+      .map((elemento) => {
+        const datos = objeto(elemento)
+        const nombre = cadena(datos.name)
+        const plaza = cadena(datos.seat)
+        if (nombre || plaza) {
+          if (nombre && plaza) return `${nombre} (${plazaDe(plaza, contexto)})`
+          return nombre || plazaDe(plaza, contexto)
+        }
+        return valorDe(clave, elemento, contexto)
+      })
+      .join(' · ')
+  }
+  if (typeof valor === 'object') {
+    return Object.entries(objeto(valor))
+      .map(([campo, contenido]) => `${CAMPOS[campo] ?? campo}: ${valorDe(campo, contenido, contexto)}`)
+      .join(' · ')
+  }
+  if (typeof valor === 'boolean') return valor ? 'Sí' : 'No'
+  const texto = String(valor)
+  if (clave === 'seat') return plazaDe(texto, contexto)
+  if (clave === 'inscription') return codigoDe(texto, contexto)
+  return texto
+}
 
-const SIN_FILTROS: Filtros = { desde: '', hasta: '', texto: '' }
+/** A quién o a qué se refiere la línea: un nombre, una plaza o un resguardo. */
+function identificar(entrada: AuditEntry, contexto: Contexto): string {
+  const id = entrada.entityId
+  switch (entrada.entity) {
+    case 'participant':
+      return contexto.personas.get(id) ?? 'persona que ya no está en la inscripción'
+    case 'inscription':
+      return codigoDe(id, contexto)
+    case 'seat':
+      return contexto.plazas.get(id) ?? id
+    case 'edition':
+      return id === 'expired' ? 'Ediciones caducadas' : id
+    default:
+      return id
+  }
+}
+
+export type DatoAuditoria = { etiqueta: string; valor: string }
+
+/** El detalle de una línea, con los identificadores ya traducidos. */
+export function detalleDe(entrada: AuditEntry, contexto: Contexto): DatoAuditoria[] {
+  const datos: DatoAuditoria[] = [
+    { etiqueta: 'Acción', valor: ACCIONES[entrada.action] ?? entrada.action },
+    { etiqueta: 'Entidad', valor: ENTIDADES[entrada.entity] ?? entrada.entity },
+    { etiqueta: 'Identificador', valor: identificar(entrada, contexto) },
+  ]
+  const antes = Array.isArray(entrada.before)
+    ? { personas: entrada.before }
+    : objeto(entrada.before)
+  const despues = objeto(entrada.after)
+
+  const anadir = (prefijo: string, valores: Record<string, unknown>) => {
+    for (const [campo, valor] of Object.entries(valores)) {
+      datos.push({
+        etiqueta: `${prefijo} · ${CAMPOS[campo] ?? campo}`,
+        valor: valorDe(campo, valor, contexto),
+      })
+    }
+  }
+  anadir('Antes', antes)
+  anadir('Después', despues)
+  return datos
+}
+
+/** Lo que se ve en la lista, con la misma fecha de Valencia, en filas de CSV. */
+export function filasDeAuditoria(entradas: AuditEntry[], contexto: Contexto): string[][] {
+  return [
+    ['Fecha', 'Persona', 'Correo', 'Acción', 'Detalle'],
+    ...entradas.map((entrada) => [
+      horaDeValencia(entrada.createdAt),
+      entrada.actorName ?? 'Cuenta eliminada',
+      entrada.actorEmail ?? '',
+      ACCIONES[entrada.action] ?? entrada.action,
+      describirAuditoria(entrada, contexto),
+    ]),
+  ]
+}
+
+type Filtros = { desde: string; hasta: string; texto: string; accion: string }
+
+const SIN_FILTROS: Filtros = { desde: '', hasta: '', texto: '', accion: '' }
 
 /** Cuántos movimientos se piden de una vez; el servidor no pasa de 500. */
 const LIMITE = 200
+
+const PARAMS = ['desde', 'hasta', 'texto', 'accion'] as const
+
+/** Los filtros de la dirección de la página: el enlace abre la misma búsqueda. */
+function filtrosDeLaUrl(): Filtros {
+  if (typeof window === 'undefined') return SIN_FILTROS
+  const params = new URLSearchParams(window.location.search)
+  return {
+    desde: params.get('desde') ?? '',
+    hasta: params.get('hasta') ?? '',
+    texto: params.get('texto') ?? '',
+    accion: params.get('accion') ?? '',
+  }
+}
+
+function guardarFiltrosEnLaUrl(filtros: Filtros) {
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  for (const clave of PARAMS) {
+    const valor = filtros[clave].trim()
+    if (valor) url.searchParams.set(clave, valor)
+    else url.searchParams.delete(clave)
+  }
+  window.history.replaceState(null, '', url)
+}
+
+const ACCIONES_ORDENADAS = Object.entries(ACCIONES).sort((a, b) => a[1].localeCompare(b[1], 'es'))
 
 export function Auditoria({
   plan,
@@ -152,48 +322,76 @@ export function Auditoria({
   inscriptions: AdminInscription[]
 }) {
   const { backend } = useAuth()
-  const [desde, setDesde] = useState('')
-  const [hasta, setHasta] = useState('')
-  const [texto, setTexto] = useState('')
+  const inicial = useMemo(filtrosDeLaUrl, [])
+  const [filtros, setFiltros] = useState<Filtros>(inicial)
+  const { desde, hasta, texto, accion } = filtros
   const [entradas, setEntradas] = useState<AuditEntry[]>([])
+  const [hayMas, setHayMas] = useState(false)
   const [cargando, setCargando] = useState(true)
+  const [cargandoMas, setCargandoMas] = useState(false)
   const [error, setError] = useState('')
 
-  const hayFiltros = Boolean(desde || hasta || texto)
+  const hayFiltros = Boolean(desde || hasta || texto || accion)
   // Días en texto AAAA-MM-DD: se comparan como texto y el orden es el mismo.
   const fechasAlReves = Boolean(desde && hasta && desde > hasta)
 
   const contexto = useMemo(() => contextoDe(plan, inscriptions), [plan, inscriptions])
 
-  const cargar = useCallback(
-    async (filtros: Filtros) => {
-      setCargando(true)
+  const pedir = useCallback(
+    async (cuales: Filtros, antesDe?: { createdAt: string; id: number }) => {
+      if (antesDe) setCargandoMas(true)
+      else setCargando(true)
       setError('')
       try {
-        setEntradas(
-          await backend.adminListAudit({
-            desde: filtros.desde || undefined,
-            hasta: filtros.hasta || undefined,
-            texto: filtros.texto.trim() || undefined,
-            limite: LIMITE,
-          }),
-        )
+        const pagina = await backend.adminListAudit({
+          desde: cuales.desde || undefined,
+          hasta: cuales.hasta || undefined,
+          texto: cuales.texto.trim() || undefined,
+          accion: cuales.accion || undefined,
+          limite: LIMITE,
+          ...(antesDe ? { antesDe } : {}),
+        })
+        setEntradas((previas) => (antesDe ? [...previas, ...pagina] : pagina))
+        setHayMas(pagina.length === LIMITE)
       } catch (err) {
         setError(describeError(err))
       } finally {
-        setCargando(false)
+        if (antesDe) setCargandoMas(false)
+        else setCargando(false)
       }
     },
     [backend],
   )
 
   useEffect(() => {
-    void cargar(SIN_FILTROS)
-  }, [cargar])
+    void pedir(inicial)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedir])
+
+  const buscar = (cuales: Filtros) => {
+    guardarFiltrosEnLaUrl(cuales)
+    void pedir(cuales)
+  }
 
   return (
     <section className="rounded-2xl border border-stone-200 bg-white p-4">
-      <h3 className="font-semibold text-stone-900">Auditoría</h3>
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="font-semibold text-stone-900">Auditoría</h3>
+        {entradas.length > 0 && !cargando && (
+          <button
+            type="button"
+            onClick={() =>
+              descargarCsv(
+                filasDeAuditoria(entradas, contexto),
+                `ofrenda-${plan.edition.year}-auditoria.csv`,
+              )
+            }
+            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700"
+          >
+            Exportar CSV
+          </button>
+        )}
+      </div>
       <p className="mb-3 text-sm text-stone-600">
         Quién movió, liberó o anuló cada plaza, quién cambió una fila o sus datos y cuándo. Sirve
         para resolver un «yo tenía esa plaza» sin depender de la memoria de nadie.
@@ -203,7 +401,7 @@ export function Auditoria({
         onSubmit={(event) => {
           event.preventDefault()
           if (fechasAlReves) return
-          void cargar({ desde, hasta, texto })
+          buscar(filtros)
         }}
         className="mb-4 flex flex-wrap items-end gap-3 rounded-xl bg-stone-50 p-3"
       >
@@ -212,7 +410,7 @@ export function Auditoria({
           <input
             type="date"
             value={desde}
-            onChange={(event) => setDesde(event.target.value)}
+            onChange={(event) => setFiltros({ ...filtros, desde: event.target.value })}
             className="mt-1 block rounded-lg border border-stone-300 px-2 py-1.5 text-sm"
           />
         </label>
@@ -221,7 +419,7 @@ export function Auditoria({
           <input
             type="date"
             value={hasta}
-            onChange={(event) => setHasta(event.target.value)}
+            onChange={(event) => setFiltros({ ...filtros, hasta: event.target.value })}
             className="mt-1 block rounded-lg border border-stone-300 px-2 py-1.5 text-sm"
           />
         </label>
@@ -230,10 +428,25 @@ export function Auditoria({
           <input
             type="search"
             value={texto}
-            onChange={(event) => setTexto(event.target.value)}
+            onChange={(event) => setFiltros({ ...filtros, texto: event.target.value })}
             placeholder="Nombre, correo, código, zona, fila o plaza"
             className="mt-1 block w-full rounded-lg border border-stone-300 px-2 py-1.5 text-sm"
           />
+        </label>
+        <label className="text-sm font-medium text-stone-700">
+          Tipo de acción
+          <select
+            value={accion}
+            onChange={(event) => setFiltros({ ...filtros, accion: event.target.value })}
+            className="mt-1 block max-w-64 rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm"
+          >
+            <option value="">Todas</option>
+            {ACCIONES_ORDENADAS.map(([clave, etiqueta]) => (
+              <option key={clave} value={clave}>
+                {etiqueta}
+              </option>
+            ))}
+          </select>
         </label>
         <button
           type="submit"
@@ -247,10 +460,8 @@ export function Auditoria({
             type="button"
             disabled={cargando}
             onClick={() => {
-              setDesde('')
-              setHasta('')
-              setTexto('')
-              void cargar(SIN_FILTROS)
+              setFiltros(SIN_FILTROS)
+              buscar(SIN_FILTROS)
             }}
             className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium text-stone-700 disabled:opacity-60"
           >
@@ -276,8 +487,8 @@ export function Auditoria({
 
       {!cargando && !error && entradas.length === 0 && (
         <p className="py-4 text-sm text-stone-500">
-          No hay movimientos con esos filtros. Prueba a quitar la fecha, a buscar solo por el
-          apellido o a limpiar los filtros.
+          No hay movimientos con esos filtros. Prueba a quitar la fecha, cambiar el tipo de acción,
+          buscar solo por el apellido o limpiar los filtros.
         </p>
       )}
 
@@ -303,23 +514,42 @@ export function Auditoria({
               </p>
               <details className="mt-1">
                 <summary className="cursor-pointer text-xs text-stone-500">Ver detalle</summary>
-                <pre className="mt-1 overflow-auto rounded bg-stone-50 p-2 text-[11px] text-stone-600">
-                  {JSON.stringify({ antes: entrada.before, despues: entrada.after }, null, 2)}
-                </pre>
-                <p className="mt-1 text-[11px] text-stone-400">
-                  {entrada.action} · {entrada.entity} · {entrada.entityId}
-                </p>
+                <dl className="mt-1 space-y-0.5 rounded bg-stone-50 p-2 text-[11px] text-stone-600">
+                  {detalleDe(entrada, contexto).map((dato) => (
+                    <div key={dato.etiqueta} className="flex gap-2">
+                      <dt className="shrink-0 font-medium">{dato.etiqueta}</dt>
+                      <dd className="break-words">{dato.valor}</dd>
+                    </div>
+                  ))}
+                </dl>
               </details>
             </li>
           ))}
         </ol>
       )}
 
-      {!cargando && entradas.length === LIMITE && (
-        <p className="mt-3 text-xs text-stone-500">
-          Se ven los {LIMITE} movimientos más recientes: pon una fecha o un nombre para encontrar
-          algo más antiguo.
-        </p>
+      {!cargando && hayMas && (
+        <div className="mt-3">
+          <button
+            type="button"
+            disabled={cargandoMas}
+            onClick={() => {
+              const ultima = entradas.at(-1)
+              if (!ultima) return
+              void pedir(filtros, { createdAt: ultima.createdAt, id: ultima.id })
+            }}
+            className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 disabled:opacity-60"
+          >
+            {cargandoMas ? 'Buscando más…' : `Ver ${LIMITE} más`}
+          </button>
+          <p className="mt-1 text-xs text-stone-500">
+            Los movimientos salen de lo más nuevo a lo más viejo.
+          </p>
+        </div>
+      )}
+
+      {!cargando && !hayMas && entradas.length > 0 && (
+        <p className="mt-3 text-xs text-stone-500">No hay más movimientos con esos filtros.</p>
       )}
     </section>
   )

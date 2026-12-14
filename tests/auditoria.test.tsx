@@ -2,7 +2,13 @@
 import { readFileSync } from 'node:fs'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Auditoria, contextoDe, describirAuditoria } from '../src/admin/Auditoria'
+import {
+  Auditoria,
+  contextoDe,
+  describirAuditoria,
+  detalleDe,
+  filasDeAuditoria,
+} from '../src/admin/Auditoria'
 import { AuthContext, type AuthState } from '../src/auth/AuthContext'
 import type { Backend } from '../src/lib/backend'
 import type { AdminInscription, AuditEntry, AuditFiltros, Plan, PlanSeat } from '../src/lib/types'
@@ -141,6 +147,8 @@ function pintar(value: AuthState) {
 afterEach(() => {
   cleanup()
   llamadas.length = 0
+  // La dirección de una prueba no puede cambiar la búsqueda de la siguiente.
+  window.history.replaceState(null, '', '/')
 })
 
 describe('Auditoría de la comisión', () => {
@@ -212,18 +220,82 @@ describe('Auditoría de la comisión', () => {
     expect(await screen.findByText(/No hay movimientos con esos filtros/)).toBeTruthy()
   })
 
-  it('avisa cuando la lista llega al tope y pide acotar', async () => {
-    // El servidor corta en 200: si llegan justo 200, puede haber más.
-    pintar(estado(Array.from({ length: 200 }, (_, i) => ({ ...quitar, id: 100 + i }))))
-    expect(await screen.findByText(/Se ven los 200 movimientos más recientes/)).toBeTruthy()
+  it('«ver más» pide la página siguiente con el cursor de la última línea y la añade', async () => {
+    const primera = Array.from({ length: 200 }, (_, i) => ({ ...quitar, id: 1000 - i }))
+    const segunda = [{ ...quitar, id: 700, createdAt: '2026-11-01T10:00:00.000Z' }]
+    let vuelta = 0
+    pintar(
+      estado([], {
+        adminListAudit: async (filtros?: AuditFiltros) => {
+          llamadas.push(filtros)
+          return [primera, segunda][vuelta++] ?? []
+        },
+      }),
+    )
 
-    cleanup()
-    pintar(estado(Array.from({ length: 199 }, (_, i) => ({ ...quitar, id: 400 + i }))))
-    expect((await screen.findAllByText(/Quitó a Ana Pérez/)).length).toBeGreaterThan(0)
-    expect(screen.queryByText(/Se ven los 200 movimientos más recientes/)).toBeNull()
+    await waitFor(() => expect(screen.getAllByText(/Quitó a Ana Pérez/)).toHaveLength(200))
+    fireEvent.click(screen.getByRole('button', { name: 'Ver 200 más' }))
+
+    await waitFor(() => expect(screen.getAllByText(/Quitó a Ana Pérez/)).toHaveLength(201))
+    // La página siguiente empieza después de la última línea vista (id 801).
+    expect(llamadas[1]).toEqual({
+      desde: undefined,
+      hasta: undefined,
+      texto: undefined,
+      limite: 200,
+      antesDe: { createdAt: quitar.createdAt, id: 801 },
+    })
+    // Ya no hay más: el botón desaparece.
+    expect(screen.queryByRole('button', { name: 'Ver 200 más' })).toBeNull()
+    expect(screen.getByText(/No hay más movimientos con esos filtros/)).toBeTruthy()
   })
 
-  it('«limpiar filtros» vacía los tres campos y pide la lista sin filtros', async () => {
+  it('filtra por tipo de acción con las etiquetas que ya se ven', async () => {
+    pintar(estado([quitar]))
+    await screen.findByText(/Quitó a Ana Pérez/)
+
+    fireEvent.change(screen.getByLabelText('Tipo de acción'), {
+      target: { value: 'participant.remove' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+
+    await waitFor(() =>
+      expect(llamadas.at(-1)).toEqual({
+        desde: undefined,
+        hasta: undefined,
+        texto: undefined,
+        limite: 200,
+        accion: 'participant.remove',
+      }),
+    )
+    // El desplegable enseña la frase, no la clave de la base.
+    expect(screen.getByRole('option', { name: 'Quitó una persona de su plaza' })).toBeTruthy()
+  })
+
+  it('guarda los filtros en la dirección y los vuelve a leer al abrir el enlace', async () => {
+    window.history.replaceState(null, '', '/?desde=2026-11-30&texto=ana&accion=participant.move')
+    pintar(estado([quitar]))
+
+    await waitFor(() => expect(llamadas[0]).toBeDefined())
+    expect(llamadas[0]).toEqual({
+      desde: '2026-11-30',
+      hasta: undefined,
+      texto: 'ana',
+      accion: 'participant.move',
+      limite: 200,
+    })
+    expect((screen.getByLabelText('Desde') as HTMLInputElement).value).toBe('2026-11-30')
+    expect((screen.getByLabelText('Persona o plaza') as HTMLInputElement).value).toBe('ana')
+
+    // Al buscar, la dirección cambia para poder compartirla.
+    fireEvent.change(screen.getByLabelText('Persona o plaza'), { target: { value: 'perez' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+    await waitFor(() => expect(window.location.search).toContain('texto=perez'))
+    expect(window.location.search).toContain('desde=2026-11-30')
+    expect(window.location.search).toContain('accion=participant.move')
+  })
+
+  it('«limpiar filtros» vacía los campos, la dirección y pide la lista sin filtros', async () => {
     pintar(estado([quitar]))
     await screen.findByText(/Quitó a Ana Pérez/)
 
@@ -253,6 +325,7 @@ describe('Auditoría de la comisión', () => {
     expect((screen.getByLabelText('Desde') as HTMLInputElement).value).toBe('')
     expect((screen.getByLabelText('Hasta') as HTMLInputElement).value).toBe('')
     expect((screen.getByLabelText('Persona o plaza') as HTMLInputElement).value).toBe('')
+    expect(window.location.search).toBe('')
     // Sin filtros puestos, el botón sobra.
     expect(screen.queryByRole('button', { name: 'Limpiar filtros' })).toBeNull()
   })
@@ -283,5 +356,81 @@ describe('Auditoría de la comisión', () => {
 
     expect(screen.getByText(/«Desde» es posterior a «Hasta»/)).toBeTruthy()
     expect(llamadas.length).toBe(antes)
+  })
+})
+
+describe('el CSV y el detalle de la auditoría', () => {
+  it('el CSV lleva las mismas columnas que la lista y la fecha de Valencia', () => {
+    const contexto = contextoDe(plan, inscriptions)
+    const filas = filasDeAuditoria([quitar, mover], contexto)
+
+    expect(filas[0]).toEqual(['Fecha', 'Persona', 'Correo', 'Acción', 'Detalle'])
+    expect(filas[1]).toEqual([
+      '02/12/2026, 09:15:00',
+      'Comisión',
+      'comision@falla.test',
+      'Quitó una persona de su plaza',
+      'Quitó a Ana Pérez de Infantil · Fila 1 · plaza 3; queda 1 persona en la inscripción',
+    ])
+    expect(filas).toHaveLength(3)
+  })
+
+  it('«ver detalle» traduce las plazas y los resguardos, no enseña solo el JSON', async () => {
+    const conResguardo: AuditEntry = {
+      ...quitar,
+      action: 'inscription.cancel',
+      entity: 'inscription',
+      entityId: 'ins-1',
+      before: [{ name: 'Luis Ferrer', seat: 'plaza-infantil-1-2' }],
+      after: { status: 'cancelled', inscription: 'ins-1' },
+    }
+    pintar(estado([conResguardo]))
+    await screen.findByText(/Anuló la inscripción de Luis Ferrer/)
+
+    fireEvent.click(screen.getByText('Ver detalle'))
+
+    expect(screen.getByText('Antes · Personas')).toBeTruthy()
+    expect(screen.getByText('Luis Ferrer (Infantil · Fila 1 · plaza 2)')).toBeTruthy()
+    // El identificador de la inscripción se lee como su resguardo.
+    expect(screen.getAllByText('LLI-2027-0001')).toHaveLength(2)
+    expect(screen.getByText('Después · Estado')).toBeTruthy()
+  })
+
+  it('traduce también una línea sin personas, como mover una plaza', () => {
+    const contexto = contextoDe(plan, inscriptions)
+    const datos = detalleDe(mover, contexto)
+
+    expect(datos).toContainEqual({ etiqueta: 'Antes · Plaza', valor: 'Infantil · Fila 1 · plaza 1' })
+    expect(datos).toContainEqual({
+      etiqueta: 'Después · Plaza',
+      valor: 'Infantil · Fila 1 · plaza 2',
+    })
+  })
+})
+
+describe('la demo anota las mismas acciones que la base', () => {
+  it('no inventa ningún nombre de acción que el SQL no use', () => {
+    // El panel de la demo enseña frases ya escritas. Si una acción se llama
+    // distinto que en el SQL, la demostración miente y nadie lo nota.
+    const accionesSql = new Set<string>()
+    for (const fichero of migraciones()) {
+      const sql = readFileSync(fichero, 'utf8')
+      for (const encontrada of sql.matchAll(
+        /(?:log_audit\(|values \(v_user, )'([a-z]+\.[a-z_]+)'/g,
+      )) {
+        accionesSql.add(encontrada[1])
+      }
+    }
+
+    const demo = readFileSync('src/lib/demoBackend.ts', 'utf8')
+    const accionesDemo = new Set<string>()
+    for (const encontrada of demo.matchAll(
+      /logAudit\(\s*state,\s*'([a-z]+\.[a-z_]+)'|action: '([a-z]+\.[a-z_]+)'/g,
+    )) {
+      accionesDemo.add(encontrada[1] ?? encontrada[2])
+    }
+
+    expect(accionesDemo.size).toBeGreaterThan(5)
+    expect([...accionesDemo].filter((accion) => !accionesSql.has(accion))).toEqual([])
   })
 })
