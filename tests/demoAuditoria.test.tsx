@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Auditoria } from '../src/admin/Auditoria'
 import { AuthContext } from '../src/auth/AuthContext'
 import { demoBackend } from '../src/lib/demoBackend'
@@ -24,7 +24,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  vi.useRealTimers()
   cleanup()
 })
 
@@ -56,11 +55,10 @@ describe('la auditoría en modo demostración', () => {
   })
 
   it('cuenta los días en hora de Valencia, no en UTC', async () => {
-    // Las 23:30 UTC del 2 de diciembre son las 00:30 del día 3 en Valencia.
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-02T23:30:00Z'))
+    // La demo fecha el rastro con un reloj fijo, sin mirar el día real: el
+    // primer movimiento cae a las 00:31 del día 3 en Valencia, aunque en UTC
+    // todavía sea día 2.
     await inscribirDesdeLaComision()
-    vi.useRealTimers()
 
     expect(await demoBackend.adminListAudit({ desde: '2026-12-03' })).toHaveLength(1)
     expect(await demoBackend.adminListAudit({ hasta: '2026-12-02' })).toHaveLength(0)

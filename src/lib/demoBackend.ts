@@ -16,6 +16,7 @@ import type {
   PlanZone,
 } from './types'
 import { BackendError, describeError, type Backend } from './backend'
+import { diaDeValencia } from './diaValencia'
 
 const STORAGE = 'ofrenda-demo-v2'
 
@@ -172,6 +173,13 @@ function notify(state: DemoState) {
   listeners.forEach((listener) => listener(user))
 }
 
+/**
+ * Reloj fijo de la demo: cada línea del rastro suma un minuto a esta hora.
+ * Así los recuentos y las fechas no cambian con el día en que se abre la
+ * demo. 2026-12-02T23:30Z son las 00:30 del día 3 en Valencia.
+ */
+const DEMO_CLOCK = Date.UTC(2026, 11, 2, 23, 30)
+
 /** Anota un movimiento con quien lo hizo, como `log_audit` en la base. */
 function logAudit(
   state: DemoState,
@@ -185,7 +193,7 @@ function logAudit(
   state.auditSequence += 1
   state.audit.unshift({
     id: state.auditSequence,
-    createdAt: new Date().toISOString(),
+    createdAt: new Date(DEMO_CLOCK + state.auditSequence * 60_000).toISOString(),
     action,
     entity,
     entityId,
@@ -201,18 +209,6 @@ const sinAcentos = (texto: string) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-
-/** El día de Valencia de una fecha, como AAAA-MM-DD, igual que los filtros. */
-function diaDeValencia(iso: string) {
-  const partes = new Intl.DateTimeFormat('es-ES', {
-    timeZone: 'Europe/Madrid',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(iso))
-  const valor = (tipo: string) => partes.find((parte) => parte.type === tipo)?.value ?? ''
-  return `${valor('year')}-${valor('month')}-${valor('day')}`
-}
 
 /** Las plazas citadas en el antes o el después, sueltas (`seat`) o en lista (`seats`). */
 function asientosEn(valor: unknown): string[] {
