@@ -10,3 +10,6 @@ vigilancia-informe.md
 humo-informe.md
 *.log
 .DS_Store
+
+# Capturas de prueba
+/*.png
