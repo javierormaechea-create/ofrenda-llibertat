@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { demoBackend } from '../src/lib/demoBackend'
+import { DEMO_STORAGE, demoBackend } from '../src/lib/demoBackend'
 import type { Person } from '../src/lib/types'
 
 const ana: Person = {
@@ -40,5 +40,11 @@ describe('preparar la edición siguiente en la demo', () => {
     expect(await demoBackend.adminListInscriptions()).toEqual([])
     const plan = await demoBackend.loadPlan()
     expect(plan.edition.year).toBe(2028)
+
+    // La edición que se deja atrás se guarda entera, como en la base: sus
+    // inscripciones y solicitudes solo se van con la purga.
+    const guardado = JSON.parse(localStorage.getItem(DEMO_STORAGE) ?? '{}')
+    expect(guardado.pasadas.at(-1)).toMatchObject({ year: 2027, requests: [] })
+    expect(guardado.pasadas.at(-1).inscriptions[0].people[0].name).toBe('Ana Pérez')
   })
 })

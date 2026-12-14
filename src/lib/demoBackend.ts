@@ -18,7 +18,11 @@ import type {
 import { BackendError, describeError, type Backend } from './backend'
 import { diaDeValencia } from './diaValencia'
 
-const STORAGE = 'ofrenda-demo-v2'
+export const DEMO_STORAGE = 'ofrenda-demo-v2'
+const STORAGE = DEMO_STORAGE
+
+/** Una edición ya cerrada: sus datos solo se van con la purga. */
+type EdicionPasada = { year: number; inscriptions: AdminInscription[]; requests: AdminRequest[] }
 
 type Occupied = { name: string; email: string; participantId?: string }
 
@@ -39,8 +43,8 @@ type DemoState = {
   /** Rastro de lo que se hace en la demo, como el de la base real. */
   audit: AuditEntry[]
   auditSequence: number
-  /** Edición anterior ya caducada: la purga se la lleva, como en la base. */
-  pasada: { year: number; inscriptions: AdminInscription[]; requests: AdminRequest[] }
+  /** Ediciones ya cerradas: la purga se lleva las que han caducado. */
+  pasadas: EdicionPasada[]
 }
 
 // Norma de la ofrenda: filas de 5 (750 plazas en total).
@@ -148,11 +152,13 @@ const emptyState = (): DemoState => ({
   sequence: 0,
   editionYear: 2027,
   reserved: {},
-  pasada: {
-    year: PASADA.year,
-    inscriptions: inscripcionesPasadas(),
-    requests: solicitudesPasadas(),
-  },
+  pasadas: [
+    {
+      year: PASADA.year,
+      inscriptions: inscripcionesPasadas(),
+      requests: solicitudesPasadas(),
+    },
+  ],
   audit: rastroPasado(),
   auditSequence: 2,
 })
@@ -836,7 +842,10 @@ export const demoBackend: Backend = {
       throw new BackendError('LL422', 'El año nuevo tiene que ser posterior al actual.')
     }
     const anterior = state.editionYear
-    // Edición nueva: el mismo plano, todas las plazas libres y sin inscripciones.
+    // La edición que se deja atrás se guarda entera, como en la base: sus
+    // inscripciones y solicitudes solo se van con la purga.
+    state.pasadas.push({ year: anterior, inscriptions: state.inscriptions, requests: state.requests })
+    // Edición nueva: el mismo plano y todas las plazas libres.
     state.editionYear = year
     state.taken = {}
     state.blocked = {}
@@ -1075,31 +1084,32 @@ export const demoBackend: Backend = {
     // más un año. El día de referencia sale del reloj fijo de la demo, así que no
     // cambia con el día en que se abre.
     const referencia = diaDeValencia(new Date(DEMO_CLOCK))
-    if (`${state.pasada.year + 1}-12-31` >= referencia) return []
+    const caducadas = state.pasadas.filter((edicion) => `${edicion.year + 1}-12-31` < referencia)
 
     // El informe se calcula antes de borrar: es lo que enseña el panel.
-    const informe = [
-      {
-        year: state.pasada.year,
-        people: state.pasada.inscriptions.reduce((total, ins) => total + ins.people.length, 0),
-        requests: state.pasada.requests.length,
-      },
-    ]
+    const informe = caducadas.map((edicion) => ({
+      year: edicion.year,
+      people: edicion.inscriptions.reduce((total, ins) => total + ins.people.length, 0),
+      requests: edicion.requests.length,
+    }))
     if (!apply) return informe
 
-    // El rastro de esa edición, fuera: la línea que la nombra o que cita a sus
+    // El rastro de esas ediciones, fuera: la línea que las nombra o que cita a sus
     // personas o solicitudes, en el antes o en el después.
-    const ids = [
-      ...state.pasada.inscriptions.map((ins) => ins.id),
-      ...state.pasada.inscriptions.flatMap((ins) => ins.people.map((person) => person.id)),
-      ...state.pasada.requests.map((request) => request.id),
-    ]
+    const ids = caducadas.flatMap((edicion) => [
+      ...edicion.inscriptions.map((ins) => ins.id),
+      ...edicion.inscriptions.flatMap((ins) => ins.people.map((person) => person.id)),
+      ...edicion.requests.map((request) => request.id),
+    ])
     state.audit = state.audit.filter((entrada) => {
       const citado = JSON.stringify([entrada.before, entrada.after])
       return !ids.includes(entrada.entityId) && !ids.some((id) => citado.includes(id))
     })
-    state.pasada.inscriptions = []
-    state.pasada.requests = []
+    // La edición sigue ahí, ya sin nada que borrar, como en la base.
+    for (const edicion of caducadas) {
+      edicion.inscriptions = []
+      edicion.requests = []
+    }
 
     // Queda solo la anotación de que se purgó, con la fecha de referencia.
     logAudit(state, 'data.purge', 'edition', 'expired', null, { reference: referencia })
