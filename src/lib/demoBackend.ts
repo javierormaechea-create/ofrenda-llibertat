@@ -815,6 +815,9 @@ export const demoBackend: Backend = {
     // Solo las plazas de esta inscripción: las que no tienen correo comparten
     // `email: ''`, así que comparar por correo liberaba las de todas.
     for (const person of target.people) delete state.taken[person.seatId]
+    // Como la base, que borra sus filas de `participant`: la inscripción se queda
+    // anulada y sin gente. Quién estaba se guarda en el rastro de abajo.
+    target.people = []
     logAudit(state, 'inscription.cancel', 'inscription', target.id, gente, {
       status: 'cancelled',
     })
