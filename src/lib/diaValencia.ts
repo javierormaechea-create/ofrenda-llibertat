@@ -1,14 +1,8 @@
 /**
  * El día de Valencia (Europe/Madrid) de una fecha, como AAAA-MM-DD.
- * Es el día que usan la auditoría y la purga: no el de UTC.
+ * El sueco escribe la fecha así, de modo que el formateador ya da la forma
+ * que gastan la auditoría y la purga, sin unir partes a mano.
  */
 export function diaDeValencia(fecha: Date | string = new Date()) {
-  const partes = new Intl.DateTimeFormat('es-ES', {
-    timeZone: 'Europe/Madrid',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(fecha))
-  const valor = (tipo: string) => partes.find((parte) => parte.type === tipo)?.value ?? ''
-  return `${valor('year')}-${valor('month')}-${valor('day')}`
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date(fecha))
 }

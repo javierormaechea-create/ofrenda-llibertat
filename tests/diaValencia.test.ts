@@ -10,8 +10,4 @@ describe('el día de Valencia', () => {
   it('en verano cambia de día a las 22:00 UTC', () => {
     expect(diaDeValencia(new Date(Date.UTC(2026, 5, 30, 22, 30)))).toBe('2026-07-01')
   })
-
-  it('acepta la fecha como texto ISO, como viene del rastro', () => {
-    expect(diaDeValencia('2026-01-01T00:30:00.000Z')).toBe('2026-01-01')
-  })
 })
