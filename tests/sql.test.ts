@@ -1386,6 +1386,51 @@ describe('auditoría de la comisión', () => {
     expect(await busca('Hombres Fila 3')).not.toContain('z3')
   })
 
+  it('sin texto trae los movimientos y con la zona los encuentra igual', async () => {
+    await as(A)
+
+    // Una fila con una butaca de «Mujeres», para probar la rama con texto.
+    const plaza = (
+      await db.query<{ id: string }>(
+        `select s.id::text as id
+           from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+          where z.slug = 'mujeres'
+          limit 1`,
+      )
+    ).rows[0].id
+    await db.query(
+      `insert into public.audit_log
+         (actor_id, action, entity, entity_id, before_json, after_json, created_at)
+       values ($1, 'participant.move', 'participant', 'z4',
+               jsonb_build_object('seat', $2::text), '{"left":1}'::jsonb,
+               '2026-12-02T12:00:00Z')`,
+      [A, plaza],
+    )
+
+    // Sin texto, la rama corta: las filas salen, lo más reciente primero.
+    const lista = await db.query<{ entity_id: string }>(
+      `select entity_id from public.admin_list_audit() where entity_id in ('z1', 'z2', 'z4')`,
+    )
+    expect(lista.rows.map((row) => row.entity_id)).toEqual(['z4', 'z2', 'z1'])
+
+    // Un texto en blanco es como no tenerlo: mismas filas y mismo orden.
+    const blanco = await db.query<{ entity_id: string }>(
+      `select entity_id from public.admin_list_audit(null, null, '   ')
+        where entity_id in ('z1', 'z2', 'z4')`,
+    )
+    expect(blanco.rows.map((row) => row.entity_id)).toEqual(['z4', 'z2', 'z1'])
+
+    // Y con texto sí se traduce la zona, que es lo que la rama corta se salta.
+    const zona = await db.query<{ entity_id: string }>(
+      'select entity_id from public.admin_list_audit(null, null, $1)',
+      ['mujeres'],
+    )
+    expect(zona.rows.map((row) => row.entity_id)).toContain('z4')
+    expect(zona.rows.map((row) => row.entity_id)).not.toContain('z1')
+  })
+
   it('no deja leer la auditoría a un fallero ni sin sesión', async () => {
     await as(C)
     await expectCode(() => db.query('select * from public.admin_list_audit()'), 'LL403')
