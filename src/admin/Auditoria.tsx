@@ -16,6 +16,7 @@ const ACCIONES: Record<string, string> = {
   'row.reserve': 'Apartó o liberó una fila',
   'row.create': 'Añadió una fila',
   'row.resize': 'Cambió las plazas de una fila',
+  'row.move': 'Cambió una fila de zona o de sitio',
   'row.delete': 'Eliminó una fila',
   'zone.create': 'Añadió una zona',
   'zone.update': 'Cambió una zona',
@@ -23,6 +24,7 @@ const ACCIONES: Record<string, string> = {
   'edition.status': 'Abrió o cerró las inscripciones',
   'edition.prepare': 'Preparó la edición siguiente',
   'data.purge': 'Borró datos caducados',
+  'profile.update': 'Cambió sus datos de perfil',
   'profile.role': 'Cambió un rol',
   'profile.active': 'Activó o desactivó una cuenta',
   'profile.delete': 'Eliminó una cuenta',
@@ -153,6 +155,10 @@ export function Auditoria({
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
 
+  const hayFiltros = Boolean(desde || hasta || texto)
+  // Días en texto AAAA-MM-DD: se comparan como texto y el orden es el mismo.
+  const fechasAlReves = Boolean(desde && hasta && desde > hasta)
+
   const contexto = useMemo(() => contextoDe(plan, inscriptions), [plan, inscriptions])
 
   const cargar = useCallback(
@@ -191,6 +197,7 @@ export function Auditoria({
       <form
         onSubmit={(event) => {
           event.preventDefault()
+          if (fechasAlReves) return
           void cargar({ desde, hasta, texto })
         }}
         className="mb-4 flex flex-wrap items-end gap-3 rounded-xl bg-stone-50 p-3"
@@ -230,7 +237,29 @@ export function Auditoria({
         >
           {cargando ? 'Buscando…' : 'Buscar'}
         </button>
+        {hayFiltros && (
+          <button
+            type="button"
+            disabled={cargando}
+            onClick={() => {
+              setDesde('')
+              setHasta('')
+              setTexto('')
+              void cargar(SIN_FILTROS)
+            }}
+            className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-medium text-stone-700 disabled:opacity-60"
+          >
+            Limpiar filtros
+          </button>
+        )}
       </form>
+
+      {fechasAlReves && (
+        <p role="alert" className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          «Desde» es posterior a «Hasta»: entre esas dos fechas no hay ningún día. Cambia una de
+          las dos o pulsa «Limpiar filtros».
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -242,8 +271,8 @@ export function Auditoria({
 
       {!cargando && !error && entradas.length === 0 && (
         <p className="py-4 text-sm text-stone-500">
-          No hay movimientos con esos filtros. Prueba a quitar la fecha o a buscar solo por el
-          apellido.
+          No hay movimientos con esos filtros. Prueba a quitar la fecha, a buscar solo por el
+          apellido o a limpiar los filtros.
         </p>
       )}
 

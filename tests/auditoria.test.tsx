@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Auditoria } from '../src/admin/Auditoria'
+import { Auditoria, contextoDe, describirAuditoria } from '../src/admin/Auditoria'
 import { AuthContext, type AuthState } from '../src/auth/AuthContext'
 import type { Backend } from '../src/lib/backend'
 import type { AdminInscription, AuditEntry, AuditFiltros, Plan, PlanSeat } from '../src/lib/types'
+import { migraciones } from '../scripts/migraciones.mjs'
 
 function plaza(id: string, position: number): PlanSeat {
   return {
@@ -200,5 +202,72 @@ describe('Auditoría de la comisión', () => {
     pintar(estado([]))
 
     expect(await screen.findByText(/No hay movimientos con esos filtros/)).toBeTruthy()
+  })
+
+  it('«limpiar filtros» vacía los tres campos y pide la lista sin filtros', async () => {
+    pintar(estado([quitar]))
+    await screen.findByText(/Quitó a Ana Pérez/)
+
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-11-30' } })
+    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-12-02' } })
+    fireEvent.change(screen.getByLabelText('Persona o plaza'), { target: { value: 'ana' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+    await waitFor(() =>
+      expect(llamadas.at(-1)).toEqual({
+        desde: '2026-11-30',
+        hasta: '2026-12-02',
+        texto: 'ana',
+      }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }))
+
+    await waitFor(() =>
+      expect(llamadas.at(-1)).toEqual({ desde: undefined, hasta: undefined, texto: undefined }),
+    )
+    expect((screen.getByLabelText('Desde') as HTMLInputElement).value).toBe('')
+    expect((screen.getByLabelText('Hasta') as HTMLInputElement).value).toBe('')
+    expect((screen.getByLabelText('Persona o plaza') as HTMLInputElement).value).toBe('')
+    // Sin filtros puestos, el botón sobra.
+    expect(screen.queryByRole('button', { name: 'Limpiar filtros' })).toBeNull()
+  })
+
+  it('nombra el cambio de fila y el del perfil, no su clave', () => {
+    const contexto = contextoDe(plan, inscriptions)
+
+    expect(describirAuditoria({ ...mover, id: 9, action: 'row.move' }, contexto)).toBe(
+      'Cambió una fila de zona o de sitio',
+    )
+    expect(describirAuditoria({ ...mover, id: 8, action: 'profile.update' }, contexto)).toBe(
+      'Cambió sus datos de perfil',
+    )
+  })
+
+  it('no deja ninguna acción del rastro con su clave cruda', () => {
+    const acciones = new Set<string>()
+    for (const fichero of migraciones()) {
+      const sql = readFileSync(fichero, 'utf8')
+      for (const encontrada of sql.matchAll(/log_audit\('([a-z_.]+)'/g)) acciones.add(encontrada[1])
+    }
+    expect(acciones.size).toBeGreaterThan(10)
+
+    const contexto = contextoDe(plan, inscriptions)
+    const crudas = [...acciones].filter(
+      (accion) => describirAuditoria({ ...mover, action: accion }, contexto) === accion,
+    )
+    expect(crudas).toEqual([])
+  })
+
+  it('avisa si «Desde» es posterior a «Hasta» y no busca', async () => {
+    pintar(estado([quitar]))
+    await screen.findByText(/Quitó a Ana Pérez/)
+    const antes = llamadas.length
+
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-12-05' } })
+    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-12-01' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+
+    expect(screen.getByText(/«Desde» es posterior a «Hasta»/)).toBeTruthy()
+    expect(llamadas.length).toBe(antes)
   })
 })
