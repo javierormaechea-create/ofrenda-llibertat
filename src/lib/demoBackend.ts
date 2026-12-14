@@ -689,9 +689,9 @@ export const demoBackend: Backend = {
     if (!target) throw new BackendError('LL422', 'Inscripción no encontrada.')
     const gente = target.people.map((person) => ({ name: person.name, seat: person.seatId }))
     target.status = 'cancelled'
-    for (const [seat, occupant] of Object.entries(state.taken)) {
-      if (occupant.email === target.userEmail) delete state.taken[seat]
-    }
+    // Solo las plazas de esta inscripción: las que no tienen correo comparten
+    // `email: ''`, así que comparar por correo liberaba las de todas.
+    for (const person of target.people) delete state.taken[person.seatId]
     logAudit(state, 'inscription.cancel', 'inscription', target.id, gente, {
       status: 'cancelled',
     })
