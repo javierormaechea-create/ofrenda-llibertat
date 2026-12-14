@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { describeError } from '../lib/backend'
+import { horaDeValencia } from '../lib/diaValencia'
 import type { AdminInscription, AuditEntry, Plan } from '../lib/types'
 
 /** Cómo se cuenta cada acción; lo que no esté aquí se enseña tal cual. */
@@ -290,7 +291,7 @@ export function Auditoria({
                   )}
                 </p>
                 <time className="text-xs text-stone-500" dateTime={entrada.createdAt}>
-                  {new Date(entrada.createdAt).toLocaleString('es-ES')}
+                  {horaDeValencia(entrada.createdAt)}
                 </time>
               </div>
               <p className="mt-1 text-sm text-stone-800">

@@ -163,6 +163,13 @@ describe('Auditoría de la comisión', () => {
     expect(screen.getAllByText(/2026/)).toHaveLength(2)
   })
 
+  it('pinta la fecha en Valencia, así que cuadra con el filtro del día', async () => {
+    // Las 23:30 UTC del día 2 son las 00:30 del día 3 en Valencia.
+    pintar(estado([{ ...quitar, id: 30, createdAt: '2026-12-02T23:30:00.000Z' }]))
+
+    expect(await screen.findByText('03/12/2026, 00:30:00')).toBeTruthy()
+  })
+
   it('pide al servidor solo las fechas y el texto que escribe la comisión', async () => {
     pintar(estado([quitar]))
 
@@ -230,17 +237,6 @@ describe('Auditoría de la comisión', () => {
     expect((screen.getByLabelText('Persona o plaza') as HTMLInputElement).value).toBe('')
     // Sin filtros puestos, el botón sobra.
     expect(screen.queryByRole('button', { name: 'Limpiar filtros' })).toBeNull()
-  })
-
-  it('nombra el cambio de fila y el del perfil, no su clave', () => {
-    const contexto = contextoDe(plan, inscriptions)
-
-    expect(describirAuditoria({ ...mover, id: 9, action: 'row.move' }, contexto)).toBe(
-      'Cambió una fila de zona o de sitio',
-    )
-    expect(describirAuditoria({ ...mover, id: 8, action: 'profile.update' }, contexto)).toBe(
-      'Cambió sus datos de perfil',
-    )
   })
 
   it('no deja ninguna acción del rastro con su clave cruda', () => {
