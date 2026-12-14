@@ -141,6 +141,9 @@ type Filtros = { desde: string; hasta: string; texto: string }
 
 const SIN_FILTROS: Filtros = { desde: '', hasta: '', texto: '' }
 
+/** Cuántos movimientos se piden de una vez; el servidor no pasa de 500. */
+const LIMITE = 200
+
 export function Auditoria({
   plan,
   inscriptions,
@@ -172,6 +175,7 @@ export function Auditoria({
             desde: filtros.desde || undefined,
             hasta: filtros.hasta || undefined,
             texto: filtros.texto.trim() || undefined,
+            limite: LIMITE,
           }),
         )
       } catch (err) {
@@ -191,8 +195,8 @@ export function Auditoria({
     <section className="rounded-2xl border border-stone-200 bg-white p-4">
       <h3 className="font-semibold text-stone-900">Auditoría</h3>
       <p className="mb-3 text-sm text-stone-600">
-        Quién movió, liberó o anuló cada plaza, con la fecha. Sirve para resolver un «yo tenía
-        esa plaza» sin depender de la memoria de nadie.
+        Quién movió, liberó o anuló cada plaza, quién cambió una fila o sus datos y cuándo. Sirve
+        para resolver un «yo tenía esa plaza» sin depender de la memoria de nadie.
       </p>
 
       <form
@@ -311,10 +315,10 @@ export function Auditoria({
         </ol>
       )}
 
-      {!cargando && entradas.length === 200 && (
+      {!cargando && entradas.length === LIMITE && (
         <p className="mt-3 text-xs text-stone-500">
-          Se ven los 200 movimientos más recientes: pon una fecha o un nombre para encontrar algo
-          más antiguo.
+          Se ven los {LIMITE} movimientos más recientes: pon una fecha o un nombre para encontrar
+          algo más antiguo.
         </p>
       )}
     </section>

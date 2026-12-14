@@ -174,7 +174,7 @@ describe('Auditoría de la comisión', () => {
     pintar(estado([quitar]))
 
     await screen.findByText(/Quitó a Ana Pérez/)
-    expect(llamadas[0]).toEqual({ desde: undefined, hasta: undefined, texto: undefined })
+    expect(llamadas[0]).toEqual({ desde: undefined, hasta: undefined, texto: undefined, limite: 200 })
 
     fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-11-30' } })
     fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-12-02' } })
@@ -186,6 +186,7 @@ describe('Auditoría de la comisión', () => {
         desde: '2026-11-30',
         hasta: '2026-12-02',
         texto: 'ana',
+        limite: 200,
       }),
     )
   })
@@ -224,13 +225,19 @@ describe('Auditoría de la comisión', () => {
         desde: '2026-11-30',
         hasta: '2026-12-02',
         texto: 'ana',
+        limite: 200,
       }),
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }))
 
     await waitFor(() =>
-      expect(llamadas.at(-1)).toEqual({ desde: undefined, hasta: undefined, texto: undefined }),
+      expect(llamadas.at(-1)).toEqual({
+        desde: undefined,
+        hasta: undefined,
+        texto: undefined,
+        limite: 200,
+      }),
     )
     expect((screen.getByLabelText('Desde') as HTMLInputElement).value).toBe('')
     expect((screen.getByLabelText('Hasta') as HTMLInputElement).value).toBe('')
