@@ -80,7 +80,10 @@ export function Privacidad({ onClose }: { onClose: () => void }) {
             <h3 className="font-semibold text-stone-900">Cuánto tiempo</h3>
             <p>
               Mientras dure la edición de la Ofrenda y hasta un año después, para atender
-              reclamaciones y preparar la edición siguiente.
+              reclamaciones y preparar la edición siguiente. Cumplido ese plazo, la comisión lanza
+              la purga a mano desde el panel de administración: no es automática. Esa purga borra
+              los nombres, las solicitudes y el rastro de movimientos de esa edición, y solo deja
+              la anotación de que se hizo, sin ningún dato personal.
             </p>
           </section>
 

@@ -268,8 +268,10 @@ export function Manual({ onClose }: { onClose: () => void }) {
               <strong>Exportar CSV</strong>: listado por plazas para imprimir o para la Junta.
             </li>
             <li>
-              <strong>Purga</strong>: «Comprobar» no borra nada; «Purgar» elimina nombres y
-              solicitudes de ediciones con más de un año, como dice la política de privacidad.
+              <strong>Purga</strong>: «Comprobar» no borra nada; «Purgar» elimina nombres,
+              solicitudes y el rastro de esas ediciones con más de un año, como dice la política de
+              privacidad. La lanza la comisión a mano desde el panel, con el botón «Purgar ahora»:
+              no es automática.
             </li>
             <li>Todas las acciones de la comisión quedan en la auditoría interna.</li>
           </ul>
@@ -279,8 +281,8 @@ export function Manual({ onClose }: { onClose: () => void }) {
           <h2 className="text-lg font-bold text-stone-900">Privacidad</h2>
           <p className="mt-2">
             Solo se guardan nombre, apellidos y email para organizar la Ofrenda. Los nombres se
-            conservan hasta un año después de la Ofrenda y después la
-            comisión los purga desde el panel; hasta que lo haga, siguen guardados. Puedes
+            conservan hasta un año después de la Ofrenda y después la comisión lanza la purga a
+            mano desde el panel; hasta que lo haga, siguen guardados. Puedes
             descargar tus datos desde «Mi inscripción». El detalle está en la política de
             privacidad.
           </p>
