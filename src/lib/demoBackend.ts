@@ -832,6 +832,7 @@ export const demoBackend: Backend = {
     if (!Number.isInteger(year) || year <= state.editionYear) {
       throw new BackendError('LL422', 'El año nuevo tiene que ser posterior al actual.')
     }
+    const anterior = state.editionYear
     // Edición nueva: el mismo plano, todas las plazas libres y sin inscripciones.
     state.editionYear = year
     state.taken = {}
@@ -839,8 +840,11 @@ export const demoBackend: Backend = {
     state.inscriptions = []
     state.requests = []
     state.sequence = 0
-    state.audit = []
-    state.auditSequence = 0
+    // El rastro no se toca: en la base dura hasta que la comisión purga.
+    logAudit(state, 'edition.prepare', 'edition', `edicion-${year}`, null, {
+      year,
+      copiada_de: anterior,
+    })
     notify(state)
   },
 
