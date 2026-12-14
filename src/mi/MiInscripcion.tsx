@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { describeError } from '../lib/backend'
+import { fechaLargaDeValencia, horaDeValencia } from '../lib/diaValencia'
 import type { MyChangeRequest, MyInscription } from '../lib/types'
 import { BolsaLiberadas } from './BolsaLiberadas'
 
@@ -142,11 +143,7 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
             <h2 className="mt-1 text-2xl font-bold text-stone-900">{inscription.code}</h2>
             <p className="text-sm text-stone-600">
               Zona {inscription.zoneName} ·{' '}
-              {new Date(inscription.createdAt).toLocaleDateString('es-ES', {
-                day: '2-digit',
-                month: 'long',
-                year: 'numeric',
-              })}
+              {fechaLargaDeValencia(inscription.createdAt)}
             </p>
           </div>
           <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
@@ -271,7 +268,7 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
                         : 'rechazada'}
                   </span>
                   <span className="text-xs text-stone-500">
-                    {new Date(request.createdAt).toLocaleString('es-ES')}
+                    {horaDeValencia(request.createdAt)}
                   </span>
                 </div>
                 <p className="mt-2 whitespace-pre-line text-sm text-stone-700">

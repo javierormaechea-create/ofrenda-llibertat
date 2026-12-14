@@ -1,25 +1,48 @@
 /**
- * El día de Valencia (Europe/Madrid) de una fecha, como AAAA-MM-DD.
- * El sueco escribe la fecha así, de modo que el formateador ya da la forma
- * que gastan la auditoría y la purga, sin unir partes a mano.
+ * Las fechas de la Ofrenda van por días de Valencia (Europe/Madrid). El
+ * formateador se crea una vez: la auditoría pinta cientos de líneas.
  */
-export function diaDeValencia(fecha: Date | string = new Date()) {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date(fecha))
-}
 
-/**
- * El día y la hora en Valencia, para leerlos con los filtros, que van por días
- * de allí. Con la zona del navegador, un movimiento de las 00:30 podía salir
- * como del día anterior.
- */
-export function horaDeValencia(fecha: Date | string) {
-  return new Intl.DateTimeFormat('es-ES', {
-    timeZone: 'Europe/Madrid',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).format(new Date(fecha))
-}
+/** El sueco escribe la fecha como AAAA-MM-DD, que es como se compara. */
+const SOLO_DIA = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' })
+
+/** La fecha sin hora: dd/mm/aaaa. */
+const FECHA = new Intl.DateTimeFormat('es-ES', {
+  timeZone: 'Europe/Madrid',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+})
+
+/** La fecha con el mes escrito: 03 de diciembre de 2026. */
+const FECHA_LARGA = new Intl.DateTimeFormat('es-ES', {
+  timeZone: 'Europe/Madrid',
+  day: '2-digit',
+  month: 'long',
+  year: 'numeric',
+})
+
+/** Se lee con los filtros: un movimiento de las 00:30 es del día siguiente. */
+const CON_HORA = new Intl.DateTimeFormat('es-ES', {
+  timeZone: 'Europe/Madrid',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+})
+
+/** El día de Valencia de una fecha, como AAAA-MM-DD. */
+export const diaDeValencia = (fecha: Date | string = new Date()) =>
+  SOLO_DIA.format(new Date(fecha))
+
+/** La fecha en Valencia, como dd/mm/aaaa. */
+export const fechaDeValencia = (fecha: Date | string) => FECHA.format(new Date(fecha))
+
+/** La fecha en Valencia con el mes escrito. */
+export const fechaLargaDeValencia = (fecha: Date | string) =>
+  FECHA_LARGA.format(new Date(fecha))
+
+/** El día y la hora en Valencia, como dd/mm/aaaa, hh:mm:ss. */
+export const horaDeValencia = (fecha: Date | string) => CON_HORA.format(new Date(fecha))

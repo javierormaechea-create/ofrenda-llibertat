@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { describeError } from '../lib/backend'
+import { horaDeValencia } from '../lib/diaValencia'
 import type {
   AdminInscription,
   AdminPerson,
@@ -151,7 +152,7 @@ export function AdminPage({
           inscription.userName,
           inscription.userEmail,
           inscription.status,
-          new Date(inscription.createdAt).toLocaleString('es-ES'),
+          horaDeValencia(inscription.createdAt),
         ])
       }
     }
@@ -551,7 +552,7 @@ export function AdminPage({
                 <p className="mt-2 whitespace-pre-line text-sm text-stone-700">{request.message}</p>
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <span className="text-xs text-stone-500">
-                    {new Date(request.createdAt).toLocaleString('es-ES')}
+                    {horaDeValencia(request.createdAt)}
                   </span>
                   {request.status === 'open' && (
                     <span className="flex gap-2">

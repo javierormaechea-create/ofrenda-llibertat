@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { diaDeValencia, horaDeValencia } from '../src/lib/diaValencia'
+import {
+  diaDeValencia,
+  fechaDeValencia,
+  fechaLargaDeValencia,
+  horaDeValencia,
+} from '../src/lib/diaValencia'
 
 describe('el día de Valencia', () => {
   it('cambia de día a medianoche en Valencia, no en UTC', () => {
@@ -13,6 +18,11 @@ describe('el día de Valencia', () => {
 
     expect(texto).toContain('03/12/2026')
     expect(texto).toContain('00:30')
+  })
+
+  it('la fecha suelta también es de Valencia', () => {
+    expect(fechaDeValencia('2026-12-02T23:30:00Z')).toBe('03/12/2026')
+    expect(fechaLargaDeValencia('2026-12-02T23:30:00Z')).toBe('03 de diciembre de 2026')
   })
 
   it('en verano cambia de día a las 22:00 UTC', () => {

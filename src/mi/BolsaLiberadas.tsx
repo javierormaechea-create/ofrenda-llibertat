@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
+import { fechaDeValencia } from '../lib/diaValencia'
 import type { ReleasedSeat } from '../lib/types'
 
 /**
@@ -48,7 +49,7 @@ export function BolsaLiberadas({ onVerPlano }: { onVerPlano?: () => void }) {
           <li
             key={plaza.seatId}
             className="rounded-full border border-emerald-300 bg-white px-3 py-1 text-emerald-900"
-            title={`Liberada el ${new Date(plaza.releasedAt).toLocaleDateString('es-ES')}`}
+            title={`Liberada el ${fechaDeValencia(plaza.releasedAt)}`}
           >
             {plaza.zoneName} · {plaza.rowLabel} · plaza {plaza.position}
           </li>

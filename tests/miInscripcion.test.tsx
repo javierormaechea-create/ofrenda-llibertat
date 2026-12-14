@@ -46,6 +46,8 @@ describe('Mi inscripción', () => {
     expect(await screen.findByText('LLI-2027-0001')).toBeTruthy()
     expect(screen.queryByText('Todavía no tienes inscripción')).toBeNull()
     expect(await screen.findByText(/No se han podido cargar tus solicitudes/)).toBeTruthy()
+    // El día en que se apuntó, en Valencia.
+    expect(screen.getByText(/01 de diciembre de 2026/)).toBeTruthy()
   })
 
   it('si falla la inscripción, lo dice en vez de fingir que no existe', async () => {
@@ -85,6 +87,8 @@ describe('Bolsa de plazas liberadas', () => {
     pintar(estado({ releasedSeats: async () => liberadas }), verPlano)
 
     expect(await screen.findByText(/Se han liberado 2 plazas/)).toBeTruthy()
+    // La fecha del aviso, en Valencia.
+    expect(screen.getByTitle('Liberada el 01/12/2026')).toBeTruthy()
     expect(screen.getByText('Infantil · Fila 1 · plaza 3')).toBeTruthy()
     expect(screen.getByText('Familias · Fila 2 · plaza 4')).toBeTruthy()
     expect(screen.getByText(/No enviamos correos/)).toBeTruthy()
