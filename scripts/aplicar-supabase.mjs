@@ -7,33 +7,11 @@
 // El token nunca se imprime.
 
 import { readFileSync } from 'node:fs';
+import { migraciones } from './migraciones.mjs';
 
 const REF = 'ldwuxloszrvmqfeotcim';
 const TOKEN_FILE = 'secrets/supabase.token';
-const FILES = [
-  'supabase/migrations/0001_schema.sql',
-  'supabase/migrations/0002_functions.sql',
-  'supabase/migrations/0003_allowlist.sql',
-  'supabase/migrations/0004_layout_750.sql',
-  'supabase/migrations/0005_filas_jcf.sql',
-  'supabase/migrations/0006_acceso.sql',
-  'supabase/migrations/0007_registro_abierto.sql',
-  'supabase/migrations/0008_sin_lista.sql',
-  'supabase/migrations/0009_admin_sin_limite.sql',
-  'supabase/migrations/0010_quitar_solo_lo_mio.sql',
-  'supabase/migrations/0011_inscripcion_sin_correo.sql',
-  'supabase/migrations/0012_edicion_siguiente.sql',
-  'supabase/migrations/0013_latido.sql',
-  'supabase/migrations/0014_eliminar_cuenta.sql',
-  'supabase/migrations/0015_filas_reservadas.sql',
-  'supabase/migrations/0016_normas_publicas.sql',
-  'supabase/migrations/0017_auditoria.sql',
-  'supabase/migrations/0018_bolsa_liberadas.sql',
-  'supabase/migrations/0019_auditoria_plazas.sql',
-  'supabase/migrations/0020_auditoria_codigo.sql',
-  'supabase/migrations/0021_purga_rastro.sql',
-  'supabase/seed.sql',
-];
+const FILES = [...migraciones(), 'supabase/seed.sql'];
 
 let token;
 try {

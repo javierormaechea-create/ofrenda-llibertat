@@ -10,6 +10,10 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import { read as readMigration } from './read-migrations'
+import { migraciones } from '../scripts/migraciones.mjs'
+
+/** Migración tras la que entra el seed: ya hay esquema y aún no el reparto real. */
+const SEED_TRAS = '0003_allowlist.sql'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -94,29 +98,13 @@ beforeAll(async () => {
     end $do$;
   `)
 
-  await db.exec(readMigration('supabase/migrations/0001_schema.sql'))
-  await db.exec(readMigration('supabase/migrations/0002_functions.sql'))
-  await db.exec(readMigration('supabase/migrations/0003_allowlist.sql'))
-  await db.exec(readMigration('supabase/seed.sql'))
-  // Las migraciones del reparto real deben poder aplicarse sobre un plano ya creado.
-  await db.exec(readMigration('supabase/migrations/0004_layout_750.sql'))
-  await db.exec(readMigration('supabase/migrations/0005_filas_jcf.sql'))
-  await db.exec(readMigration('supabase/migrations/0006_acceso.sql'))
-  await db.exec(readMigration('supabase/migrations/0007_registro_abierto.sql'))
-  await db.exec(readMigration('supabase/migrations/0008_sin_lista.sql'))
-  await db.exec(readMigration('supabase/migrations/0009_admin_sin_limite.sql'))
-  await db.exec(readMigration('supabase/migrations/0010_quitar_solo_lo_mio.sql'))
-  await db.exec(readMigration('supabase/migrations/0011_inscripcion_sin_correo.sql'))
-  await db.exec(readMigration('supabase/migrations/0012_edicion_siguiente.sql'))
-  await db.exec(readMigration('supabase/migrations/0013_latido.sql'))
-  await db.exec(readMigration('supabase/migrations/0014_eliminar_cuenta.sql'))
-  await db.exec(readMigration('supabase/migrations/0015_filas_reservadas.sql'))
-  await db.exec(readMigration('supabase/migrations/0016_normas_publicas.sql'))
-  await db.exec(readMigration('supabase/migrations/0017_auditoria.sql'))
-  await db.exec(readMigration('supabase/migrations/0018_bolsa_liberadas.sql'))
-  await db.exec(readMigration('supabase/migrations/0019_auditoria_plazas.sql'))
-  await db.exec(readMigration('supabase/migrations/0020_auditoria_codigo.sql'))
-  await db.exec(readMigration('supabase/migrations/0021_purga_rastro.sql'))
+  // Las migraciones se leen de la carpeta, en orden: la lista no se copia aquí.
+  // El seed entra con el esquema creado y antes del reparto real (0004), que parte
+  // de un plano existente.
+  for (const file of migraciones()) {
+    await db.exec(readMigration(file))
+    if (file.endsWith(SEED_TRAS)) await db.exec(readMigration('supabase/seed.sql'))
+  }
 
   await db.exec(`
     insert into auth.users (id, email, raw_user_meta_data) values
@@ -1562,5 +1550,20 @@ describe('auditoría por código de resguardo', () => {
       ['LLI-2027-9999'],
     )
     expect(ajeno.rows).toHaveLength(0)
+  })
+})
+
+describe('las migraciones', () => {
+  it('no falta ninguna: los números van del 0001 al último, sin saltos', () => {
+    const numeros = migraciones().map((file) => Number(file.match(/(\d{4})_[^\\/]*$/)?.[1]))
+    expect(numeros.length).toBeGreaterThan(0)
+    expect(numeros).toEqual(numeros.map((_, index) => index + 1))
+  })
+
+  it('todas traen SQL y existe la migración donde entra el seed', () => {
+    for (const file of migraciones()) {
+      expect(readMigration(file).trim().length, file).toBeGreaterThan(0)
+    }
+    expect(migraciones().some((file) => file.endsWith(SEED_TRAS))).toBe(true)
   })
 })

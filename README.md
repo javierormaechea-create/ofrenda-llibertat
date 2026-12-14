@@ -22,7 +22,7 @@ npm run dev
 Sin credenciales la app arranca en **modo demo**: los datos viven en el navegador y no hace falta ningún servicio. Entra con cualquier email y contraseña; `admin@falla.test` abre el panel de administración. En ese modo un aviso fijo en la parte superior de todas las pantallas (también en el plano) recuerda que las plazas no se comparten entre dispositivos; desaparece solo cuando las variables de Supabase están definidas.
 
 ```bash
-npm test        # 123 pruebas: núcleo contra Postgres real (PGlite), pantallas clave y manual
+npm test        # 127 pruebas: núcleo contra Postgres real (PGlite), pantallas clave y manual
 npm run build   # typecheck + build de producción
 ```
 
@@ -32,14 +32,9 @@ Las pruebas **no necesitan Docker**: PGlite es Postgres compilado a WebAssembly.
 
 1. Crea un proyecto en [supabase.com](https://supabase.com) (plan gratuito).
 2. Aplica el esquema, en este orden, desde el SQL Editor (o con `npx supabase db push` si tienes la CLI):
-   - `supabase/migrations/0001_schema.sql` — tablas, vista del plano y RLS
-   - `supabase/migrations/0002_functions.sql` — retención, confirmación y administración
-   - `supabase/migrations/0003_allowlist.sql` y `0006_acceso.sql` — histórico: lista y solicitudes (los elimina `0008`)
-   - `supabase/migrations/0004_layout_750.sql` — reparto real: 750 plazas en 150 filas de 5 (Infantil 150, Familias 200, Mujeres 200, Hombres 200)
-   - `supabase/migrations/0005_filas_jcf.sql` — norma de la ofrenda: filas de 5 y, solo al final, una de 3 o 4
-   - `supabase/migrations/0007_registro_abierto.sql` — quita el trigger que exigía estar en la lista
-   - `supabase/migrations/0008_sin_lista.sql` — borra la lista y las solicitudes: el acceso es libre
-   - `supabase/migrations/0012_edicion_siguiente.sql` — `admin_prepare_next_edition(year)`: copia el plano de la edición en curso en la del año pedido (750 plazas libres), la abre y cierra la anterior; solo admite una abierta a la vez
+   - Las migraciones de `supabase/migrations/` se aplican por orden de nombre, de la `0001` a
+     la última. El script (`node scripts/aplicar-supabase.mjs`) y las pruebas leen esa carpeta,
+     así que no hay una lista aparte que mantener al día.
    - `supabase/seed.sql` — edición 2027 con las cuatro zonas y sus 750 plazas
 
    El reparto se puede cambiar después desde la pestaña *Plano* del panel (añadir filas, cambiar plazas por fila) sin volver a ejecutar migraciones. La base rechaza filas de menos de 3 o más de 5 plazas, y las de 3 o 4 solo se admiten como última fila de la zona.
