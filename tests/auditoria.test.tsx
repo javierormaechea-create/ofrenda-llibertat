@@ -127,6 +127,7 @@ function estado(entradas: AuditEntry[], overrides: Partial<Backend> = {}): AuthS
       llamadas.push(filtros)
       return entradas
     },
+    adminListAuditInscriptions: async () => inscriptions,
     ...overrides,
   } as unknown as Backend
   return {

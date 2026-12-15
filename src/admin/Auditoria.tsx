@@ -352,7 +352,29 @@ export function Auditoria({
   // Días en texto AAAA-MM-DD: se comparan como texto y el orden es el mismo.
   const fechasAlReves = Boolean(desde && hasta && desde > hasta)
 
-  const contexto = useMemo(() => contextoDe(plan, inscriptions), [plan, inscriptions])
+  const [inscripcionesAuditoria, setInscripcionesAuditoria] = useState<AdminInscription[]>([])
+
+  // Las inscripciones de ediciones pasadas ya no están en el panel, pero el
+  // rastro las nombra: se piden para traducir su resguardo y sus personas.
+  useEffect(() => {
+    let vivo = true
+    backend
+      .adminListAuditInscriptions()
+      .then((todas) => {
+        if (vivo) setInscripcionesAuditoria(todas)
+      })
+      .catch(() => {
+        // Si falla, el detalle sigue traduciendo con las inscripciones del panel.
+      })
+    return () => {
+      vivo = false
+    }
+  }, [backend])
+
+  const contexto = useMemo(
+    () => contextoDe(plan, [...inscripcionesAuditoria, ...inscriptions]),
+    [plan, inscripcionesAuditoria, inscriptions],
+  )
 
   const pedir = useCallback(
     async (cuales: Filtros, antesDe?: Cursor) => {

@@ -490,6 +490,12 @@ export const supabaseBackend: Backend = {
     }))
   },
 
+  // En la base, `adminListInscriptions` ya devuelve las inscripciones de todas
+  // las ediciones: sirve tal cual para traducir los resguardos del rastro.
+  async adminListAuditInscriptions(): Promise<AdminInscription[]> {
+    return this.adminListInscriptions()
+  },
+
   async adminCreateAssisted(seatIds, people, key) {
     const plan = await this.loadPlan()
     const { data, error } = await db().rpc('admin_create_assisted_inscription', {

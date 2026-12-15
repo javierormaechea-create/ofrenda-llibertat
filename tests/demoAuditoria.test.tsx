@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Auditoria } from '../src/admin/Auditoria'
 import { AuthContext } from '../src/auth/AuthContext'
@@ -25,6 +25,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  // La dirección de una prueba no puede cambiar la búsqueda de la siguiente.
+  window.history.replaceState(null, '', '/')
 })
 
 describe('la auditoría en modo demostración', () => {
@@ -37,8 +39,8 @@ describe('la auditoría en modo demostración', () => {
     expect(await buscar('fila 1 plaza 3')).toBe(1)
     // Sin acentos, como el servidor: «perez» encuentra «Pérez».
     expect(await buscar('perez')).toBe(1)
-    // El resguardo, tal cual se escribe aunque sea en minúsculas.
-    expect(await buscar(' lli-2027-0001 ')).toBe(1)
+    // El resguardo nuevo, tal cual se escribe aunque sea en minúsculas.
+    expect(await buscar(' lli-2027-0002 ')).toBe(1)
     // Otra zona no tiene nada que ver.
     expect(await buscar('hombres')).toBe(0)
   })
@@ -47,7 +49,7 @@ describe('la auditoría en modo demostración', () => {
     await inscribirDesdeLaComision()
     await demoBackend.adminRemoveParticipant(`p-${ana.seatId}`)
 
-    const porCodigo = await demoBackend.adminListAudit({ texto: 'LLI-2027-0001' })
+    const porCodigo = await demoBackend.adminListAudit({ texto: 'LLI-2027-0002' })
     expect(porCodigo.map((entrada) => entrada.action)).toEqual([
       'participant.remove',
       'inscription.create_assisted',
@@ -55,18 +57,21 @@ describe('la auditoría en modo demostración', () => {
   })
 
   it('cuenta los días en hora de Valencia, no en UTC', async () => {
-    // La demo fecha el rastro con un reloj fijo, sin mirar el día real: el
-    // primer movimiento cae a las 00:31 del día 3 en Valencia, aunque en UTC
-    // todavía sea día 2.
+    // El movimiento sembrado es del 19 de marzo a las 23:30 UTC: en Valencia ya
+    // es el día 20. El rastro nuevo se fecha en 2027, con el reloj fijo.
     await inscribirDesdeLaComision()
 
-    expect(await demoBackend.adminListAudit({ desde: '2026-12-03' })).toHaveLength(1)
-    // Lo anterior al día 3 solo es la edición antigua: nada de hoy cae antes.
-    expect(
-      (await demoBackend.adminListAudit({ hasta: '2026-12-02' })).every((entrada) =>
-        entrada.createdAt.startsWith('2024'),
-      ),
-    ).toBe(true)
+    const dia20 = await demoBackend.adminListAudit({ desde: '2027-03-20', hasta: '2027-03-20' })
+    expect(dia20.map((entrada) => entrada.action)).toEqual(
+      expect.arrayContaining(['participant.move', 'inscription.create_assisted']),
+    )
+    const hasta19 = (await demoBackend.adminListAudit({ hasta: '2027-03-19' })).filter((entrada) =>
+      entrada.createdAt.startsWith('2027'),
+    )
+    expect(hasta19.map((entrada) => entrada.action)).toEqual([
+      'participant.rename',
+      'inscription.create_assisted',
+    ])
   })
 
   it('avanza de página y filtra por acción, como el servidor', async () => {
@@ -126,6 +131,28 @@ describe('la auditoría en modo demostración', () => {
     await expect(demoBackend.adminListAudit()).rejects.toMatchObject({ code: 'LL403' })
   })
 
+  it('arranca con una inscripción y movimientos de la edición actual', async () => {
+    await demoBackend.signIn('admin@falla.test', 'secreta')
+
+    const inscripciones = await demoBackend.adminListInscriptions()
+    expect(inscripciones).toHaveLength(1)
+    expect(inscripciones[0]).toMatchObject({ code: 'LLI-2027-0001', status: 'confirmed' })
+
+    const plan = await demoBackend.loadPlan()
+    const ocupadas = plan.zones
+      .flatMap((zona) => zona.rows.flatMap((fila) => fila.seats))
+      .filter((plaza) => plaza.participantId)
+    expect(ocupadas).toHaveLength(2)
+
+    const rastro = await demoBackend.adminListAudit({ desde: '2027-01-01' })
+    expect(rastro.map((entrada) => entrada.action)).toEqual([
+      'participant.move',
+      'participant.rename',
+      'inscription.create_assisted',
+    ])
+    expect(rastro.every((entrada) => entrada.createdAt.startsWith('2027'))).toBe(true)
+  })
+
   it('la caja de la auditoría encuentra el resguardo y avisa cuando no hay nada', async () => {
     await inscribirDesdeLaComision()
     const plan = await demoBackend.loadPlan()
@@ -142,18 +169,43 @@ describe('la auditoría en modo demostración', () => {
       </AuthContext.Provider>,
     )
 
-    expect(await screen.findByText(/Apuntó 1 plaza con el código LLI-2027-0001/)).toBeTruthy()
+    expect(await screen.findByText(/Apuntó 1 plaza con el código LLI-2027-0002/)).toBeTruthy()
     // Con el rastro de ejemplo, el botón de más páginas sale sin editar nada.
     expect(screen.getByRole('button', { name: 'Ver 200 más' })).toBeTruthy()
 
     fireEvent.change(screen.getByLabelText('Persona o plaza'), {
-      target: { value: 'LLI-2027-0001' },
+      target: { value: 'LLI-2027-0002' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
-    expect(await screen.findByText(/Apuntó 1 plaza con el código LLI-2027-0001/)).toBeTruthy()
+    expect(await screen.findByText(/Apuntó 1 plaza con el código LLI-2027-0002/)).toBeTruthy()
 
     fireEvent.change(screen.getByLabelText('Persona o plaza'), { target: { value: 'hombres' } })
     fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
     expect(await screen.findByText(/No hay movimientos con esos filtros/)).toBeTruthy()
+  })
+
+  it('«ver detalle» traduce el resguardo y las personas de una edición pasada', async () => {
+    await demoBackend.signIn('admin@falla.test', 'secreta')
+    const plan = await demoBackend.loadPlan()
+
+    render(
+      <AuthContext.Provider
+        value={{
+          backend: demoBackend,
+          user: { id: 'u-admin', email: 'admin@falla.test', fullName: 'Comisión' },
+          loading: false,
+        }}
+      >
+        <Auditoria plan={plan} inscriptions={[]} />
+      </AuthContext.Provider>,
+    )
+
+    const fila = (await screen.findByText(/Quitó a Nuria Beltrán/)).closest('li') as HTMLElement
+    fireEvent.click(within(fila).getByText('Ver detalle'))
+
+    expect(await within(fila).findByText('LLI-2024-0001')).toBeTruthy()
+    expect(within(fila).queryByText('ins-2024-0001')).toBeNull()
+    // El identificador de la persona también sale de la inscripción pasada.
+    expect(within(fila).getAllByText('Nuria Beltrán').length).toBeGreaterThan(1)
   })
 })

@@ -169,19 +169,104 @@ const rastroPasado = (): AuditEntry[] => [
   ...rellenoPasado(),
 ]
 
+/**
+ * Edición en curso sembrada: una inscripción de la comisión con dos personas
+ * y sus movimientos, para que el panel no arranque con 0 inscripciones.
+ */
+const ACTUAL = { inscription: 'ins-2027-0001', code: 'LLI-2027-0001' }
+
+const inscripcionesActuales = (): AdminInscription[] => [
+  {
+    id: ACTUAL.inscription,
+    code: ACTUAL.code,
+    createdAt: '2027-03-01T10:00:00.000Z',
+    status: 'confirmed',
+    reviewFlag: false,
+    assisted: true,
+    userEmail: '',
+    userName: 'Marta Solís',
+    zoneName: 'Familias',
+    people: [
+      {
+        id: 'p-2027-1',
+        seatId: 'plaza-familias-2-1',
+        firstName: 'Marta',
+        lastName1: 'Solís',
+        lastName2: '',
+        name: 'Marta Solís',
+        seatLabel: 'Fila 2 · plaza 1',
+      },
+      {
+        id: 'p-2027-2',
+        seatId: 'plaza-familias-2-3',
+        firstName: 'Pau',
+        lastName1: 'Solís',
+        lastName2: '',
+        name: 'Pau Solís',
+        seatLabel: 'Fila 2 · plaza 3',
+      },
+    ],
+  },
+]
+
+/** Las plazas que ocupa la inscripción sembrada en la edición en curso. */
+const ocupadasActuales = (): Record<string, Occupied> => ({
+  'plaza-familias-2-1': { name: 'Marta Solís', email: '', participantId: 'p-2027-1' },
+  'plaza-familias-2-3': { name: 'Pau Solís', email: '', participantId: 'p-2027-2' },
+})
+
+/** El rastro de la edición en curso: se queda aunque la comisión purgue la pasada. */
+const rastroActual = (): AuditEntry[] => [
+  {
+    id: 223,
+    createdAt: '2027-03-01T10:00:00.000Z',
+    action: 'inscription.create_assisted',
+    entity: 'inscription',
+    entityId: ACTUAL.inscription,
+    ...COMISION,
+    before: null,
+    after: {
+      seats: ['plaza-familias-2-1', 'plaza-familias-2-2'],
+      code: ACTUAL.code,
+      holder: 'Marta Solís',
+    },
+  },
+  {
+    id: 224,
+    createdAt: '2027-03-02T09:15:00.000Z',
+    action: 'participant.rename',
+    entity: 'participant',
+    entityId: 'p-2027-2',
+    ...COMISION,
+    before: { first: 'Pau', last1: 'Soler', last2: '', inscription: ACTUAL.inscription },
+    after: { first: 'Pau', last1: 'Solís', last2: '', inscription: ACTUAL.inscription },
+  },
+  {
+    id: 225,
+    createdAt: '2027-03-19T23:30:00.000Z',
+    action: 'participant.move',
+    entity: 'participant',
+    entityId: 'p-2027-2',
+    ...COMISION,
+    before: { name: 'Pau Solís', seat: 'plaza-familias-2-2', inscription: ACTUAL.inscription },
+    after: { seat: 'plaza-familias-2-3', inscription: ACTUAL.inscription },
+  },
+]
+
 const emptyState = (): DemoState => {
-  const audit = rastroPasado()
+  const audit = [...rastroActual(), ...rastroPasado()]
   return {
     users: [],
     currentUserId: null,
     layout: defaultLayout(),
-    taken: {},
+    taken: ocupadasActuales(),
     blocked: {},
-    inscriptions: [],
+    inscriptions: inscripcionesActuales(),
     requests: [],
     disabled: [],
     roles: {},
-    sequence: 0,
+    // La inscripción sembrada es la 1: las nuevas siguen por la 2.
+    sequence: 1,
     editionYear: 2027,
     reserved: {},
     pasadas: [
@@ -302,9 +387,9 @@ function notify(state: DemoState) {
 /**
  * Reloj fijo de la demo: cada línea del rastro suma un minuto a esta hora.
  * Así los recuentos y las fechas no cambian con el día en que se abre la
- * demo. 2026-12-02T23:30Z son las 00:30 del día 3 en Valencia.
+ * demo. 2027-03-20T18:00Z son las 19:00 del día 20 en Valencia.
  */
-const DEMO_CLOCK = Date.UTC(2026, 11, 2, 23, 30)
+const DEMO_CLOCK = Date.UTC(2027, 2, 20, 18, 0)
 
 /** Anota un movimiento con quien lo hizo, como `log_audit` en la base. */
 function logAudit(
@@ -910,6 +995,15 @@ export const demoBackend: Backend = {
 
   async adminListInscriptions() {
     return read().inscriptions
+  },
+
+  async adminListAuditInscriptions() {
+    const state = read()
+    if (!esAdmin(state)) throw new BackendError('LL403', 'forbidden')
+    return [
+      ...state.inscriptions,
+      ...state.pasadas.flatMap((edicion) => edicion.inscriptions),
+    ]
   },
 
   async adminMoveParticipant(participantId, seat) {

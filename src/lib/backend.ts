@@ -158,6 +158,8 @@ export type Backend = {
   /** Cierra la edición en curso y crea la del año pedido con el mismo plano. */
   adminPrepareNextEdition: (year: number) => Promise<void>
   adminListInscriptions: () => Promise<AdminInscription[]>
+  /** Inscripciones de todas las ediciones, también las pasadas, para traducir el rastro. */
+  adminListAuditInscriptions: () => Promise<AdminInscription[]>
   /** Inscripción de la comisión para alguien sin cuenta ni correo. */
   adminCreateAssisted: (seatIds: string[], people: Person[], key: string) => Promise<{ code: string }>
   adminMoveParticipant: (participantId: string, seatId: string) => Promise<void>
