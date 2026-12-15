@@ -1,3 +1,4 @@
+import { DEMO_STORAGE } from '../lib/demoBackend'
 import { supabaseConfigured } from '../lib/supabaseBackend'
 
 /**
@@ -11,6 +12,13 @@ import { supabaseConfigured } from '../lib/supabaseBackend'
 export function DemoNotice() {
   if (supabaseConfigured) return null
 
+  // Borra los datos de la demo y recarga: la app vuelve a sembrar el estado
+  // inicial, con los 220 movimientos de ejemplo en la auditoría.
+  function restablecer() {
+    localStorage.removeItem(DEMO_STORAGE)
+    window.location.reload()
+  }
+
   return (
     <div
       role="status"
@@ -18,7 +26,14 @@ export function DemoNotice() {
     >
       <strong>Modo demostración, sin base de datos.</strong> Las plazas{' '}
       <strong>no se comparten entre dispositivos</strong>: solo ves lo inscrito en este
-      navegador y ninguna reserva es válida.
+      navegador y ninguna reserva es válida.{' '}
+      <button
+        type="button"
+        onClick={restablecer}
+        className="rounded border border-amber-700 px-2 py-0.5 font-semibold text-amber-900 underline-offset-2 hover:bg-amber-200"
+      >
+        Restablecer demo
+      </button>
     </div>
   )
 }
