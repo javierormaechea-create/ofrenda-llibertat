@@ -102,7 +102,7 @@ describe('la auditoría en modo demostración', () => {
     const total = await demoBackend.adminListAudit()
 
     // Ninguna línea lleva un porcentaje: no se lo lleva todo.
-NaN
+    expect(await demoBackend.adminListAudit({ texto: '%' })).toHaveLength(0)
     // Y «_» solo encuentra las que llevan ese carácter.
     const conGuion = await demoBackend.adminListAudit({ texto: '_' })
     expect(conGuion).toHaveLength(1)
