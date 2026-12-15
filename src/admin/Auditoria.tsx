@@ -3,7 +3,7 @@ import { useAuth } from '../auth/AuthContext'
 import { describeError } from '../lib/backend'
 import { descargarCsv } from '../lib/csv'
 import { horaDeValencia } from '../lib/diaValencia'
-import type { AdminInscription, AuditEntry, Plan } from '../lib/types'
+import type { AdminInscription, AuditEntry, AuditFiltros, Plan } from '../lib/types'
 
 /** Cómo se cuenta cada acción; lo que no esté aquí se enseña tal cual. */
 const ACCIONES: Record<string, string> = {
@@ -77,6 +77,8 @@ const CAMPOS: Record<string, string> = {
   personas: 'Personas',
   reserved_for: 'Reservada para',
 }
+
+const etiquetaDeCampo = (campo: string) => CAMPOS[campo] ?? campo
 
 export type Contexto = {
   /** Plaza → «Zona · Fila 3 · plaza 2». */
@@ -214,7 +216,7 @@ function valorDe(clave: string, valor: unknown, contexto: Contexto): string {
   }
   if (typeof valor === 'object') {
     return Object.entries(objeto(valor))
-      .map(([campo, contenido]) => `${CAMPOS[campo] ?? campo}: ${valorDe(campo, contenido, contexto)}`)
+      .map(([campo, contenido]) => `${etiquetaDeCampo(campo)}: ${valorDe(campo, contenido, contexto)}`)
       .join(' · ')
   }
   if (typeof valor === 'boolean') return valor ? 'Sí' : 'No'
@@ -258,7 +260,7 @@ export function detalleDe(entrada: AuditEntry, contexto: Contexto): DatoAuditori
   const anadir = (prefijo: string, valores: Record<string, unknown>) => {
     for (const [campo, valor] of Object.entries(valores)) {
       datos.push({
-        etiqueta: `${prefijo} · ${CAMPOS[campo] ?? campo}`,
+        etiqueta: `${prefijo} · ${etiquetaDeCampo(campo)}`,
         valor: valorDe(campo, valor, contexto),
       })
     }
@@ -284,6 +286,8 @@ export function filasDeAuditoria(entradas: AuditEntry[], contexto: Contexto): st
 
 type Filtros = { desde: string; hasta: string; texto: string; accion: string }
 
+type Cursor = NonNullable<AuditFiltros['antesDe']>
+
 const SIN_FILTROS: Filtros = { desde: '', hasta: '', texto: '', accion: '' }
 
 const PARAMS = Object.keys(SIN_FILTROS) as (keyof Filtros)[]
@@ -295,11 +299,7 @@ const LIMITE = 200
 const LIMITE_EXPORTACION = 500
 
 /** Lo que se manda al servidor: los filtros escritos y, si toca, la página siguiente. */
-function consulta(
-  cuales: Filtros,
-  limite: number,
-  antesDe?: { createdAt: string; id: number },
-) {
+function consulta(cuales: Filtros, limite: number, antesDe?: Cursor) {
   return {
     desde: cuales.desde || undefined,
     hasta: cuales.hasta || undefined,
@@ -309,6 +309,7 @@ function consulta(
     antesDe,
   }
 }
+
 /** Los filtros de la dirección de la página: el enlace abre la misma búsqueda. */
 function filtrosDeLaUrl(): Filtros {
   const params = new URLSearchParams(window.location.search)
@@ -338,7 +339,7 @@ export function Auditoria({
 }) {
   const { backend } = useAuth()
   const [filtros, setFiltros] = useState<Filtros>(filtrosDeLaUrl)
-  const [aplicados, setAplicados] = useState<Filtros>(filtrosDeLaUrl)
+  const [aplicados, setAplicados] = useState<Filtros>(filtros)
   const { desde, hasta, texto, accion } = filtros
   const [entradas, setEntradas] = useState<AuditEntry[]>([])
   const [hayMas, setHayMas] = useState(false)
@@ -354,18 +355,19 @@ export function Auditoria({
   const contexto = useMemo(() => contextoDe(plan, inscriptions), [plan, inscriptions])
 
   const pedir = useCallback(
-    async (cuales: Filtros, antesDe?: { createdAt: string; id: number }) => {
-      if (antesDe) setCargandoMas(true)
+    async (cuales: Filtros, antesDe?: Cursor) => {
+      const mas = Boolean(antesDe)
+      if (mas) setCargandoMas(true)
       else setCargando(true)
       setError('')
       try {
         const pagina = await backend.adminListAudit(consulta(cuales, LIMITE, antesDe))
-        setEntradas((previas) => (antesDe ? [...previas, ...pagina] : pagina))
+        setEntradas((previas) => (mas ? [...previas, ...pagina] : pagina))
         setHayMas(pagina.length === LIMITE)
       } catch (err) {
         setError(describeError(err))
       } finally {
-        if (antesDe) setCargandoMas(false)
+        if (mas) setCargandoMas(false)
         else setCargando(false)
       }
     },
@@ -389,14 +391,14 @@ export function Auditoria({
     setError('')
     try {
       const todas: AuditEntry[] = []
-      let antesDe: { createdAt: string; id: number } | undefined
+      let antesDe: Cursor | undefined
       for (;;) {
         const pagina = await backend.adminListAudit(
           consulta(aplicados, LIMITE_EXPORTACION, antesDe),
         )
         todas.push(...pagina)
-        const ultima = pagina.at(-1)
-        if (pagina.length < LIMITE_EXPORTACION || !ultima) break
+        if (pagina.length < LIMITE_EXPORTACION) break
+        const ultima = pagina[pagina.length - 1]
         antesDe = { createdAt: ultima.createdAt, id: ultima.id }
       }
       descargarCsv(
@@ -568,8 +570,8 @@ export function Auditoria({
             type="button"
             disabled={cargandoMas}
             onClick={() => {
-              const ultima = entradas.at(-1)
-              if (ultima) void pedir(aplicados, { createdAt: ultima.createdAt, id: ultima.id })
+              const ultima = entradas[entradas.length - 1]
+              void pedir(aplicados, { createdAt: ultima.createdAt, id: ultima.id })
             }}
             className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 disabled:opacity-60"
           >
