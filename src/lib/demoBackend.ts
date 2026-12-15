@@ -339,7 +339,7 @@ function filtrarAuditoria(
     ? inscripciones.find((inscripcion) => inscripcion.code.toUpperCase() === codigo)
     : undefined
   const limite = Math.min(Math.max(filtros?.limite ?? 200, 1), 500)
-  const accion = filtros?.accion ?? ''
+  const accion = filtros?.accion
   const antesDe = filtros?.antesDe
 
   return entradas
@@ -351,10 +351,8 @@ function filtrarAuditoria(
       // mismo orden que la lista: fecha y, si empatan, identificador.
       if (
         antesDe &&
-        !(
-          entrada.createdAt < antesDe.createdAt ||
-          (entrada.createdAt === antesDe.createdAt && entrada.id < antesDe.id)
-        )
+        (entrada.createdAt > antesDe.createdAt ||
+          (entrada.createdAt === antesDe.createdAt && entrada.id >= antesDe.id))
       ) {
         return false
       }

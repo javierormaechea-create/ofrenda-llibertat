@@ -6,7 +6,7 @@ import { horaDeValencia } from '../lib/diaValencia'
 import type { AdminInscription, AuditEntry, Plan } from '../lib/types'
 
 /** Cómo se cuenta cada acción; lo que no esté aquí se enseña tal cual. */
-export const ACCIONES: Record<string, string> = {
+const ACCIONES: Record<string, string> = {
   'participant.move': 'Cambió una persona de plaza',
   'participant.remove': 'Quitó una persona de su plaza',
   'participant.remove_self': 'Liberó una plaza desde su cuenta',
@@ -32,6 +32,8 @@ export const ACCIONES: Record<string, string> = {
   'profile.delete': 'Eliminó una cuenta',
   'request.resolve': 'Resolvió una solicitud',
 }
+
+const etiquetaDeAccion = (accion: string) => ACCIONES[accion] ?? accion
 
 /** El tipo de rastro en palabras que se entienden sin conocer la base. */
 const ENTIDADES: Record<string, string> = {
@@ -185,7 +187,7 @@ export function describirAuditoria(entrada: AuditEntry, contexto: Contexto): str
     }
 
     default:
-      return ACCIONES[entrada.action] ?? entrada.action
+      return etiquetaDeAccion(entrada.action)
   }
 }
 
@@ -244,7 +246,7 @@ export type DatoAuditoria = { etiqueta: string; valor: string }
 /** El detalle de una línea, con los identificadores ya traducidos. */
 export function detalleDe(entrada: AuditEntry, contexto: Contexto): DatoAuditoria[] {
   const datos: DatoAuditoria[] = [
-    { etiqueta: 'Acción', valor: ACCIONES[entrada.action] ?? entrada.action },
+    { etiqueta: 'Acción', valor: etiquetaDeAccion(entrada.action) },
     { etiqueta: 'Entidad', valor: ENTIDADES[entrada.entity] ?? entrada.entity },
     { etiqueta: 'Identificador', valor: identificar(entrada, contexto) },
   ]
@@ -274,7 +276,7 @@ export function filasDeAuditoria(entradas: AuditEntry[], contexto: Contexto): st
       horaDeValencia(entrada.createdAt),
       entrada.actorName ?? 'Cuenta eliminada',
       entrada.actorEmail ?? '',
-      ACCIONES[entrada.action] ?? entrada.action,
+      etiquetaDeAccion(entrada.action),
       describirAuditoria(entrada, contexto),
     ]),
   ]
@@ -284,25 +286,20 @@ type Filtros = { desde: string; hasta: string; texto: string; accion: string }
 
 const SIN_FILTROS: Filtros = { desde: '', hasta: '', texto: '', accion: '' }
 
+const PARAMS = Object.keys(SIN_FILTROS) as (keyof Filtros)[]
+
 /** Cuántos movimientos se piden de una vez; el servidor no pasa de 500. */
 const LIMITE = 200
 
-const PARAMS = ['desde', 'hasta', 'texto', 'accion'] as const
-
 /** Los filtros de la dirección de la página: el enlace abre la misma búsqueda. */
 function filtrosDeLaUrl(): Filtros {
-  if (typeof window === 'undefined') return SIN_FILTROS
   const params = new URLSearchParams(window.location.search)
-  return {
-    desde: params.get('desde') ?? '',
-    hasta: params.get('hasta') ?? '',
-    texto: params.get('texto') ?? '',
-    accion: params.get('accion') ?? '',
-  }
+  const filtros = { ...SIN_FILTROS }
+  for (const clave of PARAMS) filtros[clave] = params.get(clave) ?? ''
+  return filtros
 }
 
 function guardarFiltrosEnLaUrl(filtros: Filtros) {
-  if (typeof window === 'undefined') return
   const url = new URL(window.location.href)
   for (const clave of PARAMS) {
     const valor = filtros[clave].trim()
@@ -322,8 +319,7 @@ export function Auditoria({
   inscriptions: AdminInscription[]
 }) {
   const { backend } = useAuth()
-  const inicial = useMemo(filtrosDeLaUrl, [])
-  const [filtros, setFiltros] = useState<Filtros>(inicial)
+  const [filtros, setFiltros] = useState<Filtros>(filtrosDeLaUrl)
   const { desde, hasta, texto, accion } = filtros
   const [entradas, setEntradas] = useState<AuditEntry[]>([])
   const [hayMas, setHayMas] = useState(false)
@@ -349,7 +345,7 @@ export function Auditoria({
           texto: cuales.texto.trim() || undefined,
           accion: cuales.accion || undefined,
           limite: LIMITE,
-          ...(antesDe ? { antesDe } : {}),
+          antesDe,
         })
         setEntradas((previas) => (antesDe ? [...previas, ...pagina] : pagina))
         setHayMas(pagina.length === LIMITE)
@@ -364,7 +360,7 @@ export function Auditoria({
   )
 
   useEffect(() => {
-    void pedir(inicial)
+    void pedir(filtros)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pedir])
 
@@ -535,8 +531,7 @@ export function Auditoria({
             disabled={cargandoMas}
             onClick={() => {
               const ultima = entradas.at(-1)
-              if (!ultima) return
-              void pedir(filtros, { createdAt: ultima.createdAt, id: ultima.id })
+              if (ultima) void pedir(filtros, { createdAt: ultima.createdAt, id: ultima.id })
             }}
             className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 disabled:opacity-60"
           >
