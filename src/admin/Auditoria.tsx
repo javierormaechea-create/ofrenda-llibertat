@@ -291,6 +291,24 @@ const PARAMS = Object.keys(SIN_FILTROS) as (keyof Filtros)[]
 /** Cuántos movimientos se piden de una vez; el servidor no pasa de 500. */
 const LIMITE = 200
 
+/** El máximo que admite el servidor en una página, para exportar de una vez. */
+const LIMITE_EXPORTACION = 500
+
+/** Lo que se manda al servidor: los filtros escritos y, si toca, la página siguiente. */
+function consulta(
+  cuales: Filtros,
+  limite: number,
+  antesDe?: { createdAt: string; id: number },
+) {
+  return {
+    desde: cuales.desde || undefined,
+    hasta: cuales.hasta || undefined,
+    texto: cuales.texto.trim() || undefined,
+    accion: cuales.accion || undefined,
+    limite,
+    antesDe,
+  }
+}
 /** Los filtros de la dirección de la página: el enlace abre la misma búsqueda. */
 function filtrosDeLaUrl(): Filtros {
   const params = new URLSearchParams(window.location.search)
@@ -320,11 +338,13 @@ export function Auditoria({
 }) {
   const { backend } = useAuth()
   const [filtros, setFiltros] = useState<Filtros>(filtrosDeLaUrl)
+  const [aplicados, setAplicados] = useState<Filtros>(filtrosDeLaUrl)
   const { desde, hasta, texto, accion } = filtros
   const [entradas, setEntradas] = useState<AuditEntry[]>([])
   const [hayMas, setHayMas] = useState(false)
   const [cargando, setCargando] = useState(true)
   const [cargandoMas, setCargandoMas] = useState(false)
+  const [exportando, setExportando] = useState(false)
   const [error, setError] = useState('')
 
   const hayFiltros = Boolean(desde || hasta || texto || accion)
@@ -339,14 +359,7 @@ export function Auditoria({
       else setCargando(true)
       setError('')
       try {
-        const pagina = await backend.adminListAudit({
-          desde: cuales.desde || undefined,
-          hasta: cuales.hasta || undefined,
-          texto: cuales.texto.trim() || undefined,
-          accion: cuales.accion || undefined,
-          limite: LIMITE,
-          antesDe,
-        })
+        const pagina = await backend.adminListAudit(consulta(cuales, LIMITE, antesDe))
         setEntradas((previas) => (antesDe ? [...previas, ...pagina] : pagina))
         setHayMas(pagina.length === LIMITE)
       } catch (err) {
@@ -366,7 +379,35 @@ export function Auditoria({
 
   const buscar = (cuales: Filtros) => {
     guardarFiltrosEnLaUrl(cuales)
+    setAplicados(cuales)
     void pedir(cuales)
+  }
+
+  /** Recorre todas las páginas de los filtros aplicados y las baja en un solo CSV. */
+  const exportar = async () => {
+    setExportando(true)
+    setError('')
+    try {
+      const todas: AuditEntry[] = []
+      let antesDe: { createdAt: string; id: number } | undefined
+      for (;;) {
+        const pagina = await backend.adminListAudit(
+          consulta(aplicados, LIMITE_EXPORTACION, antesDe),
+        )
+        todas.push(...pagina)
+        const ultima = pagina.at(-1)
+        if (pagina.length < LIMITE_EXPORTACION || !ultima) break
+        antesDe = { createdAt: ultima.createdAt, id: ultima.id }
+      }
+      descargarCsv(
+        filasDeAuditoria(todas, contexto),
+        `ofrenda-${plan.edition.year}-auditoria.csv`,
+      )
+    } catch (err) {
+      setError(describeError(err))
+    } finally {
+      setExportando(false)
+    }
   }
 
   return (
@@ -376,15 +417,12 @@ export function Auditoria({
         {entradas.length > 0 && !cargando && (
           <button
             type="button"
-            onClick={() =>
-              descargarCsv(
-                filasDeAuditoria(entradas, contexto),
-                `ofrenda-${plan.edition.year}-auditoria.csv`,
-              )
-            }
-            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700"
+            disabled={exportando}
+            title="Incluye todas las líneas que cumplen los filtros, no solo las cargadas en pantalla"
+            onClick={() => void exportar()}
+            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 disabled:opacity-60"
           >
-            Exportar CSV
+            {exportando ? 'Exportando…' : 'Exportar CSV'}
           </button>
         )}
       </div>
@@ -531,7 +569,7 @@ export function Auditoria({
             disabled={cargandoMas}
             onClick={() => {
               const ultima = entradas.at(-1)
-              if (ultima) void pedir(filtros, { createdAt: ultima.createdAt, id: ultima.id })
+              if (ultima) void pedir(aplicados, { createdAt: ultima.createdAt, id: ultima.id })
             }}
             className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 disabled:opacity-60"
           >

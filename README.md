@@ -1,6 +1,6 @@
 # Ofrenda de Flores · Falla Llibertat
 
-Plataforma privada para repartir las plazas de las filas de la Ofrenda con un plano interactivo que se ve por zonas (una pestaña por zona) y, en el móvil, con una barra fija que resume la selección y permite continuar sin volver a subir. Los falleros eligen butaca, inscriben hasta cinco personas de su familia y confirman dos veces. La administración diseña las filas, reubica y corrige nombres, atiende las solicitudes de cambio, gestiona las cuentas y exporta el listado definitivo. La auditoría se busca por fechas, persona o plaza y tipo de acción, se recorre con «ver más», se comparte por la dirección de la página y se baja en CSV. Los administradores apuntan sin el tope de 5 (crean tantas inscripciones como grupos necesiten), mueven a cada persona eligiendo fila y plaza, y pueden quitarla de su puesto sin anular al resto. Un fallero solo puede liberar plazas de su propia inscripción; nunca las de otra cuenta. Hay un manual de uso dentro de la app, accesible desde el acceso y desde la cabecera, que se puede imprimir.
+Plataforma privada para repartir las plazas de las filas de la Ofrenda con un plano interactivo que se ve por zonas (una pestaña por zona) y, en el móvil, con una barra fija que resume la selección y permite continuar sin volver a subir. Los falleros eligen butaca, inscriben hasta cinco personas de su familia y confirman dos veces. La administración diseña las filas, reubica y corrige nombres, atiende las solicitudes de cambio, gestiona las cuentas y exporta el listado definitivo. La auditoría se busca por fechas, persona o plaza y tipo de acción, se recorre con «ver más», se comparte por la dirección de la página y se baja en CSV con todas las líneas que cumplen los filtros. Los administradores apuntan sin el tope de 5 (crean tantas inscripciones como grupos necesiten), mueven a cada persona eligiendo fila y plaza, y pueden quitarla de su puesto sin anular al resto. Un fallero solo puede liberar plazas de su propia inscripción; nunca las de otra cuenta. Hay un manual de uso dentro de la app, accesible desde el acceso y desde la cabecera, que se puede imprimir.
 
 Cuatro cosas que hace ahora la web, además de inscribir:
 
@@ -22,7 +22,7 @@ npm run dev
 Sin credenciales la app arranca en **modo demo**: los datos viven en el navegador y no hace falta ningún servicio. Entra con cualquier email y contraseña; `admin@falla.test` abre el panel de administración. En ese modo un aviso fijo en la parte superior de todas las pantallas (también en el plano) recuerda que las plazas no se comparten entre dispositivos; desaparece solo cuando las variables de Supabase están definidas.
 
 ```bash
-npm test        # 158 pruebas: núcleo contra Postgres real (PGlite), pantallas clave y manual
+npm test        # 159 pruebas: núcleo contra Postgres real (PGlite), pantallas clave y manual
 npm run build   # typecheck + build de producción
 ```
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   Auditoria,
   contextoDe,
@@ -147,6 +147,8 @@ function pintar(value: AuthState) {
 afterEach(() => {
   cleanup()
   llamadas.length = 0
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   // La dirección de una prueba no puede cambiar la búsqueda de la siguiente.
   window.history.replaceState(null, '', '/')
 })
@@ -328,6 +330,62 @@ describe('Auditoría de la comisión', () => {
     expect(window.location.search).toBe('')
     // Sin filtros puestos, el botón sobra.
     expect(screen.queryByRole('button', { name: 'Limpiar filtros' })).toBeNull()
+  })
+
+  it('«exportar CSV» baja todas las líneas que cumplen los filtros, no solo las cargadas', async () => {
+    let csv = ''
+    vi.stubGlobal(
+      'Blob',
+      class {
+        constructor(partes: string[]) {
+          csv = partes.join('')
+        }
+      },
+    )
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: () => 'blob:falso', revokeObjectURL: () => {} }),
+    )
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    // La lista carga 200 líneas; la exportación pide páginas de 500 hasta acabar.
+    const cargadas = Array.from({ length: 200 }, (_, i) => ({ ...quitar, id: 2000 - i }))
+    const resto = [{ ...quitar, id: 1, createdAt: '2026-10-01T10:00:00.000Z' }]
+    pintar(
+      estado([], {
+        adminListAudit: async (filtros?: AuditFiltros) => {
+          llamadas.push(filtros)
+          if (filtros?.limite === 500) {
+            return filtros.antesDe
+              ? resto
+              : Array.from({ length: 500 }, (_, i) => ({ ...quitar, id: 5000 - i }))
+          }
+          return cargadas
+        },
+      }),
+    )
+
+    await waitFor(() => expect(screen.getAllByText(/Quitó a Ana Pérez/)).toHaveLength(200))
+    fireEvent.change(screen.getByLabelText('Persona o plaza'), { target: { value: 'ana' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+    await waitFor(() => expect(llamadas).toHaveLength(2))
+    const boton = await screen.findByRole('button', { name: 'Exportar CSV' })
+
+    fireEvent.click(boton)
+
+    await waitFor(() => expect(csv).toContain('01/10/2026, 12:00:00'))
+    const deExportacion = llamadas.filter((filtros) => filtros?.limite === 500)
+    expect(deExportacion).toHaveLength(2)
+    expect(deExportacion[0]).toEqual({ desde: undefined, hasta: undefined, texto: 'ana', limite: 500 })
+    expect(deExportacion[1]).toEqual({
+      desde: undefined,
+      hasta: undefined,
+      texto: 'ana',
+      antesDe: { createdAt: quitar.createdAt, id: 4501 },
+      limite: 500,
+    })
+    // Cabecera más 501 líneas: las 500 de la primera página y la última.
+    expect(csv.trim().split('\r\n')).toHaveLength(502)
   })
 
   it('no deja ninguna acción del rastro con su clave cruda', () => {
