@@ -1,9 +1,9 @@
 /**
  * Correo de contacto de la comisión para la política de privacidad.
- * PENDIENTE DE RELLENAR: escribe aquí una dirección que controle la comisión.
- * Mientras esté vacío, la política muestra «pendiente de completar por la comisión».
+ * Es el de la cuenta administradora del proyecto: cámbialo aquí si la
+ * comisión usa otro buzón.
  */
-export const CORREO_CONTACTO = ''
+export const CORREO_CONTACTO = 'j.ormaechea@gmail.com'
 
 /**
  * Política de privacidad. Texto mínimo y honesto: quién trata los datos, para
