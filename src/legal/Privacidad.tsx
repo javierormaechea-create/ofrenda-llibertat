@@ -1,7 +1,13 @@
 /**
+ * Correo de contacto de la comisión para la política de privacidad.
+ * PENDIENTE DE RELLENAR: escribe aquí una dirección que controle la comisión.
+ * Mientras esté vacío, la política muestra «pendiente de completar por la comisión».
+ */
+export const CORREO_CONTACTO = ''
+
+/**
  * Política de privacidad. Texto mínimo y honesto: quién trata los datos, para
  * qué, con qué base legal, cuánto se conservan y cómo ejercer los derechos.
- * El correo de contacto es un hueco consciente: lo pone la comisión.
  */
 export function Privacidad({ onClose }: { onClose: () => void }) {
   return (
@@ -34,7 +40,16 @@ export function Privacidad({ onClose }: { onClose: () => void }) {
             <p>
               La comisión de la Falla Llibertat, como responsable del tratamiento, para
               organizar el reparto de plazas de la Ofrenda de Flores. Correo de contacto:{' '}
-              <em className="text-stone-500">pendiente de completar por la comisión</em>.
+              {CORREO_CONTACTO ? (
+                <a
+                  href={`mailto:${CORREO_CONTACTO}`}
+                  className="underline underline-offset-2 hover:text-stone-600"
+                >
+                  {CORREO_CONTACTO}
+                </a>
+              ) : (
+                <em className="text-stone-500">pendiente de completar por la comisión</em>
+              )}.
             </p>
           </section>
 
