@@ -12,8 +12,10 @@ describe('la purga en la demo', () => {
 
     expect(await demoBackend.adminPurge(false)).toEqual([{ year: 2024, people: 2, requests: 1 }])
 
-    // El rastro de esa edición sigue entero.
-    expect(await demoBackend.adminListAudit()).toHaveLength(2)
+    // El rastro de esa edición sigue entero, con sus más de 200 líneas.
+    const antes = await demoBackend.adminListAudit({ limite: 500 })
+    expect(antes.length).toBeGreaterThan(200)
+    expect(antes.every((entrada) => entrada.createdAt.startsWith('2024'))).toBe(true)
   })
 
   it('«purgar» se lleva personas, solicitudes y rastro, y deja la línea de la purga', async () => {

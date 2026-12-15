@@ -116,6 +116,34 @@ const solicitudesPasadas = (): AdminRequest[] => [
 /** Quién hizo los movimientos del rastro sembrado. */
 const COMISION = { actorName: 'Comisión', actorEmail: 'admin@falla.test' }
 
+/** Movimientos de ejemplo de la edición pasada: llenan más de una página. */
+const MOVIMIENTOS_DE_EJEMPLO = 220
+
+const rellenoPasado = (): AuditEntry[] =>
+  Array.from({ length: MOVIMIENTOS_DE_EJEMPLO }, (_, i) => {
+    const ida = (i % 5) + 1
+    const vuelta = (ida % 5) + 1
+    const fila = 8 + (i % 3)
+    return {
+      id: i + 3,
+      createdAt: new Date(Date.UTC(2024, 1, 1, 8, 0) + i * 3_600_000).toISOString(),
+      action: 'participant.move',
+      entity: 'participant',
+      entityId: i % 2 === 0 ? 'p-2024-1' : 'p-2024-2',
+      actorName: 'Junta Directiva',
+      actorEmail: 'junta@falla.test',
+      before: {
+        name: i % 2 === 0 ? 'Rosa Beltrán' : 'Nuria Beltrán',
+        seat: `plaza-mujeres-${fila}-${ida}`,
+        inscription: PASADA.inscription,
+      },
+      after: {
+        seat: `plaza-mujeres-${fila}-${vuelta}`,
+        inscription: PASADA.inscription,
+      },
+    }
+  })
+
 /** El rastro de esa edición: se va con ella cuando la comisión purga. */
 const rastroPasado = (): AuditEntry[] => [
   {
@@ -138,31 +166,36 @@ const rastroPasado = (): AuditEntry[] => [
     before: { name: 'Nuria Beltrán', seat: 'plaza-mujeres-8-2', inscription: PASADA.inscription },
     after: { left: 1 },
   },
+  ...rellenoPasado(),
 ]
 
-const emptyState = (): DemoState => ({
-  users: [],
-  currentUserId: null,
-  layout: defaultLayout(),
-  taken: {},
-  blocked: {},
-  inscriptions: [],
-  requests: [],
-  disabled: [],
-  roles: {},
-  sequence: 0,
-  editionYear: 2027,
-  reserved: {},
-  pasadas: [
-    {
-      year: PASADA.year,
-      inscriptions: inscripcionesPasadas(),
-      requests: solicitudesPasadas(),
-    },
-  ],
-  audit: rastroPasado(),
-  auditSequence: 2, // las dos líneas de rastroPasado(), para no repetir identificadores
-})
+const emptyState = (): DemoState => {
+  const audit = rastroPasado()
+  return {
+    users: [],
+    currentUserId: null,
+    layout: defaultLayout(),
+    taken: {},
+    blocked: {},
+    inscriptions: [],
+    requests: [],
+    disabled: [],
+    roles: {},
+    sequence: 0,
+    editionYear: 2027,
+    reserved: {},
+    pasadas: [
+      {
+        year: PASADA.year,
+        inscriptions: inscripcionesPasadas(),
+        requests: solicitudesPasadas(),
+      },
+    ],
+    audit,
+    // El último identificador del rastro inicial, para no repetirlo al anotar.
+    auditSequence: audit.length,
+  }
+}
 
 function read(): DemoState {
   try {

@@ -79,6 +79,16 @@ describe('la auditoría en modo demostración', () => {
       'inscription.create_assisted',
     ])
 
+    // El rastro de ejemplo ya llena una página: hay «Ver 200 más» sin tocar nada.
+    const pagina = await demoBackend.adminListAudit()
+    expect(pagina).toHaveLength(200)
+    const ultima = pagina.at(-1)!
+    const siguiente = await demoBackend.adminListAudit({
+      antesDe: { createdAt: ultima.createdAt, id: ultima.id },
+    })
+    expect(siguiente.length).toBeGreaterThan(0)
+    expect(siguiente.length).toBeLessThan(200)
+
     // La página siguiente empieza después de la última línea vista.
     const primera = await demoBackend.adminListAudit({ limite: 1 })
     const segunda = await demoBackend.adminListAudit({
@@ -133,6 +143,8 @@ describe('la auditoría en modo demostración', () => {
     )
 
     expect(await screen.findByText(/Apuntó 1 plaza con el código LLI-2027-0001/)).toBeTruthy()
+    // Con el rastro de ejemplo, el botón de más páginas sale sin editar nada.
+    expect(screen.getByRole('button', { name: 'Ver 200 más' })).toBeTruthy()
 
     fireEvent.change(screen.getByLabelText('Persona o plaza'), {
       target: { value: 'LLI-2027-0001' },

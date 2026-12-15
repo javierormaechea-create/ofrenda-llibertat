@@ -19,11 +19,11 @@ describe('preparar la edición siguiente en la demo', () => {
   it('conserva el rastro y anota el cambio, como la base', async () => {
     await demoBackend.signIn('admin@falla.test', 'secreta')
     await demoBackend.adminCreateAssisted([ana.seatId], [ana], 'clave-demo')
-    const antes = await demoBackend.adminListAudit()
+    const antes = await demoBackend.adminListAudit({ limite: 500 })
 
     await demoBackend.adminPrepareNextEdition(2028)
 
-    const despues = await demoBackend.adminListAudit()
+    const despues = await demoBackend.adminListAudit({ limite: 500 })
     // Una línea nueva por encima y las de antes, intactas.
     expect(despues).toHaveLength(antes.length + 1)
     expect(despues[0]).toMatchObject({
