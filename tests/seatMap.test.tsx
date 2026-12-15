@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SeatMap } from '../src/plano/SeatMap'
 import type { Plan, PlanSeat } from '../src/lib/types'
@@ -141,5 +141,46 @@ describe('Plano responsivo', () => {
     const primera = grupos[0].querySelector('rect[data-hit="true"]') as Element
     expect(primera.getAttribute('fill')).toBe('transparent')
     expect(primera.getAttribute('pointer-events')).toBe('all')
+  })
+
+  it('al pasar el ratón por una plaza ocupada enseña el nombre sin tocarla', () => {
+    conAnchoDeTarjeta(900)
+    const conNombre: Plan = {
+      ...plan,
+      zones: [
+        {
+          ...plan.zones[0],
+          rows: [
+            {
+              ...plan.zones[0].rows[0],
+              seats: plan.zones[0].rows[0].seats.map((s, i) =>
+                i === 1 ? { ...s, participantId: 'p-1', name: 'Ana Pérez' } : s,
+              ),
+            },
+          ],
+        },
+      ],
+    }
+    const { container } = render(
+      <SeatMap plan={conNombre} userId={null} selected={[]} onSeatClick={() => {}} />,
+    )
+    const grupos = [...container.querySelectorAll('g.seat')]
+    expect(container.querySelector('[data-tooltip]')).toBeNull()
+
+    // Una plaza libre no enseña ningún nombre.
+    fireEvent.mouseEnter(grupos[0])
+    expect(container.querySelector('[data-tooltip]')).toBeNull()
+
+    // En una ocupada, el nombre sale al instante y se va al salir.
+    fireEvent.mouseEnter(grupos[1])
+    expect(container.querySelector('[data-tooltip]')?.textContent).toBe('Ana Pérez')
+    fireEvent.mouseLeave(grupos[1])
+    expect(container.querySelector('[data-tooltip]')).toBeNull()
+
+    // Lo mismo con el teclado, al poner el foco en la plaza.
+    fireEvent.focus(grupos[1])
+    expect(container.querySelector('[data-tooltip]')?.textContent).toBe('Ana Pérez')
+    fireEvent.blur(grupos[1])
+    expect(container.querySelector('[data-tooltip]')).toBeNull()
   })
 })

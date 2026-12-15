@@ -75,6 +75,9 @@ export function SeatMap({
 }: Props) {
   const [zoom, setZoom] = useState(1)
   const [boxWidth, setBoxWidth] = useState(0)
+  const [flotante, setFlotante] = useState<{ nombre: string; cx: number; top: number } | null>(
+    null,
+  )
   const observer = useRef<ResizeObserver | null>(null)
 
   // El ancho real de la tarjeta decide el tamaño de la butaca: en el móvil se
@@ -130,6 +133,15 @@ export function SeatMap({
 
     return { width, height: Math.max(cursor, 120), zones, seatW, seatH }
   }, [plan, boxWidth])
+
+  // El nombre flota encima de la butaca, dentro del plano y sin tapar el ratón.
+  const anchoFlotante = flotante
+    ? Math.min(layout.width - 8, Math.max(36, flotante.nombre.length * 6.4 + 16))
+    : 0
+  const xFlotante = flotante
+    ? Math.max(4, Math.min(layout.width - anchoFlotante - 4, flotante.cx - anchoFlotante / 2))
+    : 0
+  const yFlotante = flotante ? Math.max(4, flotante.top - 26) : 0
 
   return (
     <div className="space-y-3">
@@ -224,18 +236,37 @@ export function SeatMap({
                     {row.seats.map((seat) => {
                       const state = seatState(seat, selected, userId)
                       const x = PAD + LABEL_W + (seat.position - 1) * (layout.seatW + GAP)
+                      // Solo las plazas ocupadas tienen un nombre que enseñar.
+                      const nombre = state === 'taken' && seat.name ? seat.name : null
+                      const mostrarNombre = () => {
+                        if (nombre) {
+                          setFlotante({ nombre, cx: x + layout.seatW / 2, top: y })
+                        }
+                      }
                       return (
                         <g
                           key={seat.seatId}
                           role={interactive ? 'button' : undefined}
                           tabIndex={interactive ? 0 : undefined}
                           aria-label={ariaLabel(seat, state)}
-                          onClick={interactive ? () => onSeatClick(seat) : undefined}
+                          onMouseEnter={mostrarNombre}
+                          onMouseLeave={() => setFlotante(null)}
+                          onFocus={mostrarNombre}
+                          onBlur={() => setFlotante(null)}
+                          onClick={
+                            interactive
+                              ? () => {
+                                  setFlotante(null)
+                                  onSeatClick(seat)
+                                }
+                              : undefined
+                          }
                           onKeyDown={
                             interactive
                               ? (event) => {
                                   if (event.key === 'Enter' || event.key === ' ') {
                                     event.preventDefault()
+                                    setFlotante(null)
                                     onSeatClick(seat)
                                   }
                                 }
@@ -245,7 +276,7 @@ export function SeatMap({
                             interactive ? 'seat cursor-pointer focus:outline-none' : 'seat'
                           }
                         >
-                          <title>{ariaLabel(seat, state)}</title>
+                          {!nombre && <title>{ariaLabel(seat, state)}</title>}
                           {highlight === seat.seatId && (
                             <rect
                               data-highlight="true"
@@ -302,6 +333,30 @@ export function SeatMap({
               </g>
             )
           })}
+
+          {flotante && (
+            <g data-tooltip="true" pointerEvents="none">
+              <rect
+                x={xFlotante}
+                y={yFlotante}
+                width={anchoFlotante}
+                height={20}
+                rx={5}
+                fill="#1c1917"
+                opacity={0.95}
+              />
+              <text
+                x={xFlotante + anchoFlotante / 2}
+                y={yFlotante + 14}
+                textAnchor="middle"
+                fontSize={11}
+                fontWeight={600}
+                fill="#ffffff"
+              >
+                {flotante.nombre}
+              </text>
+            </g>
+          )}
         </svg>
       </div>
     </div>
