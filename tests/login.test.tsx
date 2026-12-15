@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LoginScreen } from '../src/auth/LoginScreen'
 
@@ -23,6 +23,8 @@ vi.mock('../src/auth/AuthContext', () => ({
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  vi.unstubAllEnvs()
+  delete window.turnstile
 })
 
 describe('Acceso sin correo de la falla configurado', () => {
@@ -83,5 +85,42 @@ describe('Acceso sin correo de la falla configurado', () => {
     await vi.waitFor(() =>
       expect(backend.signIn).toHaveBeenCalledWith('fallera@example.com', 'secreta'),
     )
+  })
+
+  it('con Turnstile configurado pide la verificación y manda el testigo', async () => {
+    vi.stubEnv('VITE_TURNSTILE_SITE_KEY', 'clave-publica')
+    let resolver: ((token: string) => void) | undefined
+    window.turnstile = {
+      render: vi.fn((_contenedor, opciones) => {
+        resolver = opciones.callback
+        return 'widget-1'
+      }),
+      reset: vi.fn(),
+      remove: vi.fn(),
+    }
+    render(<LoginScreen />)
+
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'fallera@example.com' },
+    })
+    fireEvent.change(screen.getByLabelText('Contraseña'), {
+      target: { value: 'secreta' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar en mi cuenta' }))
+
+    expect(await screen.findByText('Completa la verificación de seguridad.')).toBeTruthy()
+    expect(backend.signIn).not.toHaveBeenCalled()
+
+    act(() => resolver?.('testigo-turnstile'))
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar en mi cuenta' }))
+
+    await vi.waitFor(() =>
+      expect(backend.signIn).toHaveBeenCalledWith(
+        'fallera@example.com',
+        'secreta',
+        'testigo-turnstile',
+      ),
+    )
+    expect(window.turnstile.reset).toHaveBeenCalled()
   })
 })

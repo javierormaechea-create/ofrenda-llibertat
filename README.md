@@ -22,7 +22,7 @@ npm run dev
 Sin credenciales la app arranca en **modo demo**: los datos viven en el navegador y no hace falta ningún servicio. Entra con cualquier email y contraseña; `admin@falla.test` abre el panel de administración. En ese modo un aviso fijo en la parte superior de todas las pantallas (también en el plano) recuerda que las plazas no se comparten entre dispositivos; desaparece solo cuando las variables de Supabase están definidas.
 
 ```bash
-npm test        # 162 pruebas: núcleo contra Postgres real (PGlite), pantallas clave y manual
+npm test        # 163 pruebas: núcleo contra Postgres real (PGlite), pantallas clave y manual
 npm run build   # typecheck + build de producción
 ```
 
@@ -147,9 +147,9 @@ Con el fichero en su sitio: `node scripts/configurar-acceso.mjs` enseña lo que 
 
 ### 4. En qué orden cerrar los cuatro pendientes
 
-1. **Correo de contacto de la privacidad.** Es lo único con plazo legal y lo más rápido: un correo que la comisión controle, en `src/legal/Privacidad.tsx`, y desplegar. No depende de terceros.
+1. **Correo de contacto de la privacidad.** Está en `CORREO_CONTACTO`, al principio de `src/legal/Privacidad.tsx` (`j.ormaechea@gmail.com`). Si la comisión usa otro buzón, se cambia esa línea y se despliega.
 2. **SMTP y confirmación de correo** (los pasos concretos están en el apartado 3). Antes de abrir, porque cambia el alta (deja de devolver sesión al momento) y hay que volver a pasar el flujo real: `secrets/smtp.json`, `npm run acceso:config` y la variable `VITE_RECUPERACION_CORREO=si` para que reaparezca el enlace de recuperación.
-3. **Captcha (Turnstile).** El orden importa y es el error clásico: primero el widget en la app con su `captchaToken` y **desplegar**, y solo después activar la protección en el panel (Authentication → Attack Protection). Al revés, todas las entradas y altas fallan, incluida la propia. Se activa en el mismo panel donde se eligen hCaptcha o Turnstile; las claves se sacan del panel de Cloudflare.
+3. **Captcha (Turnstile).** El widget ya está en el acceso, apagado mientras no exista la variable del repositorio `VITE_TURNSTILE_SITE_KEY`. El orden importa: 1) crear el widget en Cloudflare (clave pública y clave secreta), 2) añadir `VITE_TURNSTILE_SITE_KEY` con la clave pública y **desplegar**, 3) activar Turnstile en Supabase (Authentication → Attack Protection) con la clave secreta. Al revés, todas las entradas y altas fallan, incluida la propia.
 4. **Copias de seguridad.** No bloquea la apertura (hoy hay 0 inscripciones), pero sí debe estar antes de acumular datos reales: faltan los secretos `SUPABASE_DB_URL` y `BACKUP_AGE_PUBLIC_KEY`, y el workflow `backup.yml` nunca se ha ejecutado.
 
 Antes de dar el paso, repetir `npm run auditoria:lectura` y la prueba del flujo real, y comprobar que el latido diario se ha ejecutado solo (`gh run list --event=schedule`): al escribirse esto, ningún workflow programado había llegado a dispararse todavía.

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useAuth } from './AuthContext'
 import { describeError } from '../lib/backend'
 import { Normas } from '../plano/Normas'
@@ -12,8 +12,38 @@ type Mode = 'login' | 'signup'
 // ninguna parte. Se enciende compilando con VITE_RECUPERACION_CORREO=si.
 const recuperacionPorCorreo = import.meta.env.VITE_RECUPERACION_CORREO === 'si'
 
+// Captcha de Cloudflare Turnstile. Sin clave pública el acceso sigue igual;
+// con ella se enseña el widget y el testigo viaja a Supabase. El orden importa:
+// primero se publica la web con el widget y después se activa la protección en
+// Supabase (Authentication → Attack Protection).
+type TurnstileApi = {
+  render: (
+    container: HTMLElement,
+    options: {
+      sitekey: string
+      language?: string
+      callback?: (token: string) => void
+      'expired-callback'?: () => void
+      'error-callback'?: () => void
+    },
+  ) => string
+  reset: (widgetId?: string) => void
+  remove?: (widgetId: string) => void
+}
+
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi
+  }
+}
+
 export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
   const { backend, user } = useAuth()
+  const turnstileKey =
+    (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() ?? ''
+  const [captchaToken, setCaptchaToken] = useState('')
+  const captchaRef = useRef<HTMLDivElement | null>(null)
+  const captchaWidget = useRef<string | null>(null)
   const [mode, setMode] = useState<Mode>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -25,6 +55,51 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
   // El tope de plazas y la norma de zona los fija la edición: se leen de la base
   // y, si no se puede, esas dos reglas no se enseñan antes de inventarlas.
   const [normas, setNormas] = useState<{ maxPerUser: number; sameZoneRule: boolean } | null>(null)
+
+  useEffect(() => {
+    if (!turnstileKey) return
+    let vivo = true
+
+    function montar() {
+      if (!vivo || !captchaRef.current || !window.turnstile || captchaWidget.current) return
+      captchaWidget.current = window.turnstile.render(captchaRef.current, {
+        sitekey: turnstileKey,
+        language: 'es',
+        callback: (token) => setCaptchaToken(token),
+        'expired-callback': () => setCaptchaToken(''),
+        'error-callback': () => setCaptchaToken(''),
+      })
+    }
+
+    const cargado = document.querySelector<HTMLScriptElement>('script[data-turnstile]')
+    if (window.turnstile) {
+      montar()
+    } else if (cargado) {
+      cargado.addEventListener('load', montar)
+    } else {
+      const script = document.createElement('script')
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+      script.async = true
+      script.defer = true
+      script.dataset.turnstile = 'true'
+      script.addEventListener('load', montar)
+      document.head.appendChild(script)
+    }
+
+    return () => {
+      vivo = false
+      cargado?.removeEventListener('load', montar)
+      if (captchaWidget.current) {
+        window.turnstile?.remove?.(captchaWidget.current)
+        captchaWidget.current = null
+      }
+    }
+  }, [turnstileKey])
+
+  function reiniciarCaptcha() {
+    setCaptchaToken('')
+    if (captchaWidget.current) window.turnstile?.reset(captchaWidget.current)
+  }
 
   // Si Google (o Supabase) devuelve un error, vuelve aquí con `?error=…`.
   // Sin esto el fallero aterrizaría en el formulario sin saber qué ha pasado.
@@ -68,12 +143,19 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
     event.preventDefault()
     setError('')
     setNotice('')
+    if (turnstileKey && !captchaToken) {
+      setError('Completa la verificación de seguridad.')
+      return
+    }
     setBusy(true)
     try {
       if (mode === 'login') {
-        await backend.signIn(email.trim(), password)
+        if (captchaToken) await backend.signIn(email.trim(), password, captchaToken)
+        else await backend.signIn(email.trim(), password)
       } else {
-        const result = await backend.signUp(email.trim(), password, fullName.trim())
+        const result = captchaToken
+          ? await backend.signUp(email.trim(), password, fullName.trim(), captchaToken)
+          : await backend.signUp(email.trim(), password, fullName.trim())
         if (result.needsConfirmation) {
           setNotice('Te hemos enviado un correo para confirmar la cuenta. Ábrelo y vuelve aquí.')
           setMode('login')
@@ -83,6 +165,7 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
       setError(describeError(err))
     } finally {
       setBusy(false)
+      if (turnstileKey) reiniciarCaptcha()
     }
   }
 
@@ -100,14 +183,21 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
       setError('Escribe primero tu email.')
       return
     }
+    if (turnstileKey && !captchaToken) {
+      setError('Completa la verificación de seguridad.')
+      return
+    }
     setError('')
     try {
-      await backend.sendReset(email.trim())
+      if (captchaToken) await backend.sendReset(email.trim(), captchaToken)
+      else await backend.sendReset(email.trim())
       setNotice(
         'Si el email existe, te enviaremos un enlace para poner una contraseña nueva (si el correo de la falla está configurado; si no llega, avisa a la comisión).',
       )
     } catch (err) {
       setError(describeError(err))
+    } finally {
+      if (turnstileKey) reiniciarCaptcha()
     }
   }
 
@@ -187,6 +277,10 @@ export function LoginScreen({ onOpenManual }: { onOpenManual?: () => void }) {
                 placeholder={mode === 'signup' ? 'Mínimo 6 caracteres' : 'Tu contraseña'}
               />
             </label>
+
+            {turnstileKey && (
+              <div ref={captchaRef} className="flex min-h-[65px] justify-center" />
+            )}
 
             {error && (
               <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>

@@ -96,17 +96,24 @@ export const supabaseBackend: Backend = {
     return () => data.subscription.unsubscribe()
   },
 
-  async signIn(email, password) {
-    const { error } = await db().auth.signInWithPassword({ email, password })
+  async signIn(email, password, captchaToken) {
+    const { error } = await db().auth.signInWithPassword({
+      email,
+      password,
+      ...(captchaToken ? { options: { captchaToken } } : {}),
+    })
     if (error) fail(error)
   },
 
-  async signUp(email, password, name) {
+  async signUp(email, password, name, captchaToken) {
     const normalized = email.trim().toLowerCase()
     const { data, error } = await db().auth.signUp({
       email: normalized,
       password,
-      options: { data: { full_name: name } },
+      options: {
+        data: { full_name: name },
+        ...(captchaToken ? { captchaToken } : {}),
+      },
     })
     if (error) fail(error)
     return { needsConfirmation: !data.session }
@@ -124,9 +131,10 @@ export const supabaseBackend: Backend = {
     await db().auth.signOut()
   },
 
-  async sendReset(email) {
+  async sendReset(email, captchaToken) {
     const { error } = await db().auth.resetPasswordForEmail(email, {
       redirectTo: window.location.origin + window.location.pathname,
+      ...(captchaToken ? { captchaToken } : {}),
     })
     if (error) fail(error)
   },

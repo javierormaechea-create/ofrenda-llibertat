@@ -120,15 +120,16 @@ export type Backend = {
   mode: 'supabase' | 'demo'
   getSession: () => Promise<AuthUser | null>
   onAuthChange: (callback: (user: AuthUser | null) => void) => () => void
-  signIn: (email: string, password: string) => Promise<void>
+  signIn: (email: string, password: string, captchaToken?: string) => Promise<void>
   signUp: (
     email: string,
     password: string,
     fullName: string,
+    captchaToken?: string,
   ) => Promise<{ needsConfirmation: boolean }>
   signInWithGoogle: () => Promise<void>
   signOut: () => Promise<void>
-  sendReset: (email: string) => Promise<void>
+  sendReset: (email: string, captchaToken?: string) => Promise<void>
   loadPlan: () => Promise<Plan>
   /** Plazas que se liberaron hace poco y siguen libres. Sin nombres de nadie. */
   releasedSeats: (dias?: number) => Promise<ReleasedSeat[]>
