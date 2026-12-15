@@ -1276,7 +1276,7 @@ describe('auditoría de la comisión', () => {
       before_json: { name?: string }
       after_json: { left?: number }
     }>(`select entity_id, actor_name, actor_email, before_json, after_json
-          from public.admin_list_audit() where entity_id in ('z1', 'z2')`)
+          from public.admin_list_audit_pagina() where entity_id in ('z1', 'z2')`)
 
     const retirar = rows.rows.find((row) => row.entity_id === 'z1')
     expect(retirar?.actor_name).toBe('Ana Ferrer')
@@ -1290,13 +1290,13 @@ describe('auditoría de la comisión', () => {
     await as(A)
 
     const porNombre = await db.query<{ entity_id: string }>(
-      'select entity_id from public.admin_list_audit(null, null, $1)',
+      'select entity_id from public.admin_list_audit_pagina(null, null, $1)',
       ['zoe'],
     )
     expect(porNombre.rows.map((row) => row.entity_id)).toEqual(['z1'])
 
     const porPlaza = await db.query<{ entity_id: string }>(
-      'select entity_id from public.admin_list_audit(null, null, $1)',
+      'select entity_id from public.admin_list_audit_pagina(null, null, $1)',
       ['plaza-inexistente-2'],
     )
     expect(porPlaza.rows.map((row) => row.entity_id)).toEqual(['z2'])
@@ -1305,7 +1305,7 @@ describe('auditoría de la comisión', () => {
     const comodin = async (texto: string) =>
       (
         await db.query<{ entity_id: string }>(
-          'select entity_id from public.admin_list_audit(null, null, $1)',
+          'select entity_id from public.admin_list_audit_pagina(null, null, $1)',
           [texto],
         )
       ).rows
@@ -1318,19 +1318,19 @@ describe('auditoría de la comisión', () => {
 
     // La de las 23:30 UTC del 30 de noviembre es del día 30 en Valencia.
     const dia30 = await db.query<{ entity_id: string }>(
-      `select entity_id from public.admin_list_audit('2026-11-30', '2026-11-30')`,
+      `select entity_id from public.admin_list_audit_pagina('2026-11-30', '2026-11-30')`,
     )
     expect(dia30.rows.map((row) => row.entity_id)).toContain('z1')
     expect(dia30.rows.map((row) => row.entity_id)).not.toContain('z2')
 
     // La de las 23:30 UTC del 1 de diciembre ya es día 2 en Valencia.
     const dia1 = await db.query<{ entity_id: string }>(
-      `select entity_id from public.admin_list_audit('2026-12-01', '2026-12-01')`,
+      `select entity_id from public.admin_list_audit_pagina('2026-12-01', '2026-12-01')`,
     )
     expect(dia1.rows.map((row) => row.entity_id)).not.toContain('z2')
 
     const dia2 = await db.query<{ entity_id: string }>(
-      `select entity_id from public.admin_list_audit('2026-12-02', '2026-12-02')`,
+      `select entity_id from public.admin_list_audit_pagina('2026-12-02', '2026-12-02')`,
     )
     expect(dia2.rows.map((row) => row.entity_id)).toContain('z2')
   })
@@ -1367,7 +1367,7 @@ describe('auditoría de la comisión', () => {
     const busca = async (texto: string) =>
       (
         await db.query<{ entity_id: string }>(
-          'select entity_id from public.admin_list_audit(null, null, $1)',
+          'select entity_id from public.admin_list_audit_pagina(null, null, $1)',
           [texto],
         )
       ).rows.map((row) => row.entity_id)
@@ -1411,20 +1411,20 @@ describe('auditoría de la comisión', () => {
 
     // Sin texto, la rama corta: las filas salen, lo más reciente primero.
     const lista = await db.query<{ entity_id: string }>(
-      `select entity_id from public.admin_list_audit() where entity_id in ('z1', 'z2', 'z4')`,
+      `select entity_id from public.admin_list_audit_pagina() where entity_id in ('z1', 'z2', 'z4')`,
     )
     expect(lista.rows.map((row) => row.entity_id)).toEqual(['z4', 'z2', 'z1'])
 
     // Un texto en blanco es como no tenerlo: mismas filas y mismo orden.
     const blanco = await db.query<{ entity_id: string }>(
-      `select entity_id from public.admin_list_audit(null, null, '   ')
+      `select entity_id from public.admin_list_audit_pagina(null, null, '   ')
         where entity_id in ('z1', 'z2', 'z4')`,
     )
     expect(blanco.rows.map((row) => row.entity_id)).toEqual(['z4', 'z2', 'z1'])
 
     // Y con texto sí se traduce la zona, que es lo que la rama corta se salta.
     const zona = await db.query<{ entity_id: string }>(
-      'select entity_id from public.admin_list_audit(null, null, $1)',
+      'select entity_id from public.admin_list_audit_pagina(null, null, $1)',
       ['mujeres'],
     )
     expect(zona.rows.map((row) => row.entity_id)).toContain('z4')
@@ -1486,15 +1486,27 @@ describe('auditoría de la comisión', () => {
 
   it('no deja leer la auditoría a un fallero ni sin sesión', async () => {
     await as(C)
-    await expectCode(() => db.query('select * from public.admin_list_audit()'), 'LL403')
     await expectCode(() => db.query('select * from public.admin_list_audit_pagina()'), 'LL403')
 
     await db.exec('set role anon')
-    await expectCode(() => db.query('select * from public.admin_list_audit()'), '42501')
+    await expectCode(() => db.query('select * from public.admin_list_audit_pagina()'), '42501')
     await expectCode(
       () => db.query('select * from public.admin_list_audit_pagina()'),
       '42501',
     )
+  })
+
+  it('ya no queda la función vieja de cuatro argumentos', async () => {
+    const existe = await db.query<{ n: string }>(
+      `select count(*)::text as n
+         from pg_proc p
+         join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public' and p.proname = 'admin_list_audit'`,
+    )
+    expect(existe.rows[0]?.n).toBe('0')
+
+    await as(A)
+    await expectCode(() => db.query('select * from public.admin_list_audit()'), '42883')
   })
 })
 
@@ -1644,7 +1656,7 @@ describe('auditoría por código de resguardo', () => {
     await db.query('select public.admin_cancel_inscription($1::uuid)', [inscripcion])
 
     const filas = await db.query<{ action: string; entity: string; entity_id: string }>(
-      'select action, entity, entity_id from public.admin_list_audit(null, null, $1)',
+      'select action, entity, entity_id from public.admin_list_audit_pagina(null, null, $1)',
       // En minúsculas y con un espacio de más: el código se reconoce igual.
       [` ${codigo.toLowerCase()} `],
     )
@@ -1664,7 +1676,7 @@ describe('auditoría por código de resguardo', () => {
     }
 
     const ajeno = await db.query(
-      'select id from public.admin_list_audit(null, null, $1)',
+      'select id from public.admin_list_audit_pagina(null, null, $1)',
       ['LLI-2027-9999'],
     )
     expect(ajeno.rows).toHaveLength(0)

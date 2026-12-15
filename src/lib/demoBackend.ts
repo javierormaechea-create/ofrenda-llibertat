@@ -325,7 +325,7 @@ function etiquetaDePlaza(id: string) {
   return zona && fila && plaza ? `${zona.name} Fila ${fila} plaza ${plaza}` : ''
 }
 
-/** Los mismos filtros que `admin_list_audit`: fechas de Valencia y texto sin acentos. */
+/** Los mismos filtros que `admin_list_audit_pagina`: fechas de Valencia y texto sin acentos. */
 function filtrarAuditoria(
   entradas: AuditEntry[],
   inscripciones: AdminInscription[],
