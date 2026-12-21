@@ -402,6 +402,42 @@ describe('Plano', () => {
     expect(document.querySelector('[data-tooltip="true"]')?.textContent).toBe('José Pérez')
   })
 
+  it('marca con asterisco a quien no es fallero también en el detalle flotante', () => {
+    const conNoFallero: Plan = {
+      ...plan,
+      zones: [
+        {
+          ...plan.zones[0],
+          rows: plan.zones[0].rows.map((row, index) => ({
+            ...row,
+            seats: row.seats.map((seat, position) =>
+              index === 0 && position === 0
+                ? {
+                    ...seat,
+                    participantId: 'p1',
+                    name: 'Elena Ruiz',
+                    isFallero: false,
+                  }
+                : seat,
+            ),
+          })),
+        },
+        plan.zones[1],
+      ],
+    }
+    render(
+      <AuthContext.Provider value={estado()}>
+        <PlanPage plan={conNoFallero} onRefresh={async () => {}} />
+      </AuthContext.Provider>,
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, ocupada por Elena Ruiz *' }),
+    )
+    expect(screen.getByRole('status').textContent).toContain('Elena Ruiz *')
+    expect(document.querySelector('[data-tooltip="true"]')?.textContent).toBe('Elena Ruiz *')
+  })
+
   it('escribe la plaza igual en el resumen y en los datos', () => {
     pintar()
     fireEvent.click(screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, libre' }))

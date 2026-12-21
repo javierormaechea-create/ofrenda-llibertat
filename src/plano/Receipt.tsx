@@ -63,7 +63,9 @@ export function Receipt({
                   {[person.firstName, person.lastName1, person.lastName2]
                     .filter(Boolean)
                     .join(' ')}
-                  {person.isFallero === false && <span aria-label="no fallero/a"> *</span>}
+                  {person.isFallero === false && (
+                    <span aria-label="no fallero/a">{'\u00a0*'}</span>
+                  )}
                   {person.isHolder && (
                     <span className="ml-2 rounded bg-stone-100 px-1.5 py-0.5 text-[10px] uppercase text-stone-600">
                       titular

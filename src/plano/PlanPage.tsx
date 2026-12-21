@@ -504,6 +504,7 @@ export function PlanPage({
                       : detail.reservedFor
                         ? `Apartada para ${detail.reservedFor}`
                         : 'Plaza retenida')}
+                  {detail.name && detail.isFallero === false && ' *'}
                 </p>
                 <p className="text-stone-600">
                   {detail.zoneName} · {detail.rowLabel} · plaza {detail.position}
