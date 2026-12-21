@@ -32,7 +32,15 @@ jobs:
           URL: ${{ vars.VITE_SUPABASE_URL }}
           KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
         run: |
-          curl -fsS "$URL/rest/v1/edition?select=id&limit=1" -H "apikey: $KEY" -H "Accept: application/json" > /dev/null
+          code=$(curl -sS --max-time 20 -o /tmp/latido.json -w '%{http_code}' \
+            -X POST "$URL/rest/v1/rpc/latido" \
+            -H "apikey: $KEY" \
+            -H "Content-Type: application/json" \
+            -d '{}') || code=000
+          if [ "$code" != "200" ] || [ ! -s /tmp/latido.json ]; then
+            echo "::error::El latido a Supabase falló (código $code)."
+            exit 1
+          fi
           echo "Latido correcto."
 
       - name: Volcar y cifrar
