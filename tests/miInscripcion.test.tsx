@@ -63,6 +63,19 @@ describe('Mi inscripción', () => {
     expect(await screen.findByText('No hemos podido cargar tu inscripción')).toBeTruthy()
     expect(screen.queryByText('Todavía no tienes inscripción')).toBeNull()
   })
+
+  it('muestra la zona actual y no la antigua tras cambiar de bloque', async () => {
+    const cambiada = {
+      ...inscripcion,
+      venueName: 'Valencia',
+      zoneName: 'Familias',
+      people: [{ id: 'p1', name: 'Ana Carga', seatLabel: 'Carros · Fila 2 · plaza 1' }],
+    }
+    pintar(estado({ myInscriptions: async () => [cambiada] }))
+
+    expect(await screen.findByText(/Ofrenda de Valencia · Zona Carros ·/)).toBeTruthy()
+    expect(screen.queryByText(/Zona Familias/)).toBeNull()
+  })
 })
 
 describe('Bolsa de plazas liberadas', () => {

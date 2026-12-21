@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { AdminPage } from '../src/admin/AdminPage'
 import { AuthContext, type AuthState } from '../src/auth/AuthContext'
 import type { Backend } from '../src/lib/backend'
-import type { AdminRequest, Plan, PlanSeat } from '../src/lib/types'
+import type { AdminInscription, AdminRequest, Plan, PlanSeat } from '../src/lib/types'
 
 // Las 23:30 UTC del 2 de diciembre son las 00:30 del día 3 en Valencia.
 const TARDE = '2026-12-02T23:30:00.000Z'
@@ -85,7 +85,7 @@ const solicitudes: AdminRequest[] = [
   },
 ]
 
-const inscripcionesMock = [
+const inscripcionesMock: AdminInscription[] = [
   {
     id: 'i1',
     code: 'LLI-2027-0001',
@@ -101,8 +101,10 @@ const inscripcionesMock = [
     people: [
       {
         id: 'p1',
+        firstName: 'Ana',
+        lastName1: 'Pérez',
+        lastName2: '',
         name: 'Ana Pérez',
-        email: 'ana@example.com',
         seatId: 'plaza-infantil-1-1',
         seatLabel: 'Infantil · Fila 1 · plaza 1',
       },
@@ -123,8 +125,10 @@ const inscripcionesMock = [
     people: [
       {
         id: 'p2',
+        firstName: 'Bea',
+        lastName1: 'Sanz',
+        lastName2: '',
         name: 'Bea Sanz',
-        email: 'bea@example.com',
         seatId: 'plaza-burjassot-carros-1-1',
         seatLabel: 'Carros · Fila 1 · plaza 1',
       },
@@ -387,4 +391,67 @@ it('muestra las plazas ocupadas y libres por ofrenda y bloque', async () => {
     '57',
     '60',
   ])
+})
+
+it('abre Inscripciones filtrada al pulsar una ofrenda o un bloque del Resumen', async () => {
+  pintar()
+  fireEvent.click(screen.getByRole('button', { name: 'Resumen' }))
+
+  const seccion = (await screen.findByRole('heading', { name: 'Resumen por ofrenda y bloque' }))
+    .closest('section') as HTMLElement
+  await within(seccion).findByRole('button', { name: 'Infantil' })
+
+  fireEvent.click(within(seccion).getByRole('button', { name: 'Valencia' }))
+  await screen.findByText('LLI-2027-0001')
+  expect(screen.getByLabelText('Ofrenda')).toHaveProperty('value', 'valencia')
+  expect(screen.getByLabelText('Bloque')).toHaveProperty('value', '')
+  expect(screen.queryByText('LLI-2027-0002')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Resumen' }))
+  const seccionDeNuevo = (
+    await screen.findByRole('heading', { name: 'Resumen por ofrenda y bloque' })
+  ).closest('section') as HTMLElement
+  fireEvent.click(within(seccionDeNuevo).getByRole('button', { name: 'Infantil' }))
+  await screen.findByText('LLI-2027-0001')
+  expect(screen.getByLabelText('Ofrenda')).toHaveProperty('value', 'valencia')
+  expect(screen.getByLabelText('Bloque')).toHaveProperty('value', 'infantil')
+  expect(screen.getByText('LLI-2027-0001')).toBeTruthy()
+  expect(screen.queryByText('LLI-2027-0002')).toBeNull()
+})
+
+it('filtra por estado, sin correo y con solicitud pendiente, y enlaza los avisos del Resumen', async () => {
+  const conAvisos: AdminInscription[] = [
+    { ...inscripcionesMock[0], assisted: true },
+    { ...inscripcionesMock[1], status: 'cancelled' },
+  ]
+  pintar(plan, solicitudes, conAvisos)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Resumen' }))
+  await screen.findByRole('heading', { name: 'Avisos' })
+  fireEvent.click(screen.getByRole('button', { name: 'Sin correo' }))
+  await screen.findByText('LLI-2027-0001')
+  expect(screen.getByRole('checkbox', { name: 'Sin correo' })).toHaveProperty('checked', true)
+  expect(screen.queryByText('LLI-2027-0002')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Resumen' }))
+  await screen.findByRole('heading', { name: 'Avisos' })
+  fireEvent.click(screen.getByRole('button', { name: 'Con solicitud pendiente' }))
+  await screen.findByText('LLI-2027-0001')
+  expect(screen.getByRole('checkbox', { name: 'Con solicitud pendiente' })).toHaveProperty(
+    'checked',
+    true,
+  )
+  expect(screen.getByText('LLI-2027-0002')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Resumen' }))
+  await screen.findByRole('heading', { name: 'Avisos' })
+  fireEvent.click(screen.getByRole('button', { name: 'Anuladas' }))
+  await screen.findByText('LLI-2027-0002')
+  expect(screen.getByLabelText('Estado')).toHaveProperty('value', 'cancelled')
+  expect(screen.queryByText('LLI-2027-0001')).toBeNull()
+
+  fireEvent.change(screen.getByLabelText('Estado'), { target: { value: 'confirmed' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Sin correo' }))
+  expect(screen.getByText('LLI-2027-0001')).toBeTruthy()
+  expect(screen.queryByText('LLI-2027-0002')).toBeNull()
 })

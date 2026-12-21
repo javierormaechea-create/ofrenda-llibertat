@@ -257,12 +257,16 @@ export function Manual({ onClose }: { onClose: () => void }) {
             <li>
               <strong>Resumen</strong>: la pestaña <strong>Resumen</strong> enseña las plazas
               ocupadas, libres y el total por ofrenda y bloque. Las bloqueadas, retenidas o
-              apartadas no cuentan como libres.
+              apartadas no cuentan como libres. Al pulsar una ofrenda, un bloque o un aviso
+              (anuladas, sin correo o con solicitud pendiente) se abre{' '}
+              <strong>Inscripciones</strong> con ese filtro ya puesto.
             </li>
             <li>
               <strong>Filtro por ofrenda</strong>: en <strong>Inscripciones</strong> filtra la
-              tabla y el <strong>Exportar CSV</strong>. En <strong>Auditoría</strong> filtra los
-              movimientos, se guarda en la dirección de la página y se aplica al exportar el CSV.
+              tabla y el <strong>Exportar CSV</strong> por ofrenda, bloque, estado (confirmadas o
+              anuladas), sin correo y con solicitud pendiente. En <strong>Auditoría</strong> la
+              ofrenda filtra los movimientos, se guarda en la dirección de la página y se aplica
+              al exportar el CSV.
             </li>
           </ul>
 

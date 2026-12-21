@@ -13,6 +13,19 @@ import { BolsaLiberadas } from './BolsaLiberadas'
 const plazoAbierto = (inscription: MyInscription) =>
   !inscription.changeDeadline || Date.now() <= Date.parse(inscription.changeDeadline)
 
+// La zona guardada en la inscripción es la del momento de confirmar. Si alguien
+// cambia de bloque, la cabecera debe leer las plazas actuales de sus personas.
+function zonasActuales(inscription: MyInscription): string[] {
+  const zonas = inscription.people
+    .map((person) => {
+      const partes = person.seatLabel.split(' · ')
+      return partes.length >= 3 ? partes[0].trim() : ''
+    })
+    .filter(Boolean)
+  const unicas = [...new Set(zonas)]
+  return unicas.length > 0 ? unicas : inscription.zoneName ? [inscription.zoneName] : []
+}
+
 function textoDePlazo(inscription: MyInscription) {
   if (!inscription.changeDeadline) {
     return 'Puedes cambiar de plaza o anular tu inscripción mientras la edición siga abierta.'
@@ -266,6 +279,7 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
 
       {inscriptions.map((inscription) => {
         const abierto = plazoAbierto(inscription)
+        const zonas = zonasActuales(inscription)
         return (
           <div
             key={inscription.id}
@@ -279,7 +293,9 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
                 <h2 className="mt-1 text-2xl font-bold text-stone-900">{inscription.code}</h2>
                 <p className="text-sm text-stone-600">
                   {inscription.venueName ? `Ofrenda de ${inscription.venueName} · ` : ''}
-                  {inscription.zoneName ? `Zona ${inscription.zoneName} · ` : ''}
+                  {zonas.length > 0
+                    ? `${zonas.length === 1 ? 'Zona' : 'Zonas'} ${zonas.join(', ')} · `
+                    : ''}
                   {fechaLargaDeValencia(inscription.createdAt)}
                 </p>
               </div>

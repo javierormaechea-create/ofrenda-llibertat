@@ -63,6 +63,10 @@ export function AdminPage({
   const [zoneForRow, setZoneForRow] = useState(plan.zones[0]?.id ?? '')
   const [query, setQuery] = useState('')
   const [venueFilter, setVenueFilter] = useState('')
+  const [zoneFilter, setZoneFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'confirmed' | 'cancelled'>('all')
+  const [onlyAssisted, setOnlyAssisted] = useState(false)
+  const [onlyPendingRequest, setOnlyPendingRequest] = useState(false)
   const [requestVenueFilter, setRequestVenueFilter] = useState('')
   const [purge, setPurge] = useState<PurgeReport[] | null>(null)
   const [printOpen, setPrintOpen] = useState(false)
@@ -161,9 +165,54 @@ export function AdminPage({
 
   const ofrendas = ofrendasDelPlan(plan)
 
+  const pendingRequestCodes = useMemo(
+    () =>
+      new Set(
+        requests
+          .filter((request) => request.status === 'open')
+          .map((request) => request.inscriptionCode.trim().toUpperCase()),
+      ),
+    [requests],
+  )
+  const zoneNamesBySlug = useMemo(
+    () =>
+      new Map(
+        (summary ?? []).map((row) => [`${row.venueSlug}:${row.zoneSlug}`, row.zoneName]),
+      ),
+    [summary],
+  )
+  const availableZones = useMemo(() => {
+    const zones = new Map<string, string>()
+    for (const row of summary ?? []) {
+      if (venueFilter && row.venueSlug !== venueFilter) continue
+      if (!zones.has(row.zoneSlug)) zones.set(row.zoneSlug, row.zoneName)
+    }
+    return [...zones.entries()].map(([slug, name]) => ({ slug, name }))
+  }, [summary, venueFilter])
+  const avisos = useMemo(
+    () => ({
+      cancelled: inscriptions.filter((inscription) => inscription.status === 'cancelled').length,
+      assisted: inscriptions.filter((inscription) => inscription.assisted).length,
+      pending: inscriptions.filter((inscription) =>
+        pendingRequestCodes.has(inscription.code.toUpperCase()),
+      ).length,
+    }),
+    [inscriptions, pendingRequestCodes],
+  )
+
   const needle = query.trim().toLowerCase()
   const filtered = inscriptions.filter((inscription) => {
-    if (venueFilter && slugDeOfrenda(inscription) !== venueFilter) return false
+    const venue = slugDeOfrenda(inscription)
+    if (venueFilter && venue !== venueFilter) return false
+    if (zoneFilter) {
+      const zoneName = zoneNamesBySlug.get(`${venue}:${zoneFilter}`)
+      if (!zoneName || inscription.zoneName.trim().toLowerCase() !== zoneName.trim().toLowerCase()) {
+        return false
+      }
+    }
+    if (statusFilter !== 'all' && inscription.status !== statusFilter) return false
+    if (onlyAssisted && !inscription.assisted) return false
+    if (onlyPendingRequest && !pendingRequestCodes.has(inscription.code.toUpperCase())) return false
     if (!needle) return true
     return (
       inscription.code.toLowerCase().includes(needle) ||
@@ -174,6 +223,26 @@ export function AdminPage({
       inscription.people.some((person) => person.name.toLowerCase().includes(needle))
     )
   })
+  const hasMoreFilters =
+    Boolean(zoneFilter) || statusFilter !== 'all' || onlyAssisted || onlyPendingRequest
+
+  function openInscripciones(
+    filtros: {
+      venue?: string
+      zone?: string
+      status?: 'all' | 'confirmed' | 'cancelled'
+      assisted?: boolean
+      pending?: boolean
+    } = {},
+  ) {
+    setVenueFilter(filtros.venue ?? '')
+    setZoneFilter(filtros.zone ?? '')
+    setStatusFilter(filtros.status ?? 'all')
+    setOnlyAssisted(filtros.assisted ?? false)
+    setOnlyPendingRequest(filtros.pending ?? false)
+    setQuery('')
+    setTab('inscripciones')
+  }
 
   function exportCsv() {
     const rows: string[][] = [
@@ -440,6 +509,39 @@ export function AdminPage({
             apartadas no cuentan como libres.
           </p>
 
+          <div className="mt-4">
+            <h4 className="text-sm font-semibold text-stone-900">Avisos</h4>
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              <button
+                type="button"
+                aria-label="Anuladas"
+                onClick={() => openInscripciones({ status: 'cancelled' })}
+                className="flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-left text-sm text-stone-700 hover:border-stone-300 hover:bg-stone-100"
+              >
+                <span>Anuladas</span>
+                <span className="font-bold text-stone-900">{avisos.cancelled}</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Sin correo"
+                onClick={() => openInscripciones({ assisted: true })}
+                className="flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-left text-sm text-stone-700 hover:border-stone-300 hover:bg-stone-100"
+              >
+                <span>Sin correo</span>
+                <span className="font-bold text-stone-900">{avisos.assisted}</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Con solicitud pendiente"
+                onClick={() => openInscripciones({ pending: true })}
+                className="flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-left text-sm text-stone-700 hover:border-stone-300 hover:bg-stone-100"
+              >
+                <span>Con solicitud pendiente</span>
+                <span className="font-bold text-stone-900">{avisos.pending}</span>
+              </button>
+            </div>
+          </div>
+
           {summary === null && !error && (
             <p className="py-4 text-sm text-stone-500">Cargando el resumen…</p>
           )}
@@ -451,7 +553,15 @@ export function AdminPage({
             {resumen.map((group) => (
               <div key={group.venueSlug}>
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                  <h4 className="font-semibold text-stone-900">{group.venueName}</h4>
+                  <h4 className="font-semibold text-stone-900">
+                    <button
+                      type="button"
+                      onClick={() => openInscripciones({ venue: group.venueSlug })}
+                      className="underline-offset-2 hover:underline"
+                    >
+                      {group.venueName}
+                    </button>
+                  </h4>
                   <p className="text-sm text-stone-600">
                     {group.occupied} ocupadas · {group.free} libres · {group.total} plazas
                   </p>
@@ -469,7 +579,17 @@ export function AdminPage({
                     <tbody className="divide-y divide-stone-100">
                       {group.rows.map((row) => (
                         <tr key={row.zoneSlug}>
-                          <td className="py-2 text-stone-800">{row.zoneName}</td>
+                          <td className="py-2 text-stone-800">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openInscripciones({ venue: group.venueSlug, zone: row.zoneSlug })
+                              }
+                              className="text-left underline-offset-2 hover:underline"
+                            >
+                              {row.zoneName}
+                            </button>
+                          </td>
                           <td className="py-2 text-right text-stone-700">{row.occupied}</td>
                           <td className="py-2 text-right text-stone-700">{row.free}</td>
                           <td className="py-2 text-right text-stone-500">{row.total}</td>
@@ -551,7 +671,10 @@ export function AdminPage({
                 Ofrenda
                 <select
                   value={venueFilter}
-                  onChange={(e) => setVenueFilter(e.target.value)}
+                  onChange={(e) => {
+                    setVenueFilter(e.target.value)
+                    setZoneFilter('')
+                  }}
                   className="ml-2 rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm"
                 >
                   <option value="">Todas</option>
@@ -561,6 +684,53 @@ export function AdminPage({
                     </option>
                   ))}
                 </select>
+              </label>
+              <label className="text-sm text-stone-700">
+                Bloque
+                <select
+                  value={zoneFilter}
+                  onChange={(e) => setZoneFilter(e.target.value)}
+                  className="ml-2 rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm"
+                >
+                  <option value="">Todos</option>
+                  {availableZones.map((zone) => (
+                    <option key={zone.slug} value={zone.slug}>
+                      {zone.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm text-stone-700">
+                Estado
+                <select
+                  value={statusFilter}
+                  onChange={(e) =>
+                    setStatusFilter(e.target.value as 'all' | 'confirmed' | 'cancelled')
+                  }
+                  className="ml-2 rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm"
+                >
+                  <option value="all">Todas</option>
+                  <option value="confirmed">Confirmadas</option>
+                  <option value="cancelled">Anuladas</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-1.5 text-sm text-stone-700">
+                <input
+                  type="checkbox"
+                  checked={onlyAssisted}
+                  onChange={(e) => setOnlyAssisted(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                Sin correo
+              </label>
+              <label className="flex items-center gap-1.5 text-sm text-stone-700">
+                <input
+                  type="checkbox"
+                  checked={onlyPendingRequest}
+                  onChange={(e) => setOnlyPendingRequest(e.target.checked)}
+                  className="h-4 w-4"
+                />
+                Con solicitud pendiente
               </label>
               <input
                 value={query}
@@ -698,7 +868,7 @@ export function AdminPage({
                 {filtered.length === 0 && (
                   <tr>
                     <td colSpan={5} className="py-4 text-sm text-stone-500 max-sm:block">
-                      {venueFilter && !needle
+                      {venueFilter && !needle && !hasMoreFilters
                         ? 'No hay inscripciones de esa ofrenda.'
                         : 'No hay inscripciones que coincidan.'}
                     </td>

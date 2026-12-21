@@ -12,8 +12,8 @@ Cosas que hace ahora la web, además de inscribir:
 - **Tocar una plaza ocupada** en el plano muestra el nombre flotante, también en el móvil, sin llevar al final de la página; si se pulsa, abre esa lista con esa persona resaltada.
 - **Imprimir plano** está en la pantalla principal del plano (también para falleros) y descarta los bloques guardados de la configuración anterior que ya no existen en la edición en curso; si no queda ninguno, imprime los de la ofrenda activa.
 - **Después de confirmar**, si la cuenta no tiene inscripción en la otra ofrenda, el resguardo ofrece un botón para apuntarse a Burjassot o Valencia.
-- **Filtro por ofrenda en la comisión**: en Inscripciones filtra la tabla y el CSV; en Solicitudes deja ver solo las de Valencia o Burjassot; en Auditoría filtra los movimientos, se guarda en la dirección y se aplica al CSV.
-- **Resumen de plazas**: pestaña Resumen con ocupadas, libres y total por ofrenda y bloque. Las bloqueadas, retenidas y apartadas no cuentan como libres.
+- **Filtros de la comisión**: en Inscripciones filtra la tabla y el CSV por ofrenda, bloque, estado, sin correo y con solicitud pendiente; en Solicitudes deja ver solo las de Valencia o Burjassot; en Auditoría filtra los movimientos, se guarda en la dirección y se aplica al CSV.
+- **Resumen de plazas**: pestaña Resumen con ocupadas, libres y total por ofrenda y bloque. Las bloqueadas, retenidas y apartadas no cuentan como libres. Al pulsar una ofrenda, un bloque o un aviso (anuladas, sin correo o con solicitud pendiente) se abre Inscripciones ya filtrada.
 
 **Stack:** React + TypeScript + Vite + Tailwind en el navegador, **Supabase** (Postgres, Auth, RLS, Realtime) como única base de datos y **GitHub Pages** para publicar. Sin servidores propios y sin servicios de pago.
 
@@ -156,7 +156,7 @@ Con el fichero en su sitio: `node scripts/configurar-acceso.mjs` enseña lo que 
 1. **Correo de contacto de la privacidad.** Está en `CORREO_CONTACTO`, al principio de `src/legal/Privacidad.tsx` (`j.ormaechea@gmail.com`). Si la comisión usa otro buzón, se cambia esa línea y se despliega.
 2. **SMTP y confirmación de correo** (los pasos concretos están en el apartado 3). Antes de abrir, porque cambia el alta (deja de devolver sesión al momento) y hay que volver a pasar el flujo real: `secrets/smtp.json`, `npm run acceso:config` y la variable `VITE_RECUPERACION_CORREO=si` para que reaparezca el enlace de recuperación.
 3. **Captcha (Turnstile).** El widget ya está en el acceso, apagado mientras no exista la variable del repositorio `VITE_TURNSTILE_SITE_KEY`; `.github/workflows/deploy.yml` ya la pasa al `npm run build`. El orden importa: 1) crear el widget en Cloudflare (clave pública y clave secreta), 2) añadir `VITE_TURNSTILE_SITE_KEY` con la clave pública y **desplegar**, 3) activar Turnstile en Supabase (Authentication → Attack Protection) con la clave secreta. Al revés, todas las entradas y altas fallan, incluida la propia.
-4. **Copias de seguridad.** No bloquea la apertura (hoy hay 0 inscripciones), pero sí debe estar antes de acumular datos reales: faltan los secretos `SUPABASE_DB_URL` y `BACKUP_AGE_PUBLIC_KEY`. El workflow `backup.yml` ya se ejecuta cada noche, pero mientras falte `SUPABASE_DB_URL` termina sin hacer la copia; hasta tener los dos secretos no hay artifacts de copia.
+4. **Copias de seguridad.** Configuradas: el workflow `backup.yml` se ejecuta cada noche y guarda el dump cifrado 90 días. Usa el usuario de solo lectura `backup_lectura` en `SUPABASE_DB_URL` y la clave pública en `BACKUP_AGE_PUBLIC_KEY`; la clave privada está en `secrets/backup-age-key.txt` (ignorado por git), así que guárdala fuera del repositorio y no la pierdas: sin ella no se pueden abrir las copias.
 
 Antes de dar el paso, repetir `npm run auditoria:lectura` y la prueba del flujo real, y comprobar que el latido diario se ha ejecutado solo (`gh run list --event=schedule`).
 
@@ -199,9 +199,15 @@ En local: `node --env-file=.env scripts/vigilancia.mjs` (o `npm run vigilancia` 
 
 `.github/workflows/latido.yml` hace cada madrugada una consulta de solo lectura a la base con la clave pública (las variables `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`, sin secretos nuevos): llama a `public.latido()`, que devuelve la hora del servidor y no expone ningún dato (la clave pública no tiene permiso para leer tablas, a propósito). No comprueba nada de la app: su único fin es que el plan gratuito de Supabase no pause el proyecto tras siete días sin actividad.
 
-`.github/workflows/backup.yml` se ejecuta cada noche a las 03:17 UTC (y también se puede lanzar a mano) para hacer un `pg_dump` cifrado con `age` y un latido contra la base (el plan gratuito de Supabase pausa los proyectos tras siete días de inactividad). Mientras falte `SUPABASE_DB_URL`, el workflow termina en verde pero **se salta la copia** y deja un aviso; si existe la URL y falta `BACKUP_AGE_PUBLIC_KEY`, falla. Hasta tener los dos secretos no se sube ningún artifact y no hay copias automáticas.
+`.github/workflows/backup.yml` se ejecuta cada noche a las 03:17 UTC (y también se puede lanzar a mano) para hacer un `pg_dump` cifrado con `age` y un latido contra la base (el plan gratuito de Supabase pausa los proyectos tras siete días de inactividad). Mientras falte `SUPABASE_DB_URL`, el workflow termina en verde pero **se salta la copia** y deja un aviso; si existe la URL y falta `BACKUP_AGE_PUBLIC_KEY`, falla. La conexión usa el usuario de solo lectura `backup_lectura` por el pooler de sesión; `pg_dump` necesita `bypassrls` para leer todas las tablas.
 
 ```bash
-age-keygen -o clave.txt          # guarda la clave privada fuera del repositorio
-grep 'public key' clave.txt      # ese valor va en BACKUP_AGE_PUBLIC_KEY
+age-keygen -pq=false -o clave.txt   # X25519: compatible con el age de Ubuntu que instala el workflow
+grep 'public key' clave.txt         # ese valor va en BACKUP_AGE_PUBLIC_KEY
+```
+
+Para abrir una copia descargada de GitHub (artifact `copia-ofrenda`):
+
+```bash
+age -d -i secrets/backup-age-key.txt ofrenda-AAAA-MM-DD.sql.age > copia.sql
 ```
