@@ -64,8 +64,31 @@ const LOCAL_VALENCIA = new Intl.DateTimeFormat('sv-SE', {
   day: '2-digit',
   hour: '2-digit',
   minute: '2-digit',
-  hour12: false,
+  hourCycle: 'h23',
 })
 
 export const valorLocalDeValencia = (fecha: Date | string) =>
   LOCAL_VALENCIA.format(new Date(fecha)).replace(' ', 'T')
+
+function marcaLocal(valor: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(valor)
+  if (!m) return null
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] ?? 0))
+}
+
+/**
+ * El instante UTC de un valor datetime-local leído en la hora de Valencia.
+ * El navegador puede estar en otra zona: no se usa `new Date(valor)` a secas.
+ */
+export const instanteDeValencia = (valorLocal: string): Date | null => {
+  const objetivo = marcaLocal(valorLocal)
+  if (objetivo === null) return null
+  let ts = objetivo
+  // En el cambio de hora el desfase puede variar; dos pasadas lo estabilizan.
+  for (let i = 0; i < 2; i += 1) {
+    const visto = marcaLocal(valorLocalDeValencia(new Date(ts)))
+    if (visto === null) return null
+    ts += objetivo - visto
+  }
+  return new Date(ts)
+}

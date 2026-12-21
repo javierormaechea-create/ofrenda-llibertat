@@ -179,9 +179,11 @@ export function Manual({ onClose }: { onClose: () => void }) {
               hay que mover, una baja.
             </li>
             <li>
-              Dentro del plazo que marca la comisión, puedes <strong>cambiar una persona a otra
-              plaza libre</strong> de la misma ofrenda, <strong>quitar a alguien</strong> de tu
-              inscripción o <strong>anularla entera</strong>. Todo queda en la auditoría.
+              Dentro del plazo que marca la comisión (o mientras la edición siga abierta si no
+              hay plazo), puedes <strong>cambiar una persona a otra plaza libre</strong> de la
+              misma ofrenda, <strong>quitar a alguien</strong> de tu inscripción o{' '}
+              <strong>anularla entera</strong>. Si la edición exige una sola zona, el cambio no
+              puede mezclar bloques. Todo queda en la auditoría.
             </li>
             <li>
               Cuando se acaba el plazo, esas acciones propias se cierran y solo la comisión puede

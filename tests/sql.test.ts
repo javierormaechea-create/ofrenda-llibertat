@@ -1217,6 +1217,18 @@ describe('cada cuenta quita solo lo suyo', () => {
       [mineId],
     )
     expect(left.rows[0].n).toBe(1)
+
+    const audit = await db.query<{
+      before: { seat: string; inscription: string }
+      after: { left: number }
+    }>(
+      `select before_json as before, after_json as after from public.audit_log
+        where action = 'participant.remove_self' and entity_id = $1
+        order by id desc limit 1`,
+      [person.id],
+    )
+    expect(audit.rows[0].before).toMatchObject({ seat: person.seat_id, inscription: mineId })
+    expect(audit.rows[0].after.left).toBe(1)
   })
 
   it('al quitar a la última persona la inscripción queda anulada', async () => {
@@ -2209,6 +2221,57 @@ describe('autoservicio de cambios y anulación con plazo', () => {
     expect(auditAnular.rows[0].n).toBe(1)
 
     await db.query('update public.edition set change_deadline = null where id = $1', [edition])
+  })
+
+  it('no deja mezclar bloques al cambiar de plaza si la edición exige una sola zona', async () => {
+    const F = '66666666-6666-4666-8666-666666666666'
+    await db.exec(`
+      insert into auth.users (id, email, raw_user_meta_data)
+      values ('${F}', 'fran@falla.test', '{"full_name":"Fran"}'::jsonb)
+      on conflict (id) do nothing;
+    `)
+    await as(F)
+    const libres = await libresValencia(2)
+    expect(libres).toHaveLength(2)
+    await hold(libres)
+    const res = await confirm(libres, crypto.randomUUID(), people(libres, 'Fran'))
+    const inscripcion = res.rows[0].inscription_id
+    const persona = (
+      await db.query<{ id: string }>(
+        'select id from public.participant where inscription_id = $1 order by id limit 1',
+        [inscripcion],
+      )
+    ).rows[0].id
+    const otroBloque = (
+      await db.query<{ id: string }>(
+        `select s.id from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+           join public.venue v on v.id = z.venue_id
+          where z.slug = 'ninas' and v.slug = 'valencia' and not s.blocked
+            and s.reserved_for is null
+            and not exists (select 1 from public.participant p where p.seat_id = s.id)
+          order by r.sort_order, s.position limit 1`,
+      )
+    ).rows[0].id
+
+    await as(A)
+    await db.query('update public.edition set same_zone_rule = true where id = $1', [edition])
+    await as(F)
+    await expectCode(
+      () =>
+        db.query('select public.change_my_seat($1::uuid, $2::uuid)', [persona, otroBloque]),
+      'cross_zone',
+    )
+
+    await as(A)
+    await db.query('update public.edition set same_zone_rule = false where id = $1', [edition])
+    await as(F)
+    await db.query('select public.change_my_seat($1::uuid, $2::uuid)', [persona, otroBloque])
+    const nueva = await db.query('select 1 from public.participant where seat_id = $1', [
+      otroBloque,
+    ])
+    expect(nueva.rows).toHaveLength(1)
   })
 })
 

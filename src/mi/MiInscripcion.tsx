@@ -7,24 +7,12 @@ import {
   horaDeValencia,
 } from '../lib/diaValencia'
 import type { MyChangeRequest, MyInscription, Plan } from '../lib/types'
+import { zonasDePersonas } from '../lib/zonas'
 import { freeSeat } from '../plano/SeatMap'
 import { BolsaLiberadas } from './BolsaLiberadas'
 
 const plazoAbierto = (inscription: MyInscription) =>
   !inscription.changeDeadline || Date.now() <= Date.parse(inscription.changeDeadline)
-
-// La zona guardada en la inscripción es la del momento de confirmar. Si alguien
-// cambia de bloque, la cabecera debe leer las plazas actuales de sus personas.
-function zonasActuales(inscription: MyInscription): string[] {
-  const zonas = inscription.people
-    .map((person) => {
-      const partes = person.seatLabel.split(' · ')
-      return partes.length >= 3 ? partes[0].trim() : ''
-    })
-    .filter(Boolean)
-  const unicas = [...new Set(zonas)]
-  return unicas.length > 0 ? unicas : inscription.zoneName ? [inscription.zoneName] : []
-}
 
 function textoDePlazo(inscription: MyInscription) {
   if (!inscription.changeDeadline) {
@@ -279,7 +267,7 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
 
       {inscriptions.map((inscription) => {
         const abierto = plazoAbierto(inscription)
-        const zonas = zonasActuales(inscription)
+        const zonas = zonasDePersonas(inscription.people, inscription.zoneName)
         return (
           <div
             key={inscription.id}

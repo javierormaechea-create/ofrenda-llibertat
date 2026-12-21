@@ -290,8 +290,51 @@ it('fija y quita el plazo de cambios y anulaciones', async () => {
 
   await waitFor(() => expect(adminSetChangeDeadline).toHaveBeenCalledTimes(1))
   const fecha = adminSetChangeDeadline.mock.calls[0][0] as string
-  expect(Number.isNaN(Date.parse(fecha))).toBe(false)
-  expect(fecha).toMatch(/^2027-03-20T/)
+  // 23:59 en Valencia (horario de invierno) son las 22:59 UTC.
+  expect(fecha).toBe('2027-03-20T22:59:00.000Z')
+})
+
+it('filtra por el bloque actual de las personas tras cambiar de bloque', async () => {
+  const cambiada: AdminInscription = {
+    ...inscripcionesMock[0],
+    zoneName: 'Familias',
+    people: [
+      {
+        ...inscripcionesMock[0].people[0],
+        seatId: 'plaza-valencia-carros-2-1',
+        seatLabel: 'Carros · Fila 2 · plaza 1',
+      },
+    ],
+  }
+  const resumen = [
+    {
+      venueName: 'Valencia',
+      venueSlug: 'valencia',
+      zoneName: 'Familias',
+      zoneSlug: 'familias',
+      total: 80,
+      occupied: 0,
+      free: 80,
+    },
+    {
+      venueName: 'Valencia',
+      venueSlug: 'valencia',
+      zoneName: 'Carros',
+      zoneSlug: 'carros',
+      total: 60,
+      occupied: 1,
+      free: 59,
+    },
+  ]
+  pintar(plan, solicitudes, [cambiada], { adminSeatSummary: async () => resumen })
+  fireEvent.click(screen.getByRole('button', { name: 'Inscripciones' }))
+  await screen.findByText('LLI-2027-0001')
+
+  fireEvent.change(screen.getByLabelText('Bloque'), { target: { value: 'familias' } })
+  expect(screen.queryByText('LLI-2027-0001')).toBeNull()
+
+  fireEvent.change(screen.getByLabelText('Bloque'), { target: { value: 'carros' } })
+  expect(screen.getByText('LLI-2027-0001')).toBeTruthy()
 })
 
 it('filtra las solicitudes por ofrenda', async () => {

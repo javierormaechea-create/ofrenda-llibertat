@@ -6,9 +6,11 @@ import {
   fechaLargaDeValencia,
   horaCortaDeValencia,
   horaDeValencia,
+  instanteDeValencia,
   valorLocalDeValencia,
 } from '../lib/diaValencia'
 import { ofrendasDelPlan, slugDeOfrenda } from '../lib/ofrendas'
+import { zonaDePersona, zonasDePersonas } from '../lib/zonas'
 import type {
   AdminInscription,
   AdminPerson,
@@ -73,6 +75,7 @@ export function AdminPage({
   const [deadlineInput, setDeadlineInput] = useState(() =>
     plan.edition.changeDeadline ? valorLocalDeValencia(plan.edition.changeDeadline) : '',
   )
+  const deadlineFecha = deadlineInput ? instanteDeValencia(deadlineInput) : null
   const [dialog, setDialog] = useState<{
     mode: PersonDialogMode
     person: AdminPerson
@@ -204,9 +207,13 @@ export function AdminPage({
   const filtered = inscriptions.filter((inscription) => {
     const venue = slugDeOfrenda(inscription)
     if (venueFilter && venue !== venueFilter) return false
+    const zonas = zonasDePersonas(inscription.people, inscription.zoneName)
     if (zoneFilter) {
       const zoneName = zoneNamesBySlug.get(`${venue}:${zoneFilter}`)
-      if (!zoneName || inscription.zoneName.trim().toLowerCase() !== zoneName.trim().toLowerCase()) {
+      if (
+        !zoneName ||
+        !zonas.some((zona) => zona.trim().toLowerCase() === zoneName.trim().toLowerCase())
+      ) {
         return false
       }
     }
@@ -218,7 +225,7 @@ export function AdminPage({
       inscription.code.toLowerCase().includes(needle) ||
       inscription.userEmail.toLowerCase().includes(needle) ||
       inscription.userName.toLowerCase().includes(needle) ||
-      inscription.zoneName.toLowerCase().includes(needle) ||
+      zonas.some((zona) => zona.toLowerCase().includes(needle)) ||
       (inscription.venueName ?? '').toLowerCase().includes(needle) ||
       inscription.people.some((person) => person.name.toLowerCase().includes(needle))
     )
@@ -255,7 +262,7 @@ export function AdminPage({
           inscription.venueName ?? plan.venue?.name ?? '',
           `${person.name}${person.isFallero === false ? ' *' : ''}`,
           person.seatLabel,
-          inscription.zoneName,
+          zonaDePersona(person, inscription.zoneName),
           inscription.userName,
           inscription.userEmail,
           inscription.status === 'confirmed' ? 'confirmada' : 'anulada',
@@ -634,12 +641,11 @@ export function AdminPage({
               </label>
               <button
                 type="button"
-                disabled={busy || !deadlineInput}
-                onClick={() =>
-                  void run(() =>
-                    backend.adminSetChangeDeadline(new Date(deadlineInput).toISOString()),
-                  )
-                }
+                disabled={busy || !deadlineFecha}
+                onClick={() => {
+                  if (!deadlineFecha) return
+                  void run(() => backend.adminSetChangeDeadline(deadlineFecha.toISOString()))
+                }}
                 className="rounded-lg bg-[#8a1c2b] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
               >
                 Guardar plazo
