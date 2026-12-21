@@ -371,7 +371,7 @@ export function SeatMap({
   )
 }
 
-function Legend({ oscuro = false }: { oscuro?: boolean }) {
+function Legend({ oscuro }: { oscuro: boolean }) {
   const items: Array<[SeatState | 'blocked', string]> = [
     ['free', 'Libre'],
     ['taken', 'Ocupada'],

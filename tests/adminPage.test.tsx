@@ -162,9 +162,13 @@ const resumenMock = [
   },
 ]
 
-function pintar(planParaPintar: Plan = plan, solicitudesParaPintar: AdminRequest[] = solicitudes) {
+function pintar(
+  planParaPintar: Plan = plan,
+  solicitudesParaPintar: AdminRequest[] = solicitudes,
+  inscripcionesParaPintar = inscripcionesMock,
+) {
   const backend = {
-    adminListInscriptions: async () => inscripcionesMock,
+    adminListInscriptions: async () => inscripcionesParaPintar,
     adminListUsers: async () => [],
     adminListRequests: async () => solicitudesParaPintar,
     adminSeatSummary: async () => resumenMock,
@@ -251,6 +255,17 @@ it('filtra las inscripciones y el CSV por ofrenda', async () => {
   expect(csv).toContain('confirmada')
   expect(csv).not.toContain('confirmed')
   expect(nombreCsv).toBe('ofrenda-2027-por-plazas-burjassot.csv')
+})
+
+it('avisa cuando no hay inscripciones de la ofrenda filtrada', async () => {
+  pintar(plan, solicitudes, [inscripcionesMock[0]])
+  fireEvent.click(screen.getByRole('button', { name: 'Inscripciones' }))
+  await screen.findByText('LLI-2027-0001')
+
+  // La única inscripción es de Valencia: al filtrar por Burjassot no queda ninguna.
+  fireEvent.change(screen.getByLabelText('Ofrenda'), { target: { value: 'burjassot' } })
+  expect(screen.getByText('No hay inscripciones de esa ofrenda.')).toBeTruthy()
+  expect(screen.queryByText('LLI-2027-0001')).toBeNull()
 })
 
 it('filtra las solicitudes por ofrenda', async () => {

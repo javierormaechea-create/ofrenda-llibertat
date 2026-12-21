@@ -518,6 +518,8 @@ export function AdminPage({
           </p>
 
           <div className="overflow-x-auto">
+            {/* En móvil cada fila es una tarjeta: código y estado arriba,
+                cuenta y anular debajo, y las personas a lo ancho. */}
             <table className="w-full text-sm max-sm:block">
               <thead className="max-sm:hidden">
                 <tr className="text-left text-xs uppercase tracking-wide text-stone-500">
@@ -532,15 +534,15 @@ export function AdminPage({
                 {filtered.map((inscription) => (
                   <tr
                     key={inscription.id}
-                    className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-start max-sm:gap-x-3 max-sm:gap-y-1 max-sm:py-3"
+                    className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-1 max-sm:py-3"
                   >
-                    <td className="py-2 pr-3 align-top max-sm:col-start-1 max-sm:row-start-1 max-sm:p-0 max-sm:pr-2">
+                    <td className="align-top sm:py-2 sm:pr-3 max-sm:order-1">
                       <div className="font-mono text-xs text-stone-800">{inscription.code}</div>
                       {inscription.venueName && (
                         <div className="text-xs text-stone-500">{inscription.venueName}</div>
                       )}
                     </td>
-                    <td className="py-2 pr-3 align-top text-stone-700 max-sm:col-start-1 max-sm:row-start-2 max-sm:p-0 max-sm:pr-2">
+                    <td className="align-top text-stone-700 sm:py-2 sm:pr-3 max-sm:order-3">
                       <div>{inscription.userName || 'Sin titular'}</div>
                       {inscription.assisted ? (
                         <div className="text-xs font-medium text-amber-800">
@@ -550,7 +552,7 @@ export function AdminPage({
                         <div className="text-xs text-stone-500">{inscription.userEmail}</div>
                       )}
                     </td>
-                    <td className="py-2 pr-3 align-top text-stone-700 max-sm:col-span-2 max-sm:col-start-1 max-sm:row-start-3 max-sm:p-0 max-sm:pt-1">
+                    <td className="align-top text-stone-700 sm:py-2 sm:pr-3 max-sm:order-5 max-sm:col-span-2">
                       {inscription.people.length === 0 && (
                         <div className="text-xs text-stone-400">Sin personas</div>
                       )}
@@ -602,7 +604,7 @@ export function AdminPage({
                         </div>
                       ))}
                     </td>
-                    <td className="py-2 pr-3 align-top max-sm:col-start-2 max-sm:row-start-1 max-sm:p-0 max-sm:pr-0 max-sm:text-right">
+                    <td className="align-top sm:py-2 sm:pr-3 max-sm:order-2 max-sm:text-right">
                       <span
                         className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                           inscription.status === 'confirmed'
@@ -613,7 +615,7 @@ export function AdminPage({
                         {inscription.status === 'confirmed' ? 'confirmada' : 'anulada'}
                       </span>
                     </td>
-                    <td className="py-2 align-top text-right max-sm:col-start-2 max-sm:row-start-2 max-sm:p-0">
+                    <td className="align-top text-right sm:py-2 max-sm:order-4">
                       {inscription.status === 'confirmed' && (
                         <button
                           type="button"

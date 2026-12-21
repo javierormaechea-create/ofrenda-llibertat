@@ -528,56 +528,56 @@ export function PlanPage({
         />
       </section>
 
-      {/* En ordenador el aviso va en la columna lateral, sin tapar el plano.
-          En el móvil sigue pegado abajo para no perderlo al hacer scroll. */}
-      <div className="contents lg:sticky lg:top-14 lg:flex lg:flex-col lg:gap-4 lg:self-start">
+      {/* En ordenador el aviso va dentro de la columna lateral, sin tapar el plano.
+          En el móvil queda fijo abajo para no perderlo al hacer scroll. */}
+      <aside
+        ref={panelRef}
+        className="space-y-4 scroll-mt-4 lg:sticky lg:top-14 lg:self-start"
+      >
         {detail && (
-          <div className="pointer-events-none sticky bottom-24 z-30 -mt-2 flex justify-center px-1 lg:static lg:z-auto lg:mt-0 lg:block lg:px-0">
-            <div
-              role="status"
-              className="pointer-events-auto w-full max-w-md rounded-xl border border-stone-300 bg-white p-3 text-sm shadow-xl lg:max-w-none"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="font-semibold text-stone-900">
-                    {detail.name ??
-                      (detail.blocked
-                        ? 'Plaza bloqueada'
-                        : detail.reservedFor
-                          ? `Apartada para ${detail.reservedFor}`
-                          : 'Plaza retenida')}
-                    {detail.name && detail.isFallero === false && ' *'}
-                  </p>
-                  <p className="text-stone-600">
-                    {detail.zoneName} · {detail.rowLabel} · plaza {detail.position}
-                  </p>
-                  {detail.blocked && detail.blockReason && (
-                    <p className="mt-1 text-stone-500">Motivo: {detail.blockReason}</p>
-                  )}
-                  {detail.participantId && detail.name && (
-                    <button
-                      type="button"
-                      onClick={() => verEnLista(detail)}
-                      className="mt-2 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
-                    >
-                      Ver en Quién está apuntado
-                    </button>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDetail(null)}
-                  className="text-stone-400 hover:text-stone-700"
-                  aria-label="Cerrar detalle"
-                >
-                  ✕
-                </button>
+          <div
+            role="status"
+            className="fixed inset-x-4 bottom-24 z-30 mx-auto max-w-md rounded-xl border border-stone-300 bg-white p-3 text-sm shadow-xl lg:static lg:max-w-none"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-semibold text-stone-900">
+                  {detail.name ??
+                    (detail.blocked
+                      ? 'Plaza bloqueada'
+                      : detail.reservedFor
+                        ? `Apartada para ${detail.reservedFor}`
+                        : 'Plaza retenida')}
+                  {detail.name && detail.isFallero === false && ' *'}
+                </p>
+                <p className="text-stone-600">
+                  {detail.zoneName} · {detail.rowLabel} · plaza {detail.position}
+                </p>
+                {detail.blocked && detail.blockReason && (
+                  <p className="mt-1 text-stone-500">Motivo: {detail.blockReason}</p>
+                )}
+                {detail.participantId && detail.name && (
+                  <button
+                    type="button"
+                    onClick={() => verEnLista(detail)}
+                    className="mt-2 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                  >
+                    Ver en Quién está apuntado
+                  </button>
+                )}
               </div>
+              <button
+                type="button"
+                onClick={() => setDetail(null)}
+                className="text-stone-400 hover:text-stone-700"
+                aria-label="Cerrar detalle"
+              >
+                ✕
+              </button>
             </div>
           </div>
         )}
 
-        <aside ref={panelRef} className="space-y-4 scroll-mt-4">
         <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold text-stone-900">
@@ -876,8 +876,7 @@ export function PlanPage({
             )}
           </details>
         )}
-        </aside>
-      </div>
+      </aside>
 
       {modal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4">

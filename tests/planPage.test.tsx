@@ -502,7 +502,7 @@ describe('Plano', () => {
     )
     const aviso = screen.getByRole('status')
     expect(aviso.closest('section')).toBeNull()
-    expect(aviso.parentElement?.parentElement?.querySelector('aside')).toBeTruthy()
+    expect(aviso.closest('aside')).toBeTruthy()
   })
 
   it('aclara la leyenda del plano en el tema oscuro de Burjassot', () => {
