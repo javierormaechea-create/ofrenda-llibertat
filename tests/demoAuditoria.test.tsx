@@ -125,6 +125,51 @@ describe('la auditoría en modo demostración', () => {
     expect(conGuion.length).toBeLessThan(total.length)
   })
 
+  it('separa la auditoría por ofrenda y resume las plazas de las dos', async () => {
+    const bea: Person = {
+      seatId: 'plaza-burjassot-carros-1-1',
+      firstName: 'Bea',
+      lastName1: 'Sanz',
+      lastName2: '',
+      isHolder: true,
+    }
+    await inscribirDesdeLaComision()
+    await demoBackend.adminCreateAssisted([bea.seatId], [bea], 'clave-burjassot')
+
+    const valencia = await demoBackend.adminListAudit({ ofrenda: 'valencia' })
+    const burjassot = await demoBackend.adminListAudit({ ofrenda: 'burjassot' })
+
+    expect(burjassot.map((entrada) => entrada.action)).toEqual(['inscription.create_assisted'])
+    expect(JSON.stringify(burjassot[0].after)).toContain(bea.seatId)
+    expect(valencia.some((entrada) => entrada.action === 'inscription.create_assisted')).toBe(true)
+    expect(JSON.stringify(valencia)).not.toContain(bea.seatId)
+
+    const resumen = await demoBackend.adminSeatSummary()
+    expect(resumen.filter((row) => row.venueSlug === 'valencia')).toHaveLength(7)
+    expect(resumen.filter((row) => row.venueSlug === 'burjassot')).toHaveLength(7)
+    expect(
+      resumen.find((row) => row.venueSlug === 'burjassot' && row.zoneSlug === 'carros'),
+    ).toMatchObject({ total: 60, occupied: 1, free: 59 })
+    expect(
+      resumen.find((row) => row.venueSlug === 'valencia' && row.zoneSlug === 'familias'),
+    ).toMatchObject({ total: 80, occupied: 2, free: 78 })
+
+    // Bloqueadas, retenidas y apartadas no cuentan como libres.
+    await demoBackend.adminBlockSeat('plaza-burjassot-carros-1-2', true, 'Prueba')
+    const bloqueada = await demoBackend.adminSeatSummary()
+    expect(
+      bloqueada.find((row) => row.venueSlug === 'burjassot' && row.zoneSlug === 'carros'),
+    ).toMatchObject({ total: 60, occupied: 1, free: 58 })
+    await demoBackend.adminBlockSeat('plaza-burjassot-carros-1-2', false, '')
+
+    await demoBackend.adminReserveRow('fila-burjassot-carros-2', 'Familia de honor')
+    const apartada = await demoBackend.adminSeatSummary()
+    expect(
+      apartada.find((row) => row.venueSlug === 'burjassot' && row.zoneSlug === 'carros'),
+    ).toMatchObject({ total: 60, occupied: 1, free: 53 })
+    await demoBackend.adminReserveRow('fila-burjassot-carros-2', null)
+  })
+
   it('no deja mirar la auditoría a quien no es de la comisión', async () => {
     await demoBackend.signIn('fallera@falla.test', 'secreta')
 

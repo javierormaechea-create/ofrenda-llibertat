@@ -11,6 +11,7 @@ import type {
   Plan,
   PurgeReport,
   ReleasedSeat,
+  VenueSeatSummary,
 } from './types'
 
 export class BackendError extends Error {
@@ -186,8 +187,10 @@ export type Backend = {
   /** Borra la cuenta y sus datos; no puede ser la propia ni la última administradora. */
   adminDeleteUser: (userId: string) => Promise<void>
   adminListRequests: () => Promise<AdminRequest[]>
-  /** Quién movió, liberó o anuló qué, filtrado por persona y fechas. Solo comisión. */
+  /** Quién movió, liberó o anuló qué, filtrado por persona, ofrenda y fechas. Solo comisión. */
   adminListAudit: (filtros?: AuditFiltros) => Promise<AuditEntry[]>
+  /** Plazas ocupadas y libres por ofrenda y bloque de la edición abierta. Solo comisión. */
+  adminSeatSummary: () => Promise<VenueSeatSummary[]>
   adminResolveRequest: (requestId: string, status: 'done' | 'rejected') => Promise<void>
   adminPurge: (apply: boolean) => Promise<PurgeReport[]>
 }

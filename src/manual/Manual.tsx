@@ -248,6 +248,20 @@ export function Manual({ onClose }: { onClose: () => void }) {
             a anulada. Para deshacer una inscripción entera, usa <strong>Anular</strong>.
           </p>
 
+          <h3 className="mt-4 font-semibold text-stone-900">Resumen y filtros por ofrenda</h3>
+          <ul className="mt-1 list-disc space-y-1.5 pl-5">
+            <li>
+              <strong>Resumen</strong>: la pestaña <strong>Resumen</strong> enseña las plazas
+              ocupadas, libres y el total por ofrenda y bloque. Las bloqueadas, retenidas o
+              apartadas no cuentan como libres.
+            </li>
+            <li>
+              <strong>Filtro por ofrenda</strong>: en <strong>Inscripciones</strong> filtra la
+              tabla y el <strong>Exportar CSV</strong>. En <strong>Auditoría</strong> filtra los
+              movimientos, se guarda en la dirección de la página y se aplica al exportar el CSV.
+            </li>
+          </ul>
+
           <h3 className="mt-4 font-semibold text-stone-900">La Ofrenda del año que viene</h3>
           <p className="mt-1">
             Arriba en el panel, <strong>Preparar edición siguiente</strong> cierra la de este
@@ -262,7 +276,8 @@ export function Manual({ onClose }: { onClose: () => void }) {
           <ul className="mt-1 list-disc space-y-1.5 pl-5">
             <li>
               <strong>Solicitudes</strong>: lo que piden los falleros; se marca resuelta o
-              rechazada y ellos lo ven al momento.
+              rechazada y ellos lo ven al momento. El selector <strong>Ofrenda</strong> deja ver
+              solo las de Valencia o solo las de Burjassot.
             </li>
             <li>
               <strong>Cuentas</strong>: se puede hacer administrador a otro miembro, desactivar

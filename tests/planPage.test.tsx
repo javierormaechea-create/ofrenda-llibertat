@@ -87,10 +87,10 @@ function estado(overrides: Partial<Backend> = {}): AuthState {
   }
 }
 
-function pintar(value: AuthState = estado()) {
+function pintar(value: AuthState = estado(), customPlan: Plan = plan) {
   render(
     <AuthContext.Provider value={value}>
-      <PlanPage plan={plan} onRefresh={async () => {}} />
+      <PlanPage plan={customPlan} onRefresh={async () => {}} />
     </AuthContext.Provider>,
   )
 }
@@ -113,6 +113,23 @@ describe('Plano', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Familias/ }))
     expect(screen.getByRole('button', { name: 'Familias, Fila 1, plaza 1, libre' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Infantil, Fila 1/ })).toBeNull()
+  })
+
+  it('aclara junto al contador las filas que son solo de la comisión', () => {
+    const conMujeres: Plan = {
+      ...plan,
+      zones: [
+        ...plan.zones,
+        { ...zone('mujeres', 'Mujeres'), adminOnlyLastRows: 2 },
+      ],
+    }
+    pintar(estado(), conMujeres)
+
+    const mujeres = screen.getByRole('button', { name: /^Mujeres/ })
+    expect(within(mujeres).getByText('Últimas 2 filas: solo comisión')).toBeTruthy()
+
+    const infantil = screen.getByRole('button', { name: /^Infantil6 libres/ })
+    expect(within(infantil).queryByText(/solo comisión/)).toBeNull()
   })
 
   it('bloquea el plano cuando ya se están rellenando los datos', async () => {
@@ -361,7 +378,7 @@ describe('Plano', () => {
     expect(aviso.textContent).toContain('José Pérez')
   })
 
-  it('al tocar una plaza ocupada muestra su nombre sin abrir la lista', () => {
+  it('al tocar una plaza ocupada deja un solo aviso y abre la lista desde su botón', () => {
     const conDos: Plan = {
       ...plan,
       zones: [
@@ -396,10 +413,23 @@ describe('Plano', () => {
       screen.getByRole('button', { name: 'Infantil, Fila 2, plaza 1, ocupada por José Pérez' }),
     )
 
-    // La lista no se despliega: el nombre sale flotando sobre la butaca.
+    // La lista no se despliega y solo hay un aviso: sin globo duplicado sobre la butaca.
     expect(lista?.open).toBe(false)
     expect(screen.getByRole('status').textContent).toContain('José Pérez')
-    expect(document.querySelector('[data-tooltip="true"]')?.textContent).toBe('José Pérez')
+    expect(document.querySelector('[data-tooltip="true"]')).toBeNull()
+
+    // El botón del aviso abre la lista, limpia el filtro y marca a la persona.
+    const buscar = screen.getByLabelText('Buscar en quién está apuntado') as HTMLInputElement
+    fireEvent.change(buscar, { target: { value: 'Patry' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ver en Quién está apuntado' }))
+    expect(lista?.open).toBe(true)
+    expect(buscar.value).toBe('')
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(
+      screen
+        .getByRole('button', { name: 'Ver en el plano José Pérez, Infantil Fila 2 plaza 1' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true')
   })
 
   it('marca con asterisco a quien no es fallero también en el detalle flotante', () => {
@@ -435,7 +465,55 @@ describe('Plano', () => {
       screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, ocupada por Elena Ruiz *' }),
     )
     expect(screen.getByRole('status').textContent).toContain('Elena Ruiz *')
-    expect(document.querySelector('[data-tooltip="true"]')?.textContent).toBe('Elena Ruiz *')
+    expect(document.querySelector('[data-tooltip="true"]')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Ver en Quién está apuntado' })).toBeTruthy()
+  })
+
+  it('deja el aviso de plaza ocupada en la columna lateral y no dentro del plano', () => {
+    const conOcupada: Plan = {
+      ...plan,
+      zones: [
+        {
+          ...plan.zones[0],
+          rows: plan.zones[0].rows.map((row, index) =>
+            index === 0
+              ? {
+                  ...row,
+                  seats: row.seats.map((seat, position) =>
+                    position === 0
+                      ? { ...seat, participantId: 'p1', name: 'Patry Yosima' }
+                      : seat,
+                  ),
+                }
+              : row,
+          ),
+        },
+        plan.zones[1],
+      ],
+    }
+    render(
+      <AuthContext.Provider value={estado()}>
+        <PlanPage plan={conOcupada} onRefresh={async () => {}} />
+      </AuthContext.Provider>,
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, ocupada por Patry Yosima' }),
+    )
+    const aviso = screen.getByRole('status')
+    expect(aviso.closest('section')).toBeNull()
+    expect(aviso.parentElement?.parentElement?.querySelector('aside')).toBeTruthy()
+  })
+
+  it('aclara la leyenda del plano en el tema oscuro de Burjassot', () => {
+    pintar(estado(), {
+      ...plan,
+      venue: { id: 'v2', name: 'Burjassot', slug: 'burjassot', sortOrder: 2 },
+    })
+
+    const leyenda = screen.getByText('Libre').closest('ul') as HTMLElement
+    expect(leyenda.className).toContain('text-stone-300')
+    expect(screen.getByText('* No fallero/a').className).toContain('text-stone-400')
   })
 
   it('escribe la plaza igual en el resumen y en los datos', () => {

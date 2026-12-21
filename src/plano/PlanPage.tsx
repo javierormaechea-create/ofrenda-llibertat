@@ -134,6 +134,24 @@ export function PlanPage({
     window.setTimeout(() => mapaRef.current?.scrollIntoView?.({ block: 'start' }), 80)
   }
 
+  /** Abre «Quién está apuntado» con esa persona visible y marcada. */
+  function verEnLista(seat: PlanSeat) {
+    setDetail(null)
+    setBusca('')
+    setResaltada(seat.seatId)
+    const lista = listaRef.current
+    if (lista) lista.open = true
+    window.setTimeout(() => {
+      const fila = filaRef.current
+      if (fila) {
+        fila.scrollIntoView?.({ block: 'center' })
+        fila.focus?.({ preventScroll: true })
+      } else {
+        lista?.scrollIntoView?.({ block: 'center' })
+      }
+    }, 80)
+  }
+
   const zoneTabs = plan.zones.map((zone) => {
     const seats = zone.rows.flatMap((row) => row.seats)
     return {
@@ -143,6 +161,7 @@ export function PlanPage({
       bg: zone.colorBg,
       free: seats.filter(freeSeat).length,
       chosen: seats.filter((seat) => selected.includes(seat.seatId)).length,
+      adminOnlyRows: zone.adminOnlyLastRows ?? 0,
     }
   })
 
@@ -205,8 +224,8 @@ export function PlanPage({
       state === 'held' ||
       (state === 'reserved' && !plan.isAdmin)
     ) {
-      // Tocar una plaza ocupada enseña el nombre flotando sobre la butaca, sin
-      // arrastrar la página hasta la lista.
+      // Tocar una plaza ocupada deja un único aviso flotante con su nombre y un
+      // botón para verlo en «Quién está apuntado», sin arrastrar la página.
       setDetail(seat)
       return
     }
@@ -369,6 +388,8 @@ export function PlanPage({
     }
   }
 
+  const oscuro = plan.venue?.slug === 'burjassot'
+
   if (receipt) {
     return (
       <Receipt
@@ -402,8 +423,10 @@ export function PlanPage({
                 Ofrenda de {plan.venue.name}
               </p>
             )}
-            <h2 className="text-xl font-bold text-stone-900">{plan.edition.title}</h2>
-            <p className="text-sm text-stone-600">
+            <h2 className={`text-xl font-bold ${oscuro ? 'text-stone-50' : 'text-stone-900'}`}>
+              {plan.edition.title}
+            </h2>
+            <p className={`text-sm ${oscuro ? 'text-stone-300' : 'text-stone-600'}`}>
               {plan.zones.reduce(
                 (sum, zone) =>
                   sum +
@@ -450,7 +473,7 @@ export function PlanPage({
         />
 
         {zoneTabs.length > 1 && (
-          <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
+          <div className="mb-3 grid grid-cols-4 gap-1.5 sm:grid-cols-7 sm:gap-2">
             {zoneTabs.map((zone) => {
               const active = zone.id === zoneId
               return (
@@ -459,22 +482,35 @@ export function PlanPage({
                   type="button"
                   onClick={() => setPickedZone(zone.id)}
                   aria-pressed={active}
-                  className={`shrink-0 rounded-xl border px-3 py-2 text-left transition ${
+                  className={`min-w-0 rounded-xl border px-1.5 py-1.5 text-left leading-tight transition sm:px-3 sm:py-2 ${
                     active
                       ? 'border-stone-300 shadow-sm'
                       : 'border-stone-200 opacity-75 hover:opacity-100'
                   }`}
                   style={{ backgroundColor: active ? zone.bg : '#ffffff' }}
                 >
-                  <span className="block text-sm font-semibold" style={{ color: zone.color }}>
+                  <span
+                    className="block text-[11px] font-semibold sm:text-sm"
+                    style={{ color: zone.color }}
+                  >
                     {zone.name}
                   </span>
-                  <span className="block text-xs text-stone-600">
+                  <span className="block text-[10px] text-stone-600 sm:text-xs">
                     {zone.free} libres
                     {zone.chosen > 0
                       ? ` · ${zone.chosen} elegida${zone.chosen === 1 ? '' : 's'}`
                       : ''}
                   </span>
+                  {zone.adminOnlyRows > 0 && (
+                    <span
+                      className="mt-0.5 block text-[9px] font-medium leading-[1.15] text-stone-600 sm:text-[10px]"
+                      title={`Las ${zone.adminOnlyRows} últimas filas son solo para la comisión`}
+                    >
+                      {zone.adminOnlyRows === 1
+                        ? 'Última fila: solo comisión'
+                        : `Últimas ${zone.adminOnlyRows} filas: solo comisión`}
+                    </span>
+                  )}
                 </button>
               )
             })}
@@ -488,45 +524,60 @@ export function PlanPage({
           onSeatClick={toggle}
           interactive={step === 'select'}
           highlight={resaltada}
+          oscuro={oscuro}
         />
+      </section>
 
+      {/* En ordenador el aviso va en la columna lateral, sin tapar el plano.
+          En el móvil sigue pegado abajo para no perderlo al hacer scroll. */}
+      <div className="contents lg:sticky lg:top-14 lg:flex lg:flex-col lg:gap-4 lg:self-start">
         {detail && (
-          <div
-            role="status"
-            className="fixed inset-x-3 bottom-24 z-40 mx-auto max-w-md rounded-xl border border-stone-300 bg-white p-3 text-sm shadow-xl lg:bottom-6"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-semibold text-stone-900">
-                  {detail.name ??
-                    (detail.blocked
-                      ? 'Plaza bloqueada'
-                      : detail.reservedFor
-                        ? `Apartada para ${detail.reservedFor}`
-                        : 'Plaza retenida')}
-                  {detail.name && detail.isFallero === false && ' *'}
-                </p>
-                <p className="text-stone-600">
-                  {detail.zoneName} · {detail.rowLabel} · plaza {detail.position}
-                </p>
-                {detail.blocked && detail.blockReason && (
-                  <p className="mt-1 text-stone-500">Motivo: {detail.blockReason}</p>
-                )}
+          <div className="pointer-events-none sticky bottom-24 z-30 -mt-2 flex justify-center px-1 lg:static lg:z-auto lg:mt-0 lg:block lg:px-0">
+            <div
+              role="status"
+              className="pointer-events-auto w-full max-w-md rounded-xl border border-stone-300 bg-white p-3 text-sm shadow-xl lg:max-w-none"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-semibold text-stone-900">
+                    {detail.name ??
+                      (detail.blocked
+                        ? 'Plaza bloqueada'
+                        : detail.reservedFor
+                          ? `Apartada para ${detail.reservedFor}`
+                          : 'Plaza retenida')}
+                    {detail.name && detail.isFallero === false && ' *'}
+                  </p>
+                  <p className="text-stone-600">
+                    {detail.zoneName} · {detail.rowLabel} · plaza {detail.position}
+                  </p>
+                  {detail.blocked && detail.blockReason && (
+                    <p className="mt-1 text-stone-500">Motivo: {detail.blockReason}</p>
+                  )}
+                  {detail.participantId && detail.name && (
+                    <button
+                      type="button"
+                      onClick={() => verEnLista(detail)}
+                      className="mt-2 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50"
+                    >
+                      Ver en Quién está apuntado
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetail(null)}
+                  className="text-stone-400 hover:text-stone-700"
+                  aria-label="Cerrar detalle"
+                >
+                  ✕
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setDetail(null)}
-                className="text-stone-400 hover:text-stone-700"
-                aria-label="Cerrar detalle"
-              >
-                ✕
-              </button>
             </div>
           </div>
         )}
-      </section>
 
-      <aside ref={panelRef} className="space-y-4 scroll-mt-4 lg:sticky lg:top-4 lg:self-start">
+        <aside ref={panelRef} className="space-y-4 scroll-mt-4">
         <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold text-stone-900">
@@ -754,7 +805,11 @@ export function PlanPage({
           )}
         </div>
 
-        <p className="px-1 text-xs leading-relaxed text-stone-500">
+        <p
+          className={`px-1 text-xs leading-relaxed ${
+            oscuro ? 'text-stone-300' : 'text-stone-500'
+          }`}
+        >
           {assisted
             ? 'Inscripción de la comisión sin cuenta ni correo: no se retienen plazas. Al confirmar se genera el resguardo que se entrega al titular.'
             : 'Las plazas se retienen 10 minutos mientras rellenas los datos. Una vez confirmada, puedes liberar plazas desde «Mi inscripción»; para cambiar una plaza o un nombre, habla con la organización.'}
@@ -821,7 +876,8 @@ export function PlanPage({
             )}
           </details>
         )}
-      </aside>
+        </aside>
+      </div>
 
       {modal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4">

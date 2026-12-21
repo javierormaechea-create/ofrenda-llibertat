@@ -1877,6 +1877,191 @@ describe('reglas de las dos ofrendas', () => {
   })
 })
 
+describe('resumen de plazas y auditoría por ofrenda', () => {
+  it('cuenta como libres solo las plazas sin persona, bloqueo, retención ni reserva', async () => {
+    await as(A)
+    const nueva = await db.query<{ id: string }>(
+      `insert into public.edition (year, title, status, hold_limit_per_hour)
+       values (2031, 'Ensayo resumen', 'open', 50) returning id`,
+    )
+    const nuevaEdicion = nueva.rows[0].id
+    const venue = await db.query<{ id: string }>(
+      `insert into public.venue (edition_id, name, slug, sort_order)
+       values ($1, 'Valencia', 'valencia', 1) returning id`,
+      [nuevaEdicion],
+    )
+    const zona = await db.query<{ id: string }>(
+      `insert into public.zone (edition_id, venue_id, name, slug, color_bg, color_fg, sort_order)
+       values ($1, $2, 'Resumen', 'resumen', '#ffffff', '#000000', 1) returning id`,
+      [nuevaEdicion, venue.rows[0].id],
+    )
+    const fila = await db.query<{ id: string }>(
+      `insert into public.seat_row (zone_id, label, seat_count, sort_order)
+       values ($1, 'Fila 1', 6, 1) returning id`,
+      [zona.rows[0].id],
+    )
+    const plazas = (
+      await db.query<{ id: string }>(
+        `insert into public.seat (row_id, position)
+         select $1, generate_series(1, 6) returning id`,
+        [fila.rows[0].id],
+      )
+    ).rows.map((row) => row.id)
+
+    const resumen = async () =>
+      (
+        await db.query<{ total: number; occupied: number; free: number }>(
+          `select total, occupied, free
+             from public.admin_seat_summary_por_edicion($1)
+            where venue_slug = 'valencia' and zone_slug = 'resumen'`,
+          [nuevaEdicion],
+        )
+      ).rows[0]
+
+    expect(await resumen()).toMatchObject({ total: 6, occupied: 0, free: 6 })
+
+    await db.query('select public.admin_block_seat($1::uuid, true, $2::text)', [plazas[0], 'Reservada'])
+    expect(await resumen()).toMatchObject({ total: 6, occupied: 0, free: 5 })
+    await db.query('select public.admin_block_seat($1::uuid, false, $2::text)', [plazas[0], ''])
+    expect(await resumen()).toMatchObject({ total: 6, occupied: 0, free: 6 })
+
+    await db.query('select public.release_my_holds()')
+    await db.query('select * from public.hold_seats($1::uuid[], $2::uuid)', [[plazas[1]], nuevaEdicion])
+    expect(await resumen()).toMatchObject({ total: 6, occupied: 0, free: 5 })
+    await db.query('select public.release_my_holds()')
+    expect(await resumen()).toMatchObject({ total: 6, occupied: 0, free: 6 })
+
+    await db.query('select public.admin_reserve_row($1::uuid, $2::text)', [
+      fila.rows[0].id,
+      'Familia de honor',
+    ])
+    expect(await resumen()).toMatchObject({ total: 6, occupied: 0, free: 0 })
+    await db.query('select public.admin_reserve_row($1::uuid, null::text)', [fila.rows[0].id])
+    expect(await resumen()).toMatchObject({ total: 6, occupied: 0, free: 6 })
+
+    const alta = await db.query<{ inscription_id: string }>(
+      'select * from public.admin_create_assisted_inscription($1::uuid[], $2::jsonb, $3::uuid, $4::uuid)',
+      [[plazas[2]], people([plazas[2]], 'Resumen'), nuevaEdicion, crypto.randomUUID()],
+    )
+    expect(await resumen()).toMatchObject({ total: 6, occupied: 1, free: 5 })
+
+    await db.query('select public.admin_cancel_inscription($1::uuid)', [
+      alta.rows[0].inscription_id,
+    ])
+    await db.query('delete from public.inscription where id = $1', [alta.rows[0].inscription_id])
+    await db.query('delete from public.seat where row_id = $1', [fila.rows[0].id])
+    await db.query('delete from public.seat_row where id = $1', [fila.rows[0].id])
+    await db.query('delete from public.zone where id = $1', [zona.rows[0].id])
+    await db.query('delete from public.venue where id = $1', [venue.rows[0].id])
+    await db.query('delete from public.edition where id = $1', [nuevaEdicion])
+  })
+
+  it('resume las plazas ocupadas y libres de cada ofrenda y bloque', async () => {
+    await as(A)
+    const rows = await db.query<{
+      venue_slug: string
+      zone_slug: string
+      total: number
+      occupied: number
+      free: number
+    }>('select * from public.admin_seat_summary_por_edicion($1)', [edition])
+
+    expect(rows.rows.filter((row) => row.venue_slug === 'valencia')).toHaveLength(7)
+    expect(rows.rows.filter((row) => row.venue_slug === 'burjassot')).toHaveLength(7)
+    for (const row of rows.rows) {
+      expect(row.total).toBeGreaterThan(0)
+      expect(row.occupied).toBeGreaterThanOrEqual(0)
+      expect(row.free).toBeGreaterThanOrEqual(0)
+      expect(row.occupied + row.free).toBeLessThanOrEqual(row.total)
+    }
+
+    // La función sin argumentos resume la edición abierta.
+    const abierta = await db.query<{ venue_slug: string }>('select * from public.admin_seat_summary()')
+    expect(abierta.rows.length).toBeGreaterThan(0)
+
+    await as(C)
+    await expectCode(() => db.query('select * from public.admin_seat_summary()'), 'LL403')
+    await expectCode(
+      () => db.query('select * from public.admin_seat_summary_por_edicion($1)', [edition]),
+      'LL403',
+    )
+  })
+
+  it('filtra la auditoría por la ofrenda de las plazas citadas', async () => {
+    const valencia = (await seatsOf('carros', 'valencia')).rows[0].id
+    const burjassot = (await seatsOf('carros', 'burjassot')).rows[0].id
+    await db.query(
+      `insert into public.audit_log
+         (actor_id, action, entity, entity_id, before_json, after_json, created_at)
+       values ($1, 'participant.move', 'participant', 'ofr-valencia',
+               jsonb_build_object('seat', $2::text), '{"left":1}'::jsonb, '2026-12-03T12:00:00Z'),
+              ($1, 'participant.move', 'participant', 'ofr-burjassot',
+               jsonb_build_object('seat', $3::text), '{"left":1}'::jsonb, '2026-12-03T12:01:00Z')`,
+      [A, valencia, burjassot],
+    )
+
+    await as(A)
+    const deValencia = await db.query<{ entity_id: string }>(
+      `select entity_id from public.admin_list_audit_pagina_ofrenda(
+         null, null, null, 200, null, null, null, 'valencia')
+        where entity_id in ('ofr-valencia', 'ofr-burjassot')`,
+    )
+    expect(deValencia.rows.map((row) => row.entity_id)).toEqual(['ofr-valencia'])
+
+    const deBurjassot = await db.query<{ entity_id: string }>(
+      `select entity_id from public.admin_list_audit_pagina_ofrenda(
+         null, null, null, 200, null, null, null, 'burjassot')
+        where entity_id in ('ofr-valencia', 'ofr-burjassot')`,
+    )
+    expect(deBurjassot.rows.map((row) => row.entity_id)).toEqual(['ofr-burjassot'])
+
+    // Un cambio de nombre guarda la inscripción, no la plaza. Aunque la persona
+    // ya no exista, su ofrenda se conoce por esa inscripción.
+    const inscripcionValencia = (
+      await db.query<{ id: string }>(
+        `select i.id from public.inscription i
+           join public.venue v on v.id = i.venue_id
+          where v.slug = 'valencia'
+          limit 1`,
+      )
+    ).rows[0].id
+    await db.query(
+      `insert into public.audit_log
+         (actor_id, action, entity, entity_id, before_json, after_json, created_at)
+       values ($1, 'participant.rename', 'participant', 'persona-ya-quitada',
+               jsonb_build_object('first', 'Ana', 'inscription', $2::text),
+               '{"first":"Ane"}'::jsonb, '2026-12-03T12:02:00Z')`,
+      [A, inscripcionValencia],
+    )
+    const renameValencia = await db.query<{ entity_id: string }>(
+      `select entity_id from public.admin_list_audit_pagina_ofrenda(
+         null, null, null, 200, null, null, null, 'valencia')
+        where entity_id = 'persona-ya-quitada'`,
+    )
+    expect(renameValencia.rows.map((row) => row.entity_id)).toEqual(['persona-ya-quitada'])
+    const renameBurjassot = await db.query<{ entity_id: string }>(
+      `select entity_id from public.admin_list_audit_pagina_ofrenda(
+         null, null, null, 200, null, null, null, 'burjassot')
+        where entity_id = 'persona-ya-quitada'`,
+    )
+    expect(renameBurjassot.rows).toHaveLength(0)
+
+    // Con texto y ofrenda a la vez también filtra.
+    const conTexto = await db.query<{ entity_id: string }>(
+      `select entity_id from public.admin_list_audit_pagina_ofrenda(
+         null, null, 'carros', 200, null, null, null, 'burjassot')
+        where entity_id in ('ofr-valencia', 'ofr-burjassot')`,
+    )
+    expect(conTexto.rows.map((row) => row.entity_id)).toEqual(['ofr-burjassot'])
+
+    await as(C)
+    await expectCode(
+      () => db.query(`select * from public.admin_list_audit_pagina_ofrenda(null, null, null, 200, null, null, null, 'valencia')`),
+      'LL403',
+    )
+  })
+})
+
 describe('las migraciones', () => {
   it('no falta ninguna: los números van del 0001 al último, sin saltos', () => {
     const numeros = migraciones().map((file) => Number(file.match(/(\d{4})_[^\\/]*$/)?.[1]))

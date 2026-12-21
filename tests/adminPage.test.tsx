@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AdminPage } from '../src/admin/AdminPage'
 import { AuthContext, type AuthState } from '../src/auth/AuthContext'
@@ -73,34 +73,101 @@ const solicitudes: AdminRequest[] = [
     createdAt: TARDE,
     resolvedAt: null,
   },
+  {
+    id: 'r2',
+    inscriptionCode: 'LLI-2027-0002',
+    userName: 'Bea Sanz',
+    userEmail: 'bea@example.com',
+    message: 'Quiero cambiar de plaza.',
+    status: 'open',
+    createdAt: '2026-12-03T10:00:00.000Z',
+    resolvedAt: null,
+  },
 ]
 
-function pintar() {
-  const backend = {
-    adminListInscriptions: async () => [
+const inscripcionesMock = [
+  {
+    id: 'i1',
+    code: 'LLI-2027-0001',
+    createdAt: TARDE,
+    status: 'confirmed' as const,
+    reviewFlag: false,
+    assisted: false,
+    userEmail: 'ana@example.com',
+    userName: 'Ana Pérez',
+    zoneName: 'Infantil',
+    venueName: 'Valencia',
+    venueSlug: 'valencia',
+    people: [
       {
-        id: 'i1',
-        code: 'LLI-2027-0001',
-        createdAt: TARDE,
-        status: 'confirmed',
-        reviewFlag: false,
-        assisted: false,
-        userEmail: 'ana@example.com',
-        userName: 'Ana Pérez',
-        zoneName: 'Infantil',
-        people: [
-          {
-            id: 'p1',
-            name: 'Ana Pérez',
-            email: 'ana@example.com',
-            seatId: 'plaza-infantil-1-1',
-            seatLabel: 'Infantil · Fila 1 · plaza 1',
-          },
-        ],
+        id: 'p1',
+        name: 'Ana Pérez',
+        email: 'ana@example.com',
+        seatId: 'plaza-infantil-1-1',
+        seatLabel: 'Infantil · Fila 1 · plaza 1',
       },
     ],
+  },
+  {
+    id: 'i2',
+    code: 'LLI-2027-0002',
+    createdAt: '2026-12-03T10:00:00.000Z',
+    status: 'confirmed' as const,
+    reviewFlag: false,
+    assisted: false,
+    userEmail: 'bea@example.com',
+    userName: 'Bea Sanz',
+    zoneName: 'Carros',
+    venueName: 'Burjassot',
+    venueSlug: 'burjassot',
+    people: [
+      {
+        id: 'p2',
+        name: 'Bea Sanz',
+        email: 'bea@example.com',
+        seatId: 'plaza-burjassot-carros-1-1',
+        seatLabel: 'Carros · Fila 1 · plaza 1',
+      },
+    ],
+  },
+]
+
+const resumenMock = [
+  {
+    venueName: 'Valencia',
+    venueSlug: 'valencia',
+    zoneName: 'Infantil',
+    zoneSlug: 'infantil',
+    total: 100,
+    occupied: 12,
+    free: 85,
+  },
+  {
+    venueName: 'Valencia',
+    venueSlug: 'valencia',
+    zoneName: 'Parejas',
+    zoneSlug: 'parejas',
+    total: 60,
+    occupied: 3,
+    free: 54,
+  },
+  {
+    venueName: 'Burjassot',
+    venueSlug: 'burjassot',
+    zoneName: 'Carros',
+    zoneSlug: 'carros',
+    total: 60,
+    occupied: 3,
+    free: 57,
+  },
+]
+
+function pintar(planParaPintar: Plan = plan, solicitudesParaPintar: AdminRequest[] = solicitudes) {
+  const backend = {
+    adminListInscriptions: async () => inscripcionesMock,
     adminListUsers: async () => [],
-    adminListRequests: async () => solicitudes,
+    adminListRequests: async () => solicitudesParaPintar,
+    adminSeatSummary: async () => resumenMock,
   } as unknown as Backend
   const value: AuthState = {
     backend,
@@ -109,7 +176,7 @@ function pintar() {
   }
   render(
     <AuthContext.Provider value={value}>
-      <AdminPage plan={plan} onRefresh={async () => {}} />
+      <AdminPage plan={planParaPintar} onRefresh={async () => {}} />
     </AuthContext.Provider>,
   )
 }
@@ -148,4 +215,139 @@ it('la fecha de cada solicitud sale en hora de Valencia', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Solicitudes' }))
 
   expect(await screen.findByText(EN_VALENCIA)).toBeTruthy()
+})
+
+it('filtra las inscripciones y el CSV por ofrenda', async () => {
+  let csv = ''
+  let nombreCsv = ''
+  vi.stubGlobal(
+    'Blob',
+    class {
+      constructor(partes: string[]) {
+        csv = partes.join('')
+      }
+    },
+  )
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:falso', revokeObjectURL: () => {} }))
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    nombreCsv = this.download
+  })
+
+  pintar()
+  fireEvent.click(screen.getByRole('button', { name: 'Inscripciones' }))
+  expect(await screen.findByText('LLI-2027-0001')).toBeTruthy()
+  expect(screen.getByText('LLI-2027-0002')).toBeTruthy()
+
+  fireEvent.change(screen.getByLabelText('Ofrenda'), { target: { value: 'burjassot' } })
+
+  expect(screen.queryByText('LLI-2027-0001')).toBeNull()
+  expect(screen.getByText('LLI-2027-0002')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }))
+  expect(csv).toContain('LLI-2027-0002')
+  expect(csv).toContain('Bea Sanz')
+  expect(csv).not.toContain('LLI-2027-0001')
+  expect(csv).not.toContain('Ana Pérez')
+  expect(csv).toContain('confirmada')
+  expect(csv).not.toContain('confirmed')
+  expect(nombreCsv).toBe('ofrenda-2027-por-plazas-burjassot.csv')
+})
+
+it('filtra las solicitudes por ofrenda', async () => {
+  pintar()
+  fireEvent.click(screen.getByRole('button', { name: 'Solicitudes' }))
+  expect(await screen.findByText('LLI-2027-0001')).toBeTruthy()
+  expect(screen.getByText('LLI-2027-0002')).toBeTruthy()
+  expect(screen.getByText('Valencia', { selector: 'span' })).toBeTruthy()
+  expect(screen.getByText('Burjassot', { selector: 'span' })).toBeTruthy()
+
+  fireEvent.change(screen.getByLabelText('Ofrenda'), { target: { value: 'burjassot' } })
+  expect(screen.queryByText('LLI-2027-0001')).toBeNull()
+  expect(screen.getByText('LLI-2027-0002')).toBeTruthy()
+
+  fireEvent.change(screen.getByLabelText('Ofrenda'), { target: { value: 'valencia' } })
+  expect(screen.getByText('LLI-2027-0001')).toBeTruthy()
+  expect(screen.queryByText('LLI-2027-0002')).toBeNull()
+
+  fireEvent.change(screen.getByLabelText('Ofrenda'), { target: { value: '' } })
+  expect(screen.getByText('LLI-2027-0001')).toBeTruthy()
+  expect(screen.getByText('LLI-2027-0002')).toBeTruthy()
+})
+
+it('avisa cuando no hay solicitudes de la ofrenda filtrada', async () => {
+  pintar(plan, [solicitudes[0]])
+  fireEvent.click(screen.getByRole('button', { name: 'Solicitudes' }))
+  await screen.findByText('LLI-2027-0001')
+
+  // La única solicitud es de Valencia: al filtrar por Burjassot no queda ninguna.
+  fireEvent.change(screen.getByLabelText('Ofrenda'), { target: { value: 'burjassot' } })
+  expect(screen.getByText('No hay solicitudes de esa ofrenda.')).toBeTruthy()
+  expect(screen.queryByText('LLI-2027-0001')).toBeNull()
+})
+
+it('cuenta las inscripciones de la ofrenda activa en las tarjetas superiores', async () => {
+  pintar({
+    ...plan,
+    venue: { id: 'valencia', name: 'Valencia', slug: 'valencia', sortOrder: 1 },
+    venues: [
+      { id: 'valencia', name: 'Valencia', slug: 'valencia', sortOrder: 1 },
+      { id: 'burjassot', name: 'Burjassot', slug: 'burjassot', sortOrder: 2 },
+    ],
+  })
+
+  const tarjetas = screen.getByText('Plazas').closest('section') as HTMLElement
+  fireEvent.click(screen.getByRole('button', { name: 'Inscripciones' }))
+  await screen.findByText('LLI-2027-0001')
+  const tarjeta = within(tarjetas)
+    .getAllByText('Inscripciones')
+    .map((texto) => texto.closest('div'))
+    .find(Boolean) as HTMLElement
+  expect(tarjeta.textContent).toContain('1')
+  expect(tarjeta.textContent).not.toContain('2')
+})
+
+it('muestra las plazas ocupadas y libres por ofrenda y bloque', async () => {
+  pintar()
+  fireEvent.click(screen.getByRole('button', { name: 'Resumen' }))
+
+  const seccion = (await screen.findByRole('heading', { name: 'Resumen por ofrenda y bloque' }))
+    .closest('section') as HTMLElement
+
+  const filaValencia = within(seccion).getByText('Infantil').closest('tr') as HTMLElement
+  expect(within(filaValencia).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+    'Infantil',
+    '12',
+    '85',
+    '100',
+  ])
+  const filaParejas = within(seccion).getByText('Parejas').closest('tr') as HTMLElement
+  expect(within(filaParejas).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+    'Parejas',
+    '3',
+    '54',
+    '60',
+  ])
+  const filaBurjassot = within(seccion).getByText('Carros').closest('tr') as HTMLElement
+  expect(within(filaBurjassot).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+    'Carros',
+    '3',
+    '57',
+    '60',
+  ])
+  expect(within(seccion).getByText('15 ocupadas · 139 libres · 160 plazas')).toBeTruthy()
+  expect(within(seccion).getByText('3 ocupadas · 57 libres · 60 plazas')).toBeTruthy()
+  const totalValencia = within(seccion).getByText('Total Valencia').closest('tr') as HTMLElement
+  expect(within(totalValencia).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+    'Total Valencia',
+    '15',
+    '139',
+    '160',
+  ])
+  const totalBurjassot = within(seccion).getByText('Total Burjassot').closest('tr') as HTMLElement
+  expect(within(totalBurjassot).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+    'Total Burjassot',
+    '3',
+    '57',
+    '60',
+  ])
 })

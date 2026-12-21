@@ -5,6 +5,7 @@ import type {
   Plan,
   PlanSeat,
   PlanZone,
+  VenueSeatSummary,
 } from './types'
 import { BackendError, describeError, type Backend } from './backend'
 import { diaDeValencia } from './diaValencia'
@@ -673,7 +674,7 @@ export const supabaseBackend: Backend = {
   },
 
   async adminListAudit(filtros = {}) {
-    const { data, error } = await db().rpc('admin_list_audit_pagina', {
+    const { data, error } = await db().rpc('admin_list_audit_pagina_ofrenda', {
       p_desde: filtros.desde || null,
       p_hasta: filtros.hasta || null,
       p_texto: filtros.texto?.trim() || null,
@@ -681,6 +682,7 @@ export const supabaseBackend: Backend = {
       p_accion: filtros.accion || null,
       p_antes_fecha: filtros.antesDe?.createdAt ?? null,
       p_antes_id: filtros.antesDe?.id ?? null,
+      p_ofrenda: filtros.ofrenda || null,
     })
     if (error) fail(error)
     const rows = (data ?? []) as Array<{
@@ -704,6 +706,29 @@ export const supabaseBackend: Backend = {
       actorEmail: row.actor_email,
       before: row.before_json,
       after: row.after_json,
+    }))
+  },
+
+  async adminSeatSummary(): Promise<VenueSeatSummary[]> {
+    const { data, error } = await db().rpc('admin_seat_summary')
+    if (error) fail(error)
+    const rows = (data ?? []) as Array<{
+      venue_name: string
+      venue_slug: string
+      zone_name: string
+      zone_slug: string
+      total: number
+      occupied: number
+      free: number
+    }>
+    return rows.map((row) => ({
+      venueName: row.venue_name,
+      venueSlug: row.venue_slug,
+      zoneName: row.zone_name,
+      zoneSlug: row.zone_slug,
+      total: row.total,
+      occupied: row.occupied,
+      free: row.free,
     }))
   },
 

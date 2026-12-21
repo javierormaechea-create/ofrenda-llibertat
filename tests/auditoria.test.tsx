@@ -298,6 +298,21 @@ describe('Auditoría de la comisión', () => {
     expect(window.location.search).toContain('accion=participant.move')
   })
 
+  it('filtra por ofrenda y lo guarda en la dirección', async () => {
+    pintar(estado([quitar]))
+    await screen.findByText(/Quitó a Ana Pérez/)
+
+    fireEvent.change(screen.getByLabelText('Ofrenda'), { target: { value: 'burjassot' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+
+    await waitFor(() => expect(llamadas.at(-1)?.ofrenda).toBe('burjassot'))
+    expect(window.location.search).toContain('ofrenda=burjassot')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }))
+    await waitFor(() => expect(llamadas.at(-1)?.ofrenda).toBeUndefined())
+    expect(window.location.search).toBe('')
+  })
+
   it('«limpiar filtros» vacía los campos, la dirección y pide la lista sin filtros', async () => {
     pintar(estado([quitar]))
     await screen.findByText(/Quitó a Ana Pérez/)
@@ -387,6 +402,29 @@ describe('Auditoría de la comisión', () => {
     })
     // Cabecera más 501 líneas: las 500 de la primera página y la última.
     expect(csv.trim().split('\r\n')).toHaveLength(502)
+  })
+
+  it('el CSV de auditoría lleva la ofrenda filtrada en el nombre', async () => {
+    let nombreCsv = ''
+    vi.stubGlobal('Blob', class {})
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: () => 'blob:falso', revokeObjectURL: () => {} }),
+    )
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      nombreCsv = this.download
+    })
+    window.history.replaceState(null, '', '/?ofrenda=burjassot')
+
+    pintar(estado([quitar]))
+    fireEvent.click(await screen.findByRole('button', { name: 'Exportar CSV' }))
+
+    await waitFor(() =>
+      expect(llamadas.at(-1)?.ofrenda).toBe('burjassot'),
+    )
+    await waitFor(() => expect(nombreCsv).toBe('ofrenda-2027-auditoria-burjassot.csv'))
   })
 
   it('no deja ninguna acción del rastro con su clave cruda', () => {

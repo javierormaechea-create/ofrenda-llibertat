@@ -182,5 +182,10 @@ describe('Plano responsivo', () => {
     expect(container.querySelector('[data-tooltip]')?.textContent).toBe('Ana Pérez')
     fireEvent.blur(grupos[1])
     expect(container.querySelector('[data-tooltip]')).toBeNull()
+
+    // Al pulsar se quita el globo: el aviso único lo pinta la página.
+    fireEvent.mouseEnter(grupos[1])
+    fireEvent.click(grupos[1])
+    expect(container.querySelector('[data-tooltip]')).toBeNull()
   })
 })

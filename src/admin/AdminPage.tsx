@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthContext'
 import { describeError } from '../lib/backend'
 import { descargarCsv } from '../lib/csv'
 import { horaDeValencia } from '../lib/diaValencia'
+import { ofrendasDelPlan, slugDeOfrenda } from '../lib/ofrendas'
 import type {
   AdminInscription,
   AdminPerson,
@@ -12,13 +13,14 @@ import type {
   PlanSeat,
   PlanZone,
   PurgeReport,
+  VenueSeatSummary,
 } from '../lib/types'
 import { SeatMap } from '../plano/SeatMap'
 import { Auditoria } from './Auditoria'
 import { PersonDialog, type PersonDialogMode } from './PersonDialog'
 import { PrintPlan } from './PrintPlan'
 
-type Tab = 'plano' | 'inscripciones' | 'solicitudes' | 'usuarios' | 'auditoria'
+type Tab = 'plano' | 'resumen' | 'inscripciones' | 'solicitudes' | 'usuarios' | 'auditoria'
 
 /** Familias a las que se les aparta una fila, con el nombre que se ve en el plano. */
 const FAMILIAS_HONOR = [
@@ -30,6 +32,7 @@ const FAMILIAS_HONOR = [
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'plano', label: 'Plano' },
+  { id: 'resumen', label: 'Resumen' },
   { id: 'inscripciones', label: 'Inscripciones' },
   { id: 'solicitudes', label: 'Solicitudes' },
   { id: 'usuarios', label: 'Cuentas' },
@@ -48,11 +51,14 @@ export function AdminPage({
   const [inscriptions, setInscriptions] = useState<AdminInscription[]>([])
   const [users, setUsers] = useState<AdminUser[]>([])
   const [requests, setRequests] = useState<AdminRequest[]>([])
+  const [summary, setSummary] = useState<VenueSeatSummary[] | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [blockMode, setBlockMode] = useState(false)
   const [zoneForRow, setZoneForRow] = useState(plan.zones[0]?.id ?? '')
   const [query, setQuery] = useState('')
+  const [venueFilter, setVenueFilter] = useState('')
+  const [requestVenueFilter, setRequestVenueFilter] = useState('')
   const [purge, setPurge] = useState<PurgeReport[] | null>(null)
   const [printOpen, setPrintOpen] = useState(false)
   const [dialog, setDialog] = useState<{
@@ -63,14 +69,16 @@ export function AdminPage({
 
   async function load() {
     try {
-      const [nextInscriptions, nextUsers, nextRequests] = await Promise.all([
+      const [nextInscriptions, nextUsers, nextRequests, nextSummary] = await Promise.all([
         backend.adminListInscriptions(),
         backend.adminListUsers(),
         backend.adminListRequests(),
+        backend.adminSeatSummary(),
       ])
       setInscriptions(nextInscriptions)
       setUsers(nextUsers)
       setRequests(nextRequests)
+      setSummary(nextSummary)
     } catch (err) {
       setError(describeError(err))
     }
@@ -86,9 +94,14 @@ export function AdminPage({
     return {
       total: seats.length,
       taken: seats.filter((seat) => seat.participantId).length,
-      free: seats.filter((seat) => !seat.participantId && !seat.blocked && !seat.holdUserId).length,
+      free: seats.filter(
+        (seat) =>
+          !seat.participantId && !seat.blocked && !seat.holdUserId && !seat.reservedFor,
+      ).length,
       blocked: seats.filter((seat) => seat.blocked).length,
-      inscriptions: inscriptions.filter((i) => i.status === 'confirmed').length,
+      inscriptions: inscriptions.filter(
+        (i) => i.status === 'confirmed' && (!plan.venue || slugDeOfrenda(i) === plan.venue.slug),
+      ).length,
       open: requests.filter((request) => request.status === 'open').length,
     }
   }, [plan, inscriptions, requests])
@@ -138,11 +151,27 @@ export function AdminPage({
     if (ok) setDialog(null)
   }
 
+  const ofrendas = ofrendasDelPlan(plan)
+
+  const needle = query.trim().toLowerCase()
+  const filtered = inscriptions.filter((inscription) => {
+    if (venueFilter && slugDeOfrenda(inscription) !== venueFilter) return false
+    if (!needle) return true
+    return (
+      inscription.code.toLowerCase().includes(needle) ||
+      inscription.userEmail.toLowerCase().includes(needle) ||
+      inscription.userName.toLowerCase().includes(needle) ||
+      inscription.zoneName.toLowerCase().includes(needle) ||
+      (inscription.venueName ?? '').toLowerCase().includes(needle) ||
+      inscription.people.some((person) => person.name.toLowerCase().includes(needle))
+    )
+  })
+
   function exportCsv() {
     const rows: string[][] = [
       ['Código', 'Ofrenda', 'Persona', 'Plaza', 'Bloque', 'Cuenta', 'Email', 'Estado', 'Fecha'],
     ]
-    for (const inscription of inscriptions) {
+    for (const inscription of filtered) {
       for (const person of inscription.people) {
         rows.push([
           inscription.code,
@@ -152,12 +181,15 @@ export function AdminPage({
           inscription.zoneName,
           inscription.userName,
           inscription.userEmail,
-          inscription.status,
+          inscription.status === 'confirmed' ? 'confirmada' : 'anulada',
           horaDeValencia(inscription.createdAt),
         ])
       }
     }
-    descargarCsv(rows, `ofrenda-${plan.edition.year}-por-plazas.csv`)
+    descargarCsv(
+      rows,
+      `ofrenda-${plan.edition.year}-por-plazas${venueFilter ? `-${venueFilter}` : ''}.csv`,
+    )
   }
 
   function freeSeatsFor(inscription: AdminInscription): PlanSeat[] {
@@ -170,25 +202,55 @@ export function AdminPage({
       .filter((seat) => !seat.participantId && !seat.blocked && !seat.holdUserId)
   }
 
-  const needle = query.trim().toLowerCase()
-  const filtered = inscriptions.filter((inscription) => {
-    if (!needle) return true
-    return (
-      inscription.code.toLowerCase().includes(needle) ||
-      inscription.userEmail.toLowerCase().includes(needle) ||
-      inscription.userName.toLowerCase().includes(needle) ||
-      inscription.zoneName.toLowerCase().includes(needle) ||
-      (inscription.venueName ?? '').toLowerCase().includes(needle) ||
-      inscription.people.some((person) => person.name.toLowerCase().includes(needle))
-    )
+  // `summary` se lee al cargar el panel; null significa «cargando».
+  const venueByCode = useMemo(
+    () =>
+      new Map(
+        inscriptions.map((inscription) => [
+          inscription.code.toUpperCase(),
+          { slug: slugDeOfrenda(inscription), name: inscription.venueName ?? '' },
+        ]),
+      ),
+    [inscriptions],
+  )
+
+  const venueOfRequest = (request: AdminRequest) =>
+    venueByCode.get(request.inscriptionCode.toUpperCase())
+  const venueNameOfRequest = (request: AdminRequest) => venueOfRequest(request)?.name ?? ''
+  const filteredRequests = requests.filter((request) => {
+    if (!requestVenueFilter) return true
+    return venueOfRequest(request)?.slug === requestVenueFilter
   })
+
+  const resumen = useMemo(() => {
+    const grupos = new Map<
+      string,
+      { venueName: string; rows: VenueSeatSummary[]; occupied: number; free: number; total: number }
+    >()
+    for (const row of summary ?? []) {
+      let group = grupos.get(row.venueSlug)
+      if (!group) {
+        group = { venueName: row.venueName, rows: [], occupied: 0, free: 0, total: 0 }
+        grupos.set(row.venueSlug, group)
+      }
+      group.rows.push(row)
+      group.occupied += row.occupied
+      group.free += row.free
+      group.total += row.total
+    }
+    return [...grupos.entries()].map(([venueSlug, group]) => ({ venueSlug, ...group }))
+  }, [summary])
+
+  const oscuro = plan.venue?.slug === 'burjassot'
 
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-stone-900">Administración</h2>
-          <p className="text-sm text-stone-600">
+          <h2 className={`text-xl font-bold ${oscuro ? 'text-stone-50' : 'text-stone-900'}`}>
+            Administración
+          </h2>
+          <p className={`text-sm ${oscuro ? 'text-stone-300' : 'text-stone-600'}`}>
             {plan.edition.title}
             {plan.venue ? ` · Ofrenda de ${plan.venue.name}` : ''} ·{' '}
             {plan.edition.status === 'open' ? 'abierta' : 'cerrada'}
@@ -265,14 +327,22 @@ export function AdminPage({
         ))}
       </section>
 
-      <nav className="flex max-w-full flex-wrap gap-1 rounded-xl bg-stone-100 p-1 text-sm font-medium">
+      <nav
+        className={`flex max-w-full flex-wrap gap-1 rounded-xl p-1 text-sm font-medium ${
+          oscuro ? 'bg-white/10' : 'bg-stone-100'
+        }`}
+      >
         {TABS.map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-2 transition ${
-              tab === item.id ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'
+              tab === item.id
+                ? 'bg-white text-stone-900 shadow-sm'
+                : oscuro
+                  ? 'text-stone-300 hover:text-white'
+                  : 'text-stone-600'
             }`}
           >
             {item.label}
@@ -354,16 +424,93 @@ export function AdminPage({
         </section>
       )}
 
+      {tab === 'resumen' && (
+        <section className="rounded-2xl border border-stone-200 bg-white p-4">
+          <h3 className="font-semibold text-stone-900">Resumen por ofrenda y bloque</h3>
+          <p className="mt-1 text-sm text-stone-600">
+            Plazas ocupadas y libres de {plan.edition.title}. Las plazas bloqueadas, retenidas o
+            apartadas no cuentan como libres.
+          </p>
+
+          {summary === null && !error && (
+            <p className="py-4 text-sm text-stone-500">Cargando el resumen…</p>
+          )}
+          {summary !== null && resumen.length === 0 && !error && (
+            <p className="py-4 text-sm text-stone-500">No hay bloques que resumir en esta edición.</p>
+          )}
+
+          <div className="mt-4 space-y-6">
+            {resumen.map((group) => (
+              <div key={group.venueSlug}>
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                  <h4 className="font-semibold text-stone-900">{group.venueName}</h4>
+                  <p className="text-sm text-stone-600">
+                    {group.occupied} ocupadas · {group.free} libres · {group.total} plazas
+                  </p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-xs uppercase tracking-wide text-stone-500">
+                        <th className="pb-2">Bloque</th>
+                        <th className="pb-2 text-right">Ocupadas</th>
+                        <th className="pb-2 text-right">Libres</th>
+                        <th className="pb-2 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-100">
+                      {group.rows.map((row) => (
+                        <tr key={row.zoneSlug}>
+                          <td className="py-2 text-stone-800">{row.zoneName}</td>
+                          <td className="py-2 text-right text-stone-700">{row.occupied}</td>
+                          <td className="py-2 text-right text-stone-700">{row.free}</td>
+                          <td className="py-2 text-right text-stone-500">{row.total}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t border-stone-200 font-semibold text-stone-800">
+                        <td className="pt-2">Total {group.venueName}</td>
+                        <td className="pt-2 text-right">{group.occupied}</td>
+                        <td className="pt-2 text-right">{group.free}</td>
+                        <td className="pt-2 text-right">{group.total}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {tab === 'inscripciones' && (
         <section className="rounded-2xl border border-stone-200 bg-white p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold text-stone-900">Inscripciones</h3>
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar por nombre, email, código o zona"
-              className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm sm:w-80"
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="text-sm text-stone-700">
+                Ofrenda
+                <select
+                  value={venueFilter}
+                  onChange={(e) => setVenueFilter(e.target.value)}
+                  className="ml-2 rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm"
+                >
+                  <option value="">Todas</option>
+                  {ofrendas.map((venue) => (
+                    <option key={venue.slug} value={venue.slug}>
+                      {venue.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar por nombre, email, código o zona"
+                className="w-full rounded-lg border border-stone-300 px-3 py-1.5 text-sm sm:w-80"
+              />
+            </div>
           </div>
           <p className="mb-3 text-xs text-stone-500">
             Para apuntar a alguien sin correo, ve a <strong>Plano</strong> y marca{' '}
@@ -371,8 +518,8 @@ export function AdminPage({
           </p>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
+            <table className="w-full text-sm max-sm:block">
+              <thead className="max-sm:hidden">
                 <tr className="text-left text-xs uppercase tracking-wide text-stone-500">
                   <th className="pb-2">Código</th>
                   <th className="pb-2">Cuenta</th>
@@ -381,13 +528,19 @@ export function AdminPage({
                   <th className="pb-2" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-stone-100">
+              <tbody className="divide-y divide-stone-100 max-sm:block">
                 {filtered.map((inscription) => (
-                  <tr key={inscription.id}>
-                    <td className="py-2 pr-3 align-top font-mono text-xs text-stone-800">
-                      {inscription.code}
+                  <tr
+                    key={inscription.id}
+                    className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-start max-sm:gap-x-3 max-sm:gap-y-1 max-sm:py-3"
+                  >
+                    <td className="py-2 pr-3 align-top max-sm:col-start-1 max-sm:row-start-1 max-sm:p-0 max-sm:pr-2">
+                      <div className="font-mono text-xs text-stone-800">{inscription.code}</div>
+                      {inscription.venueName && (
+                        <div className="text-xs text-stone-500">{inscription.venueName}</div>
+                      )}
                     </td>
-                    <td className="py-2 pr-3 align-top text-stone-700">
+                    <td className="py-2 pr-3 align-top text-stone-700 max-sm:col-start-1 max-sm:row-start-2 max-sm:p-0 max-sm:pr-2">
                       <div>{inscription.userName || 'Sin titular'}</div>
                       {inscription.assisted ? (
                         <div className="text-xs font-medium text-amber-800">
@@ -397,7 +550,7 @@ export function AdminPage({
                         <div className="text-xs text-stone-500">{inscription.userEmail}</div>
                       )}
                     </td>
-                    <td className="py-2 pr-3 align-top text-stone-700">
+                    <td className="py-2 pr-3 align-top text-stone-700 max-sm:col-span-2 max-sm:col-start-1 max-sm:row-start-3 max-sm:p-0 max-sm:pt-1">
                       {inscription.people.length === 0 && (
                         <div className="text-xs text-stone-400">Sin personas</div>
                       )}
@@ -449,7 +602,7 @@ export function AdminPage({
                         </div>
                       ))}
                     </td>
-                    <td className="py-2 pr-3 align-top">
+                    <td className="py-2 pr-3 align-top max-sm:col-start-2 max-sm:row-start-1 max-sm:p-0 max-sm:pr-0 max-sm:text-right">
                       <span
                         className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                           inscription.status === 'confirmed'
@@ -460,7 +613,7 @@ export function AdminPage({
                         {inscription.status === 'confirmed' ? 'confirmada' : 'anulada'}
                       </span>
                     </td>
-                    <td className="py-2 align-top text-right">
+                    <td className="py-2 align-top text-right max-sm:col-start-2 max-sm:row-start-2 max-sm:p-0">
                       {inscription.status === 'confirmed' && (
                         <button
                           type="button"
@@ -484,8 +637,10 @@ export function AdminPage({
                 ))}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="py-4 text-sm text-stone-500">
-                      No hay inscripciones que coincidan.
+                    <td colSpan={5} className="py-4 text-sm text-stone-500 max-sm:block">
+                      {venueFilter && !needle
+                        ? 'No hay inscripciones de esa ofrenda.'
+                        : 'No hay inscripciones que coincidan.'}
                     </td>
                   </tr>
                 )}
@@ -499,18 +654,37 @@ export function AdminPage({
 
       {tab === 'solicitudes' && (
         <section className="rounded-2xl border border-stone-200 bg-white p-4">
-          <h3 className="mb-1 font-semibold text-stone-900">Solicitudes de cambio</h3>
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold text-stone-900">Solicitudes de cambio</h3>
+            <label className="text-sm text-stone-700">
+              Ofrenda
+              <select
+                value={requestVenueFilter}
+                onChange={(e) => setRequestVenueFilter(e.target.value)}
+                className="ml-2 rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm"
+              >
+                <option value="">Todas</option>
+                {ofrendas.map((venue) => (
+                  <option key={venue.slug} value={venue.slug}>
+                    {venue.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           <p className="mb-3 text-sm text-stone-600">
             Lo que piden los falleros desde «Mi inscripción». Al resolverlo, el fallero lo ve en
             su resguardo.
           </p>
 
-          {requests.length === 0 && (
-            <p className="py-4 text-sm text-stone-500">No hay solicitudes.</p>
+          {filteredRequests.length === 0 && (
+            <p className="py-4 text-sm text-stone-500">
+              {requests.length === 0 ? 'No hay solicitudes.' : 'No hay solicitudes de esa ofrenda.'}
+            </p>
           )}
 
           <ul className="space-y-2">
-            {requests.map((request) => (
+            {filteredRequests.map((request) => (
               <li
                 key={request.id}
                 className={`rounded-xl border p-3 ${
@@ -520,6 +694,11 @@ export function AdminPage({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-sm">
                     <span className="font-mono text-xs text-stone-700">{request.inscriptionCode}</span>
+                    {venueNameOfRequest(request) && (
+                      <span className="ml-2 rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-stone-600">
+                        {venueNameOfRequest(request)}
+                      </span>
+                    )}
                     <span className="mx-2 text-stone-400">·</span>
                     <span className="font-medium text-stone-800">{request.userName}</span>
                     <span className="ml-2 text-xs text-stone-500">{request.userEmail}</span>

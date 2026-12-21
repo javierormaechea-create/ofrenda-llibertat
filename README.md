@@ -1,6 +1,6 @@
 # Ofrenda de Flores · Falla Llibertat
 
-Plataforma privada para repartir las plazas de las filas de la Ofrenda con un plano interactivo que se ve por bloques (una pestaña por bloque) y, en el móvil, con una barra fija que resume la selección y permite continuar sin volver a subir. Hay dos ofrendas, **Valencia** y **Burjassot**, con el mismo selector visible arriba y las mismas cuentas y administradores. Cada ofrenda tiene sus 7 bloques (Carros, Niñas, Niños, Familias, Parejas, Mujeres y Hombres) con 10 filas por bloque: 6 plazas por fila (8 en Familias), 440 plazas por ofrenda y 880 en total. Los falleros eligen butaca, inscriben hasta 6 plazas por inscripción (8 si incluyen Familias), indican si cada persona es fallera o no (quien no lo es lleva un asterisco) y confirman dos veces. La administración diseña las filas, reubica y corrige nombres, atiende las solicitudes de cambio, gestiona las cuentas y exporta el listado definitivo. La auditoría se busca por fechas, persona o plaza y tipo de acción, se recorre con «ver más», se comparte por la dirección de la página y se baja en CSV con todas las líneas que cumplen los filtros. Los administradores apuntan sin el tope de los falleros, mueven a cada persona eligiendo fila y plaza, y pueden quitarla de su puesto sin anular al resto. Un fallero solo puede liberar plazas de su propia inscripción; nunca las de otra cuenta. Hay un manual de uso dentro de la app, accesible desde el acceso y desde la cabecera, que se puede imprimir.
+Plataforma privada para repartir las plazas de las filas de la Ofrenda con un plano interactivo que se ve por bloques (una pestaña por bloque) y, en el móvil, con una barra fija que resume la selección y permite continuar sin volver a subir. Hay dos ofrendas, **Valencia** y **Burjassot**, con el mismo selector visible arriba y las mismas cuentas y administradores. Cada ofrenda tiene sus 7 bloques (Carros, Niñas, Niños, Familias, Parejas, Mujeres y Hombres) con 10 filas por bloque: 6 plazas por fila (8 en Familias), 440 plazas por ofrenda y 880 en total. Los falleros eligen butaca, inscriben hasta 6 plazas por inscripción (8 si incluyen Familias), indican si cada persona es fallera o no (quien no lo es lleva un asterisco) y confirman dos veces. La administración diseña las filas, reubica y corrige nombres, atiende las solicitudes de cambio, gestiona las cuentas y exporta el listado definitivo. La comisión filtra las inscripciones y su CSV, las solicitudes y la auditoría por ofrenda, y tiene un resumen de plazas ocupadas y libres por ofrenda y bloque. La auditoría se busca por fechas, persona o plaza, ofrenda y tipo de acción, se recorre con «ver más», se comparte por la dirección de la página y se baja en CSV con todas las líneas que cumplen los filtros. Los administradores apuntan sin el tope de los falleros, mueven a cada persona eligiendo fila y plaza, y pueden quitarla de su puesto sin anular al resto. Un fallero solo puede liberar plazas de su propia inscripción; nunca las de otra cuenta. Hay un manual de uso dentro de la app, accesible desde el acceso y desde la cabecera, que se puede imprimir.
 
 Cosas que hace ahora la web, además de inscribir:
 
@@ -12,6 +12,8 @@ Cosas que hace ahora la web, además de inscribir:
 - **Tocar una plaza ocupada** en el plano muestra el nombre flotante, también en el móvil, sin llevar al final de la página; si se pulsa, abre esa lista con esa persona resaltada.
 - **Imprimir plano** está en la pantalla principal del plano (también para falleros) y descarta los bloques guardados de la configuración anterior que ya no existen en la edición en curso; si no queda ninguno, imprime los de la ofrenda activa.
 - **Después de confirmar**, si la cuenta no tiene inscripción en la otra ofrenda, el resguardo ofrece un botón para apuntarse a Burjassot o Valencia.
+- **Filtro por ofrenda en la comisión**: en Inscripciones filtra la tabla y el CSV; en Solicitudes deja ver solo las de Valencia o Burjassot; en Auditoría filtra los movimientos, se guarda en la dirección y se aplica al CSV.
+- **Resumen de plazas**: pestaña Resumen con ocupadas, libres y total por ofrenda y bloque. Las bloqueadas, retenidas y apartadas no cuentan como libres.
 
 **Stack:** React + TypeScript + Vite + Tailwind en el navegador, **Supabase** (Postgres, Auth, RLS, Realtime) como única base de datos y **GitHub Pages** para publicar. Sin servidores propios y sin servicios de pago.
 
@@ -26,7 +28,7 @@ npm run dev
 Sin credenciales la app arranca en **modo demo**: los datos viven en el navegador y no hace falta ningún servicio. Entra con cualquier email y contraseña; `admin@falla.test` abre el panel de administración. En ese modo un aviso fijo en la parte superior de todas las pantallas (también en el plano) recuerda que las plazas no se comparten entre dispositivos; desaparece solo cuando las variables de Supabase están definidas.
 
 ```bash
-npm test        # 166 pruebas: núcleo contra Postgres real (PGlite), pantallas clave y manual
+npm test        # 181 pruebas: núcleo contra Postgres real (PGlite), pantallas clave y manual
 npm run build   # typecheck + build de producción
 ```
 
@@ -91,7 +93,7 @@ La web publicada es <https://javierormaechea-create.github.io/ofrenda-llibertat/
 
 Ambas son públicas. Si se borran, el sitio publicado vuelve a modo demo.
 
-El esquema ya está aplicado, incluida la migración `0026_dos_ofrendas.sql` (dos ofrendas y 880 plazas). Para volver a aplicarlo o comprobarlo hace falta un token con permiso `database:write` en `secrets/supabase.token` (carpeta ignorada por git):
+El esquema ya está aplicado, incluidas las migraciones `0026_dos_ofrendas.sql` (dos ofrendas y 880 plazas), `0027_resumen_y_auditoria_por_ofrenda.sql` (resumen y auditoría por ofrenda) y `0028_auditoria_ofrenda_inscripcion.sql` (cambio de nombre después de quitar a la persona). Para volver a aplicarlo o comprobarlo hace falta un token con permiso `database:write` en `secrets/supabase.token` (carpeta ignorada por git):
 
 ```bash
 node scripts/aplicar-supabase.mjs         # migraciones + seed + comprobación

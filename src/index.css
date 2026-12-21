@@ -16,6 +16,30 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Cada ofrenda tiene su ambiente: Valencia clara y Burjassot oscura. El color
+   llega hasta el fondo del navegador para que no asome el crema al hacer scroll. */
+html[data-ofrenda='burjassot'] body {
+  background: #0b1422;
+  color: #f5f5f4;
+}
+
+.app-shell {
+  background: var(--crema);
+  transition: background-color 250ms ease, color 250ms ease;
+}
+
+.app-shell.tema-burjassot {
+  background-color: #0b1422;
+  background-image:
+    radial-gradient(900px 420px at 50% 0%, rgba(138, 28, 43, 0.38), transparent 70%),
+    linear-gradient(180deg, #142338 0%, #0b1422 55%, #09101a 100%);
+  color: #f5f5f4;
+}
+
+.tema-burjassot main > p.text-stone-500 {
+  color: #d6d3d1;
+}
+
 /* Evita el zoom automático de iOS al enfocar un campo */
 input,
 select,
@@ -34,8 +58,14 @@ g.seat:focus-visible rect {
   .no-print {
     display: none !important;
   }
-  body {
+  body,
+  html[data-ofrenda='burjassot'] body {
     background: #fff;
+    color: #1c1917;
+  }
+  .app-shell.tema-burjassot {
+    background: #fff !important;
+    color: #1c1917;
   }
 
   /* Con el cuadernillo de impresión abierto se imprime solo él, no la web. */

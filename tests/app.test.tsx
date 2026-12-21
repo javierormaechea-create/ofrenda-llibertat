@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../src/App'
 
@@ -49,6 +49,23 @@ describe('Aplicación con sesión abierta', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Entendido' }))
     expect(screen.queryByRole('dialog', { name: 'Política de privacidad' })).toBeNull()
+  })
+
+  it('cambia el fondo de la aplicación al cambiar de ofrenda', async () => {
+    render(<App />)
+    const btnBurjassot = await screen.findByRole('button', { name: 'Burjassot' })
+
+    const shell = document.querySelector('.app-shell')
+    expect(shell?.className).toContain('tema-valencia')
+    expect(document.documentElement.dataset.ofrenda).toBe('valencia')
+
+    fireEvent.click(btnBurjassot)
+
+    await waitFor(() => expect(shell?.className).toContain('tema-burjassot'))
+    expect(document.documentElement.dataset.ofrenda).toBe('burjassot')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Valencia' }))
+    await waitFor(() => expect(shell?.className).toContain('tema-valencia'))
   })
 
   it('enseña «sin personas» en una inscripción anulada, sin dejar el hueco', async () => {

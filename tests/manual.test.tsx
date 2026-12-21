@@ -29,5 +29,10 @@ describe('Manual de uso', () => {
 
     expect(texto).toMatch(/zonas guardadas que ya no existen/i)
     expect(texto).toMatch(/se descartan/i)
+
+    expect(texto).toMatch(/pestaña Resumen/i)
+    expect(texto).toMatch(/ocupadas, libres y el total por ofrenda y bloque/i)
+    expect(texto).toMatch(/Filtro por ofrenda/i)
+    expect(texto).toMatch(/se aplica al exportar el CSV/i)
   })
 })

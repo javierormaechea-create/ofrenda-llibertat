@@ -17,6 +17,7 @@ import type {
 } from './types'
 import { BackendError, describeError, type Backend } from './backend'
 import { diaDeValencia } from './diaValencia'
+import { slugDeOfrenda } from './ofrendas'
 
 export const DEMO_STORAGE = 'ofrenda-demo-v2'
 const STORAGE = DEMO_STORAGE
@@ -544,6 +545,45 @@ function etiquetaDePlaza(id: string) {
     : ''
 }
 
+/** Ids de inscripción citados en el antes o el después (`inscription`). */
+function inscripcionesEn(valor: unknown): string[] {
+  if (Array.isArray(valor)) return valor.flatMap(inscripcionesEn)
+  if (!valor || typeof valor !== 'object') return []
+  return Object.entries(valor as Record<string, unknown>).flatMap(([clave, contenido]) => {
+    if (clave === 'inscription' && typeof contenido === 'string') return [contenido]
+    return inscripcionesEn(contenido)
+  })
+}
+
+/** Si un movimiento toca plazas, personas o resguardos de esa ofrenda. */
+function entradaEsDeOfrenda(
+  entrada: AuditEntry,
+  inscripciones: AdminInscription[],
+  ofrenda: string,
+): boolean {
+  const slugs = new Set<string>()
+  const anadir = (slug: string) => {
+    if (venueDef(slug)) slugs.add(slug)
+  }
+  for (const id of [...asientosEn(entrada.before), ...asientosEn(entrada.after)]) {
+    anadir(parseSeat(id).venue)
+  }
+  const citadas = [...inscripcionesEn(entrada.before), ...inscripcionesEn(entrada.after)]
+  for (const inscripcion of inscripciones) {
+    if (
+      citadas.includes(inscripcion.id) ||
+      entrada.entityId === inscripcion.id ||
+      inscripcion.people.some((persona) => persona.id === entrada.entityId)
+    ) {
+      anadir(slugDeOfrenda(inscripcion))
+    }
+  }
+  if (entrada.entityId.startsWith('plaza-')) anadir(parseSeat(entrada.entityId).venue)
+  if (entrada.entityId.startsWith('zona-')) anadir(parseZone(entrada.entityId).venue)
+  if (entrada.entityId.startsWith('fila-')) anadir(parseRow(entrada.entityId).venue)
+  return slugs.has(ofrenda)
+}
+
 /** Los mismos filtros que `admin_list_audit_pagina`: fechas de Valencia y texto sin acentos. */
 function filtrarAuditoria(
   entradas: AuditEntry[],
@@ -559,6 +599,7 @@ function filtrarAuditoria(
     : undefined
   const limite = Math.min(Math.max(filtros?.limite ?? 200, 1), 500)
   const accion = filtros?.accion
+  const ofrenda = filtros?.ofrenda
   const antesDe = filtros?.antesDe
 
   return entradas
@@ -566,6 +607,7 @@ function filtrarAuditoria(
       const dia = diaDeValencia(entrada.createdAt)
       if ((desde && dia < desde) || (hasta && dia > hasta)) return false
       if (accion && entrada.action !== accion) return false
+      if (ofrenda && !entradaEsDeOfrenda(entrada, inscripciones, ofrenda)) return false
       // La página siguiente empieza después de la última línea vista, con el
       // mismo orden que la lista: fecha y, si empatan, identificador.
       if (
@@ -1376,7 +1418,34 @@ export const demoBackend: Backend = {
     // fechas de Valencia, texto sin acentos y también el código de resguardo.
     const state = read()
     if (!esAdmin(state)) throw new BackendError('LL403', 'forbidden')
-    return filtrarAuditoria(state.audit ?? [], state.inscriptions, filtros)
+    const todas = [
+      ...state.inscriptions,
+      ...state.pasadas.flatMap((edicion) => edicion.inscriptions),
+    ]
+    return filtrarAuditoria(state.audit ?? [], todas, filtros)
+  },
+
+  async adminSeatSummary() {
+    const state = read()
+    if (!esAdmin(state)) throw new BackendError('LL403', 'forbidden')
+    return VENUES.flatMap((venue) => {
+      const plan = buildPlan(state, venue.slug)
+      return plan.zones.map((zone) => {
+        const seats = zone.rows.flatMap((row) => row.seats)
+        return {
+          venueName: venue.name,
+          venueSlug: venue.slug,
+          zoneName: zone.name,
+          zoneSlug: zone.slug,
+          total: seats.length,
+          occupied: seats.filter((seat) => seat.participantId).length,
+          free: seats.filter(
+            (seat) =>
+              !seat.participantId && !seat.blocked && !seat.holdUserId && !seat.reservedFor,
+          ).length,
+        }
+      })
+    })
   },
 
   async adminResolveRequest(requestId, status) {

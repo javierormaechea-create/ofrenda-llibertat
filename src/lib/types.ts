@@ -68,6 +68,17 @@ export type Plan = {
   venues?: VenueInfo[]
 }
 
+/** Resumen de plazas de un bloque de una ofrenda, para el panel de la comisión. */
+export type VenueSeatSummary = {
+  venueName: string
+  venueSlug: string
+  zoneName: string
+  zoneSlug: string
+  total: number
+  occupied: number
+  free: number
+}
+
 export type AuthUser = {
   id: string
   email: string
@@ -181,6 +192,8 @@ export type AuditFiltros = {
   texto?: string
   /** Solo las líneas de esa acción, tal como la anota la base. */
   accion?: string
+  /** Slug de la ofrenda (valencia o burjassot); vacío = todas. */
+  ofrenda?: string
   /** Página siguiente: la última línea ya vista, que ya no se repite. */
   antesDe?: { createdAt: string; id: number }
   limite?: number

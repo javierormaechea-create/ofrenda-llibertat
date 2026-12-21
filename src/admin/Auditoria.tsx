@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthContext'
 import { describeError } from '../lib/backend'
 import { descargarCsv } from '../lib/csv'
 import { horaDeValencia } from '../lib/diaValencia'
+import { ofrendasDelPlan } from '../lib/ofrendas'
 import type { AdminInscription, AuditEntry, AuditFiltros, Plan } from '../lib/types'
 
 /** Cómo se cuenta cada acción; lo que no esté aquí se enseña tal cual. */
@@ -284,11 +285,11 @@ export function filasDeAuditoria(entradas: AuditEntry[], contexto: Contexto): st
   ]
 }
 
-type Filtros = { desde: string; hasta: string; texto: string; accion: string }
+type Filtros = { desde: string; hasta: string; texto: string; accion: string; ofrenda: string }
 
 type Cursor = NonNullable<AuditFiltros['antesDe']>
 
-const SIN_FILTROS: Filtros = { desde: '', hasta: '', texto: '', accion: '' }
+const SIN_FILTROS: Filtros = { desde: '', hasta: '', texto: '', accion: '', ofrenda: '' }
 
 const PARAMS = Object.keys(SIN_FILTROS) as (keyof Filtros)[]
 
@@ -305,6 +306,7 @@ function consulta(cuales: Filtros, limite: number, antesDe?: Cursor) {
     hasta: cuales.hasta || undefined,
     texto: cuales.texto.trim() || undefined,
     accion: cuales.accion || undefined,
+    ofrenda: cuales.ofrenda || undefined,
     limite,
     antesDe,
   }
@@ -340,7 +342,8 @@ export function Auditoria({
   const { backend } = useAuth()
   const [filtros, setFiltros] = useState<Filtros>(filtrosDeLaUrl)
   const [aplicados, setAplicados] = useState<Filtros>(filtros)
-  const { desde, hasta, texto, accion } = filtros
+  const { desde, hasta, texto, accion, ofrenda } = filtros
+  const ofrendas = ofrendasDelPlan(plan)
   const [entradas, setEntradas] = useState<AuditEntry[]>([])
   const [hayMas, setHayMas] = useState(false)
   const [cargando, setCargando] = useState(true)
@@ -348,7 +351,7 @@ export function Auditoria({
   const [exportando, setExportando] = useState(false)
   const [error, setError] = useState('')
 
-  const hayFiltros = Boolean(desde || hasta || texto || accion)
+  const hayFiltros = Boolean(desde || hasta || texto || accion || ofrenda)
   // Días en texto AAAA-MM-DD: se comparan como texto y el orden es el mismo.
   const fechasAlReves = Boolean(desde && hasta && desde > hasta)
 
@@ -425,7 +428,7 @@ export function Auditoria({
       }
       descargarCsv(
         filasDeAuditoria(todas, contexto),
-        `ofrenda-${plan.edition.year}-auditoria.csv`,
+        `ofrenda-${plan.edition.year}-auditoria${aplicados.ofrenda ? `-${aplicados.ofrenda}` : ''}.csv`,
       )
     } catch (err) {
       setError(describeError(err))
@@ -492,6 +495,21 @@ export function Auditoria({
           />
         </label>
         <label className="text-sm font-medium text-stone-700">
+          Ofrenda
+          <select
+            value={ofrenda}
+            onChange={(event) => setFiltros({ ...filtros, ofrenda: event.target.value })}
+            className="mt-1 block rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm"
+          >
+            <option value="">Todas</option>
+            {ofrendas.map((venue) => (
+              <option key={venue.slug} value={venue.slug}>
+                {venue.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm font-medium text-stone-700">
           Tipo de acción
           <select
             value={accion}
@@ -545,8 +563,8 @@ export function Auditoria({
 
       {!cargando && !error && entradas.length === 0 && (
         <p className="py-4 text-sm text-stone-500">
-          No hay movimientos con esos filtros. Prueba a quitar la fecha, cambiar el tipo de acción,
-          buscar solo por el apellido o limpiar los filtros.
+          No hay movimientos con esos filtros. Prueba a quitar la fecha, cambiar la ofrenda o el
+          tipo de acción, buscar solo por el apellido o limpiar los filtros.
         </p>
       )}
 

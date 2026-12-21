@@ -30,6 +30,16 @@ function Shell() {
   const [manual, setManual] = useState(false)
   const [privacy, setPrivacy] = useState(false)
 
+  const oscuro = plan?.venue?.slug === 'burjassot'
+
+  // El fondo del documento también cambia para que no se vea crema al hacer scroll.
+  useEffect(() => {
+    document.documentElement.dataset.ofrenda = oscuro ? 'burjassot' : 'valencia'
+    return () => {
+      delete document.documentElement.dataset.ofrenda
+    }
+  }, [oscuro])
+
   const loadPlan = useCallback(
     async (venueSlug?: string) => {
       try {
@@ -86,11 +96,19 @@ function Shell() {
   }
 
   return (
-    <div className="app-shell min-h-screen pb-16">
+    <div className={`app-shell min-h-screen pb-16 ${oscuro ? 'tema-burjassot' : 'tema-valencia'}`}>
       {plan?.venues && plan.venues.length > 1 && (
-        <div className="border-b border-[#8a1c2b]/20 bg-[#8a1c2b]/5 no-print">
+        <div
+          className={`border-b no-print ${
+            oscuro ? 'border-white/10 bg-[#0f1b2d]/80' : 'border-[#8a1c2b]/20 bg-[#8a1c2b]/5'
+          }`}
+        >
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2">
-            <span className="text-xs font-semibold tracking-wide text-[#8a1c2b] uppercase">
+            <span
+              className={`text-xs font-semibold tracking-wide uppercase ${
+                oscuro ? 'text-amber-100' : 'text-[#8a1c2b]'
+              }`}
+            >
               Ofrenda:
             </span>
             {plan.venues.map((venue) => {
@@ -105,8 +123,10 @@ function Shell() {
                   aria-pressed={activa}
                   className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
                     activa
-                      ? 'bg-[#8a1c2b] text-white shadow-sm'
-                      : 'border border-[#8a1c2b]/30 bg-white text-[#8a1c2b]'
+                      ? `${oscuro ? 'bg-[#a82339]' : 'bg-[#8a1c2b]'} text-white shadow-sm`
+                      : oscuro
+                        ? 'border border-white/30 bg-white/10 text-white hover:bg-white/20'
+                        : 'border border-[#8a1c2b]/30 bg-white text-[#8a1c2b]'
                   }`}
                 >
                   {venue.name}
@@ -117,41 +137,61 @@ function Shell() {
         </div>
       )}
 
-      <header className="border-b border-stone-200 bg-white no-print">
+      <header
+        className={`border-b no-print ${
+          oscuro ? 'border-white/10 bg-[#0f1b2d]' : 'border-stone-200 bg-white'
+        }`}
+      >
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#8a1c2b] text-sm font-bold text-white">
               FL
             </span>
             <div>
-              <p className="text-sm font-semibold text-stone-900">Ofrenda de Flores</p>
-              <p className="text-xs text-stone-500">Falla Llibertat · Valencia</p>
+              <p className={`text-sm font-semibold ${oscuro ? 'text-stone-50' : 'text-stone-900'}`}>
+                Ofrenda de Flores
+              </p>
+              <p className={`text-xs ${oscuro ? 'text-stone-400' : 'text-stone-500'}`}>
+                Falla Llibertat · Valencia
+              </p>
             </div>
           </div>
 
-          <nav className="order-3 flex w-full max-w-full flex-wrap items-center gap-1 rounded-lg bg-stone-100 p-1 text-sm sm:order-none sm:w-auto">
-            <TabButton active={tab === 'plano'} onClick={() => setTab('plano')}>
+          <nav
+            className={`order-3 flex w-full max-w-full flex-wrap items-center gap-1 rounded-lg p-1 text-sm sm:order-none sm:w-auto ${
+              oscuro ? 'bg-white/10' : 'bg-stone-100'
+            }`}
+          >
+            <TabButton active={tab === 'plano'} onClick={() => setTab('plano')} oscuro={oscuro}>
               Plano
             </TabButton>
-            <TabButton active={tab === 'mi'} onClick={() => setTab('mi')}>
+            <TabButton active={tab === 'mi'} onClick={() => setTab('mi')} oscuro={oscuro}>
               Mi inscripción
             </TabButton>
             {plan?.isAdmin && (
-              <TabButton active={tab === 'admin'} onClick={() => setTab('admin')}>
+              <TabButton active={tab === 'admin'} onClick={() => setTab('admin')} oscuro={oscuro}>
                 Administración
               </TabButton>
             )}
-            <TabButton active={false} onClick={() => setManual(true)}>
+            <TabButton active={false} onClick={() => setManual(true)} oscuro={oscuro}>
               Manual
             </TabButton>
           </nav>
 
-          <div className="flex items-center gap-3 text-xs text-stone-600">
+          <div
+            className={`flex items-center gap-3 text-xs ${
+              oscuro ? 'text-stone-300' : 'text-stone-600'
+            }`}
+          >
             <span className="hidden sm:inline">{user.fullName || user.email}</span>
             <button
               type="button"
               onClick={() => void signOut()}
-              className="rounded-lg border border-stone-300 px-2.5 py-1.5 font-medium text-stone-700"
+              className={`rounded-lg border px-2.5 py-1.5 font-medium ${
+                oscuro
+                  ? 'border-white/25 text-stone-200 hover:bg-white/10'
+                  : 'border-stone-300 text-stone-700'
+              }`}
             >
               Salir
             </button>
@@ -164,7 +204,11 @@ function Shell() {
           <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
         )}
 
-        {!plan && !error && <p className="text-sm text-stone-500">Cargando el plano…</p>}
+        {!plan && !error && (
+          <p className={`text-sm ${oscuro ? 'text-stone-300' : 'text-stone-500'}`}>
+            Cargando el plano…
+          </p>
+        )}
 
         {plan && tab === 'plano' && (
           <PlanPage
@@ -184,12 +228,18 @@ function Shell() {
         )}
       </main>
 
-      <footer className="mx-auto max-w-6xl px-4 pb-8 text-center text-xs text-stone-400 no-print">
+      <footer
+        className={`mx-auto max-w-6xl px-4 pb-8 text-center text-xs no-print ${
+          oscuro ? 'text-stone-300' : 'text-stone-400'
+        }`}
+      >
         Plazas de la Ofrenda · {plan?.edition.year ?? ''} · Datos tratados según la{' '}
         <button
           type="button"
           onClick={() => setPrivacy(true)}
-          className="underline underline-offset-2 hover:text-stone-600"
+          className={`underline underline-offset-2 ${
+            oscuro ? 'hover:text-white' : 'hover:text-stone-600'
+          }`}
         >
           política de privacidad
         </button>{' '}
@@ -204,10 +254,12 @@ function Shell() {
 function TabButton({
   active,
   onClick,
+  oscuro,
   children,
 }: {
   active: boolean
   onClick: () => void
+  oscuro?: boolean
   children: string
 }) {
   return (
@@ -215,7 +267,11 @@ function TabButton({
       type="button"
       onClick={onClick}
       className={`rounded-md px-3 py-1.5 font-medium transition ${
-        active ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600'
+        active
+          ? 'bg-white text-stone-900 shadow-sm'
+          : oscuro
+            ? 'text-stone-300 hover:text-white'
+            : 'text-stone-600'
       }`}
     >
       {children}

@@ -66,6 +66,8 @@ type Props = {
   interactive?: boolean
   /** Plaza que viene marcada desde «Quién está apuntado»: se rodea. */
   highlight?: string | null
+  /** La leyenda va sobre fondo oscuro (tema de Burjassot). */
+  oscuro?: boolean
 }
 
 export function SeatMap({
@@ -75,6 +77,7 @@ export function SeatMap({
   onSeatClick,
   interactive = true,
   highlight = null,
+  oscuro = false,
 }: Props) {
   const [zoom, setZoom] = useState(1)
   const [boxWidth, setBoxWidth] = useState(0)
@@ -149,7 +152,7 @@ export function SeatMap({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Legend />
+        <Legend oscuro={oscuro} />
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -259,13 +262,9 @@ export function SeatMap({
                           onClick={
                             interactive
                               ? () => {
-                                  // En el móvil, tocar una plaza ocupada enseña su nombre
-                                  // flotando encima, igual que el ratón en el ordenador.
-                                  if (nombre) {
-                                    setFlotante({ nombre, cx: x + layout.seatW / 2, top: y })
-                                  } else {
-                                    setFlotante(null)
-                                  }
+                                  // Al pulsar, el aviso único lo pinta la página; se
+                                  // quita el globo de hover para no duplicarlo.
+                                  setFlotante(null)
                                   onSeatClick(seat)
                                 }
                               : undefined
@@ -372,7 +371,7 @@ export function SeatMap({
   )
 }
 
-function Legend() {
+function Legend({ oscuro = false }: { oscuro?: boolean }) {
   const items: Array<[SeatState | 'blocked', string]> = [
     ['free', 'Libre'],
     ['taken', 'Ocupada'],
@@ -383,7 +382,11 @@ function Legend() {
     ['mine', 'Tu reserva'],
   ]
   return (
-    <ul className="flex flex-wrap items-center gap-3 text-xs text-stone-600">
+    <ul
+      className={`flex flex-wrap items-center gap-3 text-xs ${
+        oscuro ? 'text-stone-300' : 'text-stone-600'
+      }`}
+    >
       {items.map(([state, label]) => (
         <li key={label} className="flex items-center gap-1.5">
           <span
@@ -398,7 +401,7 @@ function Legend() {
           {label}
         </li>
       ))}
-      <li className="text-stone-500">* No fallero/a</li>
+      <li className={oscuro ? 'text-stone-400' : 'text-stone-500'}>* No fallero/a</li>
     </ul>
   )
 }
