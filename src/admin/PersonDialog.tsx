@@ -120,7 +120,7 @@ export function PersonDialog({
           </div>
         ) : rows.length === 0 ? (
           <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            No quedan plazas libres en esta zona. Para mover a esta persona hay que liberar
+            No quedan plazas libres en esta ofrenda. Para mover a esta persona hay que liberar
             una antes (mover a alguien o quitar a otra persona de su plaza).
           </p>
         ) : (
@@ -177,8 +177,8 @@ export function PersonDialog({
             </p>
 
             <p className="text-xs text-stone-500">
-              Solo se puede mover dentro de la misma zona: la inscripción entera comparte zona
-              (norma de la ofrenda). Las plazas bloqueadas o retenidas no aparecen.
+              Solo se puede mover dentro de la misma ofrenda; el bloque puede cambiar. Las plazas
+              bloqueadas o retenidas no aparecen.
             </p>
           </div>
         )}

@@ -53,6 +53,14 @@ type SeatRow = {
   hold_user_id: string | null
   hold_expires: string | null
   reserved_for: string | null
+  is_fallero: boolean | null
+  seats_per_row: number
+  admin_only_last_rows: number
+  admin_only: boolean
+  venue_id: string
+  venue_name: string
+  venue_slug: string
+  venue_order: number
 }
 
 const fullName = (first: string | null, l1: string | null, l2: string | null) =>
@@ -139,7 +147,7 @@ export const supabaseBackend: Backend = {
     if (error) fail(error)
   },
 
-  async loadPlan(): Promise<Plan> {
+  async loadPlan(venueSlug?: string): Promise<Plan> {
     const { data: editions, error } = await db()
       .from('edition')
       .select('*')
@@ -150,9 +158,26 @@ export const supabaseBackend: Backend = {
       editions_.find((e) => e.status === 'open') ?? editions_[0]
     if (!editionRow) throw new BackendError('NO_EDITION', 'Todavía no hay ninguna edición creada.')
 
+    const { data: venueRows, error: venuesError } = await db()
+      .from('venue')
+      .select('id, name, slug, sort_order')
+      .eq('edition_id', editionRow.id as string)
+      .order('sort_order')
+    if (venuesError) fail(venuesError)
+    const venues = ((venueRows ?? []) as Array<{ id: string; name: string; slug: string; sort_order: number }>).map(
+      (v) => ({ id: v.id, name: v.name, slug: v.slug, sortOrder: v.sort_order }),
+    )
+    const venue = venues.find((v) => v.slug === venueSlug) ?? venues[0]
+    if (!venue) throw new BackendError('NO_VENUE', 'Todavía no hay ninguna ofrenda creada.')
+
     const [{ data: me }, { data: seats, error: seatsError }] = await Promise.all([
       db().from('profile').select('role').eq('id', (await db().auth.getUser()).data.user?.id ?? '').maybeSingle(),
-      db().from('seat_map').select('*').eq('edition_id', editionRow.id as string).order('zone_order'),
+      db()
+        .from('seat_map')
+        .select('*')
+        .eq('edition_id', editionRow.id as string)
+        .eq('venue_id', venue.id)
+        .order('zone_order'),
     ])
     if (seatsError) fail(seatsError)
     const isAdmin = (me as { role?: string } | null)?.role === 'admin'
@@ -170,6 +195,8 @@ export const supabaseBackend: Backend = {
           colorBg: raw.color_bg,
           colorFg: '#1c1917',
           sortOrder: raw.zone_order,
+          seatsPerRow: raw.seats_per_row,
+          adminOnlyLastRows: raw.admin_only_last_rows,
           rows: [],
         }
         byZone.set(raw.zone_id, zone)
@@ -196,13 +223,17 @@ export const supabaseBackend: Backend = {
         zoneSlug: raw.zone_slug,
         colorBg: raw.color_bg,
         colorFg: '#1c1917',
-        blocked: raw.blocked,
-        blockReason: raw.block_reason,
+        // Las filas reservadas a la comisión se ven, pero el fallero no las elige.
+        blocked: raw.blocked || (!isAdmin && raw.admin_only),
+        blockReason:
+          raw.block_reason ??
+          (!isAdmin && raw.admin_only ? 'Solo la comisión puede apuntar en estas filas' : null),
         participantId: raw.participant_id,
         name: fullName(raw.first_name, raw.last_name1, raw.last_name2),
         holdUserId: raw.hold_user_id,
         holdExpires: raw.hold_expires,
         reservedFor: (raw.reserved_for as string | null) ?? null,
+        isFallero: raw.participant_id ? raw.is_fallero !== false : null,
       }
       row.seats.push(seat)
     }
@@ -231,6 +262,8 @@ export const supabaseBackend: Backend = {
       },
       zones,
       isAdmin,
+      venue,
+      venues,
     }
   },
 
@@ -301,6 +334,7 @@ export const supabaseBackend: Backend = {
         last_name1: p.lastName1,
         last_name2: p.lastName2 || null,
         is_holder: p.isHolder,
+        is_fallero: p.isFallero !== false,
       })),
       p_edition: plan.edition.id,
       p_key: key,
@@ -310,49 +344,57 @@ export const supabaseBackend: Backend = {
     return { code: rows[0]?.code ?? '' }
   },
 
-  async myInscription(): Promise<MyInscription | null> {
+  async myInscriptions(): Promise<MyInscription[]> {
     // Filtrado por `user_id` a propósito: la política de lectura deja ver a un
     // admin TODAS las inscripciones, así que sin este filtro «Mi inscripción»
     // le devolvería la última de cualquier fallero en lugar de la suya.
     const { data: auth } = await db().auth.getUser()
     const userId = auth.user?.id
-    if (!userId) return null
+    if (!userId) return []
     const { data, error } = await db()
       .from('inscription')
       .select(
-        'id, code, created_at, zone:zone_id(name), participant(id, first_name, last_name1, last_name2, is_holder, seat:seat_id(position, seat_row:row_id(label)))',
+        'id, code, created_at, venue:venue_id(name), zone:zone_id(name), participant(id, first_name, last_name1, last_name2, is_holder, is_fallero, seat:seat_id(position, seat_row:row_id(label, zone:zone_id(name))))',
       )
       .eq('user_id', userId)
       .eq('status', 'confirmed')
       .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
     if (error) fail(error)
-    if (!data) return null
-    const row = data as unknown as {
+    const rows = (data ?? []) as unknown as Array<{
       id: string
       code: string
       created_at: string
+      venue: { name: string } | null
       zone: { name: string } | null
       participant: Array<{
         id: string
         first_name: string
         last_name1: string
         last_name2: string | null
-        seat: { position: number; seat_row: { label: string } | null } | null
+        is_fallero: boolean
+        seat: {
+          position: number
+          seat_row: { label: string; zone: { name: string } | null } | null
+        } | null
       }>
-    }
-    return {
+    }>
+    return rows.map((row) => ({
       id: row.id,
       code: row.code,
       createdAt: row.created_at,
       zoneName: row.zone?.name ?? '',
+      venueName: row.venue?.name ?? '',
       people: (row.participant ?? []).map((p) => ({
         id: p.id,
         name: [p.first_name, p.last_name1, p.last_name2].filter(Boolean).join(' '),
-        seatLabel: `${p.seat?.seat_row?.label ?? ''} · plaza ${p.seat?.position ?? ''}`,
+        seatLabel: `${p.seat?.seat_row?.zone?.name ? `${p.seat.seat_row.zone.name} · ` : ''}${p.seat?.seat_row?.label ?? ''} · plaza ${p.seat?.position ?? ''}`,
+        isFallero: p.is_fallero !== false,
       })),
-    }
+    }))
+  },
+
+  async myInscription(): Promise<MyInscription | null> {
+    return (await this.myInscriptions())[0] ?? null
   },
 
   async myRequests() {
@@ -380,8 +422,10 @@ export const supabaseBackend: Backend = {
     if (error) fail(error)
   },
 
-  async requestChange(message) {
-    const mine = await this.myInscription()
+  async requestChange(message, inscriptionId) {
+    const mine = inscriptionId
+      ? (await this.myInscriptions()).find((i) => i.id === inscriptionId)
+      : (await this.myInscriptions())[0]
     if (!mine) throw new BackendError('NO_INSCRIPTION', 'No tienes inscripción activa.')
     const { error } = await db().rpc('create_change_request', {
       p_inscription: mine.id,
@@ -453,7 +497,7 @@ export const supabaseBackend: Backend = {
     const { data, error } = await db()
       .from('inscription')
       .select(
-        'id, code, created_at, status, review_flag, user_id, holder_name, user:user_id(full_name, email), zone:zone_id(name), participant(id, seat_id, first_name, last_name1, last_name2, seat:seat_id(position, seat_row:row_id(label)))',
+        'id, code, created_at, status, review_flag, user_id, holder_name, user:user_id(full_name, email), venue:venue_id(name, slug), zone:zone_id(name), participant(id, seat_id, first_name, last_name1, last_name2, is_fallero, seat:seat_id(position, seat_row:row_id(label, zone:zone_id(name))))',
       )
       .order('created_at', { ascending: false })
     if (error) fail(error)
@@ -466,6 +510,7 @@ export const supabaseBackend: Backend = {
       user_id: string | null
       holder_name: string | null
       user: { full_name: string; email: string } | null
+      venue: { name: string; slug: string } | null
       zone: { name: string } | null
       participant: Array<{
         id: string
@@ -473,7 +518,11 @@ export const supabaseBackend: Backend = {
         first_name: string
         last_name1: string
         last_name2: string | null
-        seat: { position: number; seat_row: { label: string } | null } | null
+        is_fallero: boolean
+        seat: {
+          position: number
+          seat_row: { label: string; zone: { name: string } | null } | null
+        } | null
       }>
     }>
     return rows.map((row) => ({
@@ -486,6 +535,8 @@ export const supabaseBackend: Backend = {
       userEmail: row.user?.email ?? '',
       userName: row.user?.full_name ?? row.holder_name ?? '',
       zoneName: row.zone?.name ?? '',
+      venueName: row.venue?.name ?? '',
+      venueSlug: row.venue?.slug ?? '',
       people: (row.participant ?? []).map((p) => ({
         id: p.id,
         seatId: p.seat_id,
@@ -493,7 +544,8 @@ export const supabaseBackend: Backend = {
         lastName1: p.last_name1,
         lastName2: p.last_name2 ?? '',
         name: [p.first_name, p.last_name1, p.last_name2].filter(Boolean).join(' '),
-        seatLabel: `${p.seat?.seat_row?.label ?? ''} · plaza ${p.seat?.position ?? ''}`,
+        seatLabel: `${p.seat?.seat_row?.zone?.name ? `${p.seat.seat_row.zone.name} · ` : ''}${p.seat?.seat_row?.label ?? ''} · plaza ${p.seat?.position ?? ''}`,
+        isFallero: p.is_fallero !== false,
       })),
     }))
   },
@@ -514,6 +566,7 @@ export const supabaseBackend: Backend = {
         last_name1: p.lastName1,
         last_name2: p.lastName2 || null,
         is_holder: p.isHolder,
+        is_fallero: p.isFallero !== false,
       })),
       p_edition: plan.edition.id,
       p_key: key,

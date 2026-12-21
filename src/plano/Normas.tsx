@@ -21,19 +21,34 @@ export function reglasDeLaOfrenda({
     ...(!isAdmin && maxPerUser !== null
       ? [
           <>
-            Hasta <strong>{maxPerUser} plazas por inscripción</strong>. Si sois más, habla con
-            la comisión.
+            Hasta <strong>{maxPerUser} plazas por inscripción</strong>, titular incluido (8 si
+            alguna plaza es de Familias). Si sois más, habla con la comisión.
           </>,
         ]
       : []),
     ...(sameZoneRule
       ? [
           <>
-            Todas las plazas de una inscripción, de la <strong>misma zona</strong>: Infantil,
-            Familias, Mujeres u Hombres.
+            Todas las plazas de una inscripción, de la <strong>misma zona</strong> (bloque).
           </>,
         ]
       : []),
+    <>
+      Hay dos ofrendas: <strong>Valencia</strong> y <strong>Burjassot</strong>. Cada una tiene su
+      propio plano: apuntarte a una no ocupa plaza en la otra.
+    </>,
+    <>
+      Los bloques son Carros, Niñas, Niños, Familias, Parejas, Mujeres y Hombres. Puedes mezclar
+      bloques en una misma inscripción.
+    </>,
+    <>
+      Cada persona indica si es <strong>fallera o no</strong>. Quien no es fallero lleva un
+      asterisco (*) en su plaza.
+    </>,
+    <>
+      Las <strong>dos últimas filas de Mujeres y Hombres</strong> se ven pero solo las abre la
+      comisión.
+    </>,
     <>
       Las plazas quedan <strong>retenidas 10 minutos</strong> mientras rellenas los datos; si se
       agota el tiempo, se liberan solas.

@@ -51,7 +51,6 @@ export function AdminPage({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [blockMode, setBlockMode] = useState(false)
-  const [newRowSeats, setNewRowSeats] = useState(5)
   const [zoneForRow, setZoneForRow] = useState(plan.zones[0]?.id ?? '')
   const [query, setQuery] = useState('')
   const [purge, setPurge] = useState<PurgeReport[] | null>(null)
@@ -141,13 +140,14 @@ export function AdminPage({
 
   function exportCsv() {
     const rows: string[][] = [
-      ['Código', 'Persona', 'Plaza', 'Zona', 'Cuenta', 'Email', 'Estado', 'Fecha'],
+      ['Código', 'Ofrenda', 'Persona', 'Plaza', 'Bloque', 'Cuenta', 'Email', 'Estado', 'Fecha'],
     ]
     for (const inscription of inscriptions) {
       for (const person of inscription.people) {
         rows.push([
           inscription.code,
-          person.name,
+          inscription.venueName ?? plan.venue?.name ?? '',
+          `${person.name}${person.isFallero === false ? ' *' : ''}`,
           person.seatLabel,
           inscription.zoneName,
           inscription.userName,
@@ -161,10 +161,12 @@ export function AdminPage({
   }
 
   function freeSeatsFor(inscription: AdminInscription): PlanSeat[] {
-    const zone = plan.zones.find((candidate) => candidate.name === inscription.zoneName)
-    if (!zone) return []
-    return zone.rows
-      .flatMap((row) => row.seats)
+    // Mover solo dentro de la misma ofrenda; el bloque puede cambiar.
+    if (inscription.venueName && plan.venue && inscription.venueName !== plan.venue.name) {
+      return []
+    }
+    return plan.zones
+      .flatMap((zone) => zone.rows.flatMap((row) => row.seats))
       .filter((seat) => !seat.participantId && !seat.blocked && !seat.holdUserId)
   }
 
@@ -176,6 +178,7 @@ export function AdminPage({
       inscription.userEmail.toLowerCase().includes(needle) ||
       inscription.userName.toLowerCase().includes(needle) ||
       inscription.zoneName.toLowerCase().includes(needle) ||
+      (inscription.venueName ?? '').toLowerCase().includes(needle) ||
       inscription.people.some((person) => person.name.toLowerCase().includes(needle))
     )
   })
@@ -186,7 +189,9 @@ export function AdminPage({
         <div>
           <h2 className="text-xl font-bold text-stone-900">Administración</h2>
           <p className="text-sm text-stone-600">
-            {plan.edition.title} · {plan.edition.status === 'open' ? 'abierta' : 'cerrada'}
+            {plan.edition.title}
+            {plan.venue ? ` · Ofrenda de ${plan.venue.name}` : ''} ·{' '}
+            {plan.edition.status === 'open' ? 'abierta' : 'cerrada'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -305,20 +310,18 @@ export function AdminPage({
                   </option>
                 ))}
               </select>
-              <input
-                type="number"
-                min={3}
-                max={5}
-                value={newRowSeats}
-                onChange={(e) => setNewRowSeats(Number(e.target.value))}
-                className="w-20 rounded-lg border border-stone-300 px-2 py-1.5"
-                aria-label="Plazas de la fila nueva"
-                title="Norma de la ofrenda: 5 plazas por fila (3 o 4 solo al final)"
-              />
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void run(() => backend.adminAddRow(zoneForRow, '', newRowSeats))}
+                onClick={() =>
+                  void run(() =>
+                    backend.adminAddRow(
+                      zoneForRow,
+                      '',
+                      plan.zones.find((zone) => zone.id === zoneForRow)?.seatsPerRow ?? 6,
+                    ),
+                  )
+                }
                 className="rounded-lg bg-[#8a1c2b] px-3 py-1.5 font-semibold text-white disabled:opacity-60"
               >
                 Añadir fila
@@ -326,8 +329,8 @@ export function AdminPage({
             </div>
           </div>
           <p className="mb-3 text-xs text-stone-500">
-            Norma de la ofrenda: filas de 5. Solo la última fila de cada zona puede
-            tener 3 o 4 plazas.
+            Filas de 6 plazas (Familias: 8). Se pueden añadir o quitar filas por bloque. Las dos
+            últimas filas de Mujeres y Hombres solo las abre la comisión.
           </p>
 
           <SeatMap plan={plan} userId={null} selected={[]} onSeatClick={onSeatClick} />
@@ -338,7 +341,6 @@ export function AdminPage({
                 key={zone.id}
                 zone={zone}
                 busy={busy}
-                onResize={(rowId, seats) => void run(() => backend.adminSetRowSeats(rowId, seats))}
                 onDelete={(rowId) => void run(() => backend.adminDeleteRow(rowId))}
                 onReserve={(rowId, label) =>
                   void run(async () => {
@@ -405,7 +407,8 @@ export function AdminPage({
                           className="flex flex-wrap items-center gap-1.5 py-0.5 text-xs"
                         >
                           <span>
-                            {person.name} · {person.seatLabel}
+                            {person.name}
+                            {person.isFallero === false && ' *'} · {person.seatLabel}
                           </span>
                           {inscription.status === 'confirmed' && (
                             <span className="flex gap-1">
@@ -758,13 +761,11 @@ export function AdminPage({
 function ZoneRows({
   zone,
   busy,
-  onResize,
   onDelete,
   onReserve,
 }: {
   zone: PlanZone
   busy: boolean
-  onResize: (rowId: string, seats: number) => void
   onDelete: (rowId: string) => void
   onReserve: (rowId: string, label: string | null) => void
 }) {
@@ -815,24 +816,6 @@ function ZoneRows({
                   )}
                 <option value="__otra">Otra…</option>
               </select>
-              <button
-                type="button"
-                disabled={busy || row.seats.length <= 3}
-                onClick={() => onResize(row.id, row.seats.length - 1)}
-                className="h-6 w-6 rounded border border-stone-300 text-stone-700 disabled:opacity-40"
-                aria-label={`Quitar una plaza a ${row.label}`}
-              >
-                −
-              </button>
-              <button
-                type="button"
-                disabled={busy || row.seats.length >= 5}
-                onClick={() => onResize(row.id, row.seats.length + 1)}
-                className="h-6 w-6 rounded border border-stone-300 text-stone-700 disabled:opacity-40"
-                aria-label={`Añadir una plaza a ${row.label}`}
-              >
-                +
-              </button>
               <button
                 type="button"
                 disabled={busy}

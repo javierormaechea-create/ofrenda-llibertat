@@ -4,7 +4,7 @@ import { demoBackend } from '../src/lib/demoBackend'
 import type { Person } from '../src/lib/types'
 
 const ana: Person = {
-  seatId: 'plaza-infantil-1-3',
+  seatId: 'plaza-valencia-carros-1-3',
   firstName: 'Ana',
   lastName1: 'Pérez',
   lastName2: '',
@@ -12,7 +12,7 @@ const ana: Person = {
 }
 
 const luis: Person = {
-  seatId: 'plaza-infantil-1-4',
+  seatId: 'plaza-valencia-carros-1-4',
   firstName: 'Luis',
   lastName1: 'Ferrer',
   lastName2: '',
@@ -34,7 +34,7 @@ describe('la bolsa de plazas liberadas en la demo', () => {
     expect(plazas).toHaveLength(1)
     expect(plazas[0]).toMatchObject({
       seatId: ana.seatId,
-      zoneName: 'Infantil',
+      zoneName: 'Carros',
       rowLabel: 'Fila 1',
       position: 3,
     })
@@ -66,7 +66,7 @@ describe('la bolsa de plazas liberadas en la demo', () => {
   it('mover a alguien no llena la bolsa: su plaza no se libera', async () => {
     await demoBackend.signIn('admin@falla.test', 'secreta')
     await demoBackend.adminCreateAssisted([ana.seatId], [ana], 'clave-demo')
-    await demoBackend.adminMoveParticipant(`p-${ana.seatId}`, 'plaza-infantil-1-5')
+    await demoBackend.adminMoveParticipant(`p-${ana.seatId}`, 'plaza-valencia-carros-1-5')
 
     expect(await demoBackend.releasedSeats()).toEqual([])
   })

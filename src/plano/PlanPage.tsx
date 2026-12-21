@@ -5,6 +5,7 @@ import type { Person, Plan, PlanSeat } from '../lib/types'
 import { Normas } from './Normas'
 import { SeatMap, freeSeat, seatState } from './SeatMap'
 import { Receipt } from './Receipt'
+import { PrintPlan } from '../admin/PrintPlan'
 
 type Step = 'select' | 'people' | 'review'
 
@@ -21,11 +22,15 @@ function findSeat(plan: Plan, id: string): PlanSeat | undefined {
 export function PlanPage({
   plan,
   onRefresh,
+  onVenueChange,
 }: {
   plan: Plan
   onRefresh: () => Promise<void>
+  /** Cambia a la otra ofrenda desde el resguardo. */
+  onVenueChange?: (slug: string) => void
 }) {
   const { backend, user } = useAuth()
+  const [printOpen, setPrintOpen] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
   const [step, setStep] = useState<Step>('select')
   const [people, setPeople] = useState<Person[]>([])
@@ -40,6 +45,8 @@ export function PlanPage({
     code: string
     people: Person[]
     assisted: boolean
+    otherVenueName?: string
+    otherVenueSlug?: string
   } | null>(null)
   const [assisted, setAssisted] = useState(false)
   const [key, setKey] = useState(() => crypto.randomUUID())
@@ -54,8 +61,16 @@ export function PlanPage({
   const filaRef = useRef<HTMLButtonElement>(null)
 
   const max = plan.edition.maxPerUser
-  // La comisión apunta grupos enteros; el fallero sigue con su tope.
-  const limit = plan.isAdmin ? Infinity : max
+  // La comisión apunta grupos enteros; el fallero tiene 6 plazas (8 si alguna es
+  // de Familias). El tope se calcula con las plazas elegidas.
+  const capFor = (seatIds: string[]) => {
+    if (plan.isAdmin) return Infinity
+    const plazas = seatIds
+      .map((id) => findSeat(plan, id))
+      .map((seat) => plan.zones.find((zone) => zone.id === seat?.zoneId)?.seatsPerRow ?? max)
+    return Math.max(max, ...plazas)
+  }
+  const limit = capFor(selected)
   const selectedSeats = useMemo(
     () => selected.map((id) => findSeat(plan, id)).filter((s): s is PlanSeat => Boolean(s)),
     [plan, selected],
@@ -87,6 +102,7 @@ export function PlanPage({
               rowLabel: row.label,
               position: seat.position,
               name: seat.name,
+              isFallero: seat.isFallero,
             })),
         ),
       ),
@@ -116,19 +132,6 @@ export function PlanPage({
     const completa = findSeat(plan, seat.seatId)
     if (completa) setDetail(completa)
     window.setTimeout(() => mapaRef.current?.scrollIntoView?.({ block: 'start' }), 80)
-  }
-
-  /** El camino inverso: la butaca tocada abre la lista con su fila a la vista. */
-  function verEnLaLista(seatId: string) {
-    setResaltada(seatId)
-    // Si un filtro deja fuera a esa persona, no habría fila que enseñar.
-    if (!visibles.some((seat) => seat.seatId === seatId)) setBusca('')
-    if (listaRef.current) listaRef.current.open = true
-    window.setTimeout(() => {
-      // En el móvil hay una barra fija abajo: centrar la fila la deja a la vista.
-      const block = window.matchMedia?.('(min-width: 1024px)').matches ? 'nearest' : 'center'
-      filaRef.current?.scrollIntoView?.({ block })
-    }, 80)
   }
 
   const zoneTabs = plan.zones.map((zone) => {
@@ -202,9 +205,9 @@ export function PlanPage({
       state === 'held' ||
       (state === 'reserved' && !plan.isAdmin)
     ) {
+      // Tocar una plaza ocupada enseña el nombre flotando sobre la butaca, sin
+      // arrastrar la página hasta la lista.
       setDetail(seat)
-      // Una plaza ocupada lleva a su fila en «Quién está apuntado».
-      if (seat.participantId) verEnLaLista(seat.seatId)
       return
     }
     // Tocar el plano manda: se quita el resaltado de la lista.
@@ -213,8 +216,9 @@ export function PlanPage({
       setSelected((current) => current.filter((id) => id !== seat.seatId))
       return
     }
-    if (selected.length >= limit) {
-      setError(`Puedes elegir como máximo ${limit} plazas por inscripción.`)
+    const nextLimit = capFor([...selected, seat.seatId])
+    if (selected.length >= nextLimit) {
+      setError(`Puedes elegir como máximo ${nextLimit} plazas por inscripción.`)
       return
     }
     const currentZone = selected.length ? findSeat(plan, selected[0])?.zoneId : undefined
@@ -260,6 +264,7 @@ export function PlanPage({
             lastName1: index === 0 ? holder.lastName1 : '',
             lastName2: index === 0 ? holder.lastName2 : '',
             isHolder: index === 0,
+            isFallero: true,
           }
         }),
       )
@@ -274,9 +279,19 @@ export function PlanPage({
     }
   }
 
-  function updatePerson(index: number, field: keyof Person, value: string) {
+  function updatePerson(
+    index: number,
+    field: 'firstName' | 'lastName1' | 'lastName2',
+    value: string,
+  ) {
     setPeople((current) =>
       current.map((person, i) => (i === index ? { ...person, [field]: value } : person)),
+    )
+  }
+
+  function setFallero(index: number, value: boolean) {
+    setPeople((current) =>
+      current.map((person, i) => (i === index ? { ...person, isFallero: value } : person)),
     )
   }
 
@@ -299,7 +314,31 @@ export function PlanPage({
       const result = assisted
         ? await backend.adminCreateAssisted(selected, people, key)
         : await backend.confirm(selected, people, key)
-      setReceipt({ code: result.code, people, assisted })
+      // Si la cuenta no tiene inscripción en la otra ofrenda, el resguardo
+      // ofrece apuntarse a ella.
+      let otherVenueName: string | undefined
+      let otherVenueSlug: string | undefined
+      if (!assisted && plan.venue && plan.venues) {
+        const otra = plan.venues.find((v) => v.slug !== plan.venue?.slug)
+        if (otra) {
+          try {
+            const mias = (await backend.myInscriptions?.()) ?? []
+            if (!mias.some((i) => i.venueName === otra.name)) {
+              otherVenueName = otra.name
+              otherVenueSlug = otra.slug
+            }
+          } catch {
+            // Si no se puede comprobar, no se ofrece el atajo.
+          }
+        }
+      }
+      setReceipt({
+        code: result.code,
+        people,
+        assisted,
+        otherVenueName,
+        otherVenueSlug,
+      })
       setModal(false)
       setStep('select')
       setPeople([])
@@ -337,6 +376,16 @@ export function PlanPage({
         people={receipt.people}
         plan={plan}
         assisted={receipt.assisted}
+        venueName={plan.venue?.name}
+        otherVenueName={receipt.otherVenueName}
+        onGoOther={
+          receipt.otherVenueSlug
+            ? () => {
+                onVenueChange?.(receipt.otherVenueSlug as string)
+                setReceipt(null)
+              }
+            : undefined
+        }
         onDone={() => setReceipt(null)}
         onRefresh={onRefresh}
       />
@@ -348,6 +397,11 @@ export function PlanPage({
       <section ref={mapaRef} className="min-w-0 scroll-mt-20">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
+            {plan.venue && (
+              <p className="mb-1 inline-flex rounded-full bg-[#8a1c2b] px-3 py-1 text-xs font-bold tracking-wide text-white uppercase">
+                Ofrenda de {plan.venue.name}
+              </p>
+            )}
             <h2 className="text-xl font-bold text-stone-900">{plan.edition.title}</h2>
             <p className="text-sm text-stone-600">
               {plan.zones.reduce(
@@ -366,15 +420,24 @@ export function PlanPage({
               plazas libres
             </p>
           </div>
-          <span
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${
-              plan.edition.status === 'open'
-                ? 'bg-emerald-100 text-emerald-800'
-                : 'bg-stone-200 text-stone-700'
-            }`}
-          >
-            {plan.edition.status === 'open' ? 'Inscripciones abiertas' : 'Inscripciones cerradas'}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPrintOpen(true)}
+              className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-700"
+            >
+              Imprimir plano
+            </button>
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                plan.edition.status === 'open'
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : 'bg-stone-200 text-stone-700'
+              }`}
+            >
+              {plan.edition.status === 'open' ? 'Inscripciones abiertas' : 'Inscripciones cerradas'}
+            </span>
+          </div>
         </div>
 
         <Normas
@@ -470,9 +533,9 @@ export function PlanPage({
               {step === 'people' && 'Datos de los integrantes'}
               {step === 'review' && 'Revisión final'}
             </h3>
-            {step === 'select' ? (
+                          {step === 'select' ? (
               <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-semibold text-stone-700">
-                {plan.isAdmin ? selected.length : `${selected.length}/${max}`}
+                {plan.isAdmin ? selected.length : `${selected.length}/${limit}`}
               </span>
             ) : assisted ? (
               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
@@ -498,8 +561,10 @@ export function PlanPage({
               {selectedSeats.length === 0 ? (
                 <p className="mt-3 text-sm leading-relaxed text-stone-600">
                   Pulsa una plaza verde para elegirla. Toca una plaza roja para ver quién la
-                  ocupa, o abre «Quién está apuntado» para ver la lista entera. Todas las plazas
-                  deben ser de la misma zona: cambia de zona con las pestañas de arriba.
+                  ocupa, o abre «Quién está apuntado» para ver la lista entera.{' '}
+                  {plan.edition.sameZoneRule
+                    ? 'Todas las plazas deben ser de la misma zona: cambia de zona con las pestañas de arriba.'
+                    : 'Puedes mezclar bloques: cambia de bloque con las pestañas de arriba.'}
                 </p>
               ) : (
                 <ul className="mt-3 space-y-1.5 text-sm">
@@ -584,6 +649,20 @@ export function PlanPage({
                             className="w-full min-w-0 rounded-lg border border-stone-300 px-2.5 py-1.5"
                           />
                         </div>
+                        <label className="flex items-center gap-2 text-sm text-stone-700">
+                          <input
+                            type="checkbox"
+                            checked={person.isFallero !== false}
+                            onChange={(e) => setFallero(index, e.target.checked)}
+                            className="h-4 w-4"
+                          />
+                          <span>
+                            Es fallero/a{' '}
+                            <span className="text-xs text-stone-500">
+                              (si no lo marcas, sale con asterisco *)
+                            </span>
+                          </span>
+                        </label>
                       </div>
                     </div>
                   )
@@ -629,6 +708,7 @@ export function PlanPage({
                           {[person.firstName, person.lastName1, person.lastName2]
                             .filter(Boolean)
                             .join(' ')}
+                          {person.isFallero === false && ' *'}
                         </td>
                         <td className="py-2 text-stone-600">
                           {seat
@@ -698,6 +778,9 @@ export function PlanPage({
               aria-label="Buscar en quién está apuntado"
               className="mt-2 w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm"
             />
+            {occupied.some((seat) => seat.isFallero === false) && (
+              <p className="mt-1 text-xs text-stone-500">* No fallero/a</p>
+            )}
             <ul className="mt-2 max-h-72 divide-y divide-stone-100 overflow-auto text-sm">
               {visibles.map((seat) => {
                 const activa = seat.seatId === resaltada
@@ -715,6 +798,7 @@ export function PlanPage({
                     >
                       <span className="block font-medium leading-snug text-stone-900">
                         {seat.name ?? '—'}
+                        {seat.isFallero === false && ' *'}
                       </span>
                       <span className="block text-xs text-stone-500">
                         {seat.zoneName} · {seat.rowLabel} · plaza {seat.position}
@@ -760,6 +844,7 @@ export function PlanPage({
                   {[person.firstName, person.lastName1, person.lastName2]
                     .filter(Boolean)
                     .join(' ')}
+                  {person.isFallero === false && ' *'}
                 </li>
               ))}
             </ul>
@@ -783,6 +868,8 @@ export function PlanPage({
           </div>
         </div>
       )}
+
+      {printOpen && <PrintPlan plan={plan} onClose={() => setPrintOpen(false)} />}
 
       {/* En el móvil el panel de selección queda al final de un plano largo:
           esta barra deja siempre a mano el recuento y el botón de seguir. */}

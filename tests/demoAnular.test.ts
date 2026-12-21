@@ -4,7 +4,7 @@ import { demoBackend } from '../src/lib/demoBackend'
 import type { Person, PlanSeat } from '../src/lib/types'
 
 const ana: Person = {
-  seatId: 'plaza-infantil-1-3',
+  seatId: 'plaza-valencia-carros-1-3',
   firstName: 'Ana',
   lastName1: 'Pérez',
   lastName2: '',
@@ -12,7 +12,7 @@ const ana: Person = {
 }
 
 const luis: Person = {
-  seatId: 'plaza-infantil-1-4',
+  seatId: 'plaza-valencia-carros-1-4',
   firstName: 'Luis',
   lastName1: 'Ferrer',
   lastName2: '',

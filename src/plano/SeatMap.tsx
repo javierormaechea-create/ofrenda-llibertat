@@ -41,9 +41,12 @@ export function seatState(
   return 'free'
 }
 
+const nombreVisible = (seat: PlanSeat) =>
+  seat.name ? `${seat.name}${seat.isFallero === false ? ' *' : ''}` : null
+
 function ariaLabel(seat: PlanSeat, state: SeatState) {
   const base = `${seat.zoneName}, ${seat.rowLabel}, plaza ${seat.position}`
-  if (state === 'taken' && seat.name) return `${base}, ocupada por ${seat.name}`
+  if (state === 'taken' && seat.name) return `${base}, ocupada por ${nombreVisible(seat)}`
   if (state === 'selected') return `${base}, seleccionada`
   if (state === 'mine') return `${base}, retenida por ti`
   if (state === 'blocked') return `${base}, bloqueada`
@@ -237,7 +240,7 @@ export function SeatMap({
                       const state = seatState(seat, selected, userId)
                       const x = PAD + LABEL_W + (seat.position - 1) * (layout.seatW + GAP)
                       // Solo las plazas ocupadas tienen un nombre que enseñar.
-                      const nombre = state === 'taken' && seat.name ? seat.name : null
+                      const nombre = state === 'taken' ? nombreVisible(seat) : null
                       const mostrarNombre = () => {
                         if (nombre) {
                           setFlotante({ nombre, cx: x + layout.seatW / 2, top: y })
@@ -256,7 +259,13 @@ export function SeatMap({
                           onClick={
                             interactive
                               ? () => {
-                                  setFlotante(null)
+                                  // En el móvil, tocar una plaza ocupada enseña su nombre
+                                  // flotando encima, igual que el ratón en el ordenador.
+                                  if (nombre) {
+                                    setFlotante({ nombre, cx: x + layout.seatW / 2, top: y })
+                                  } else {
+                                    setFlotante(null)
+                                  }
                                   onSeatClick(seat)
                                 }
                               : undefined
@@ -389,6 +398,7 @@ function Legend() {
           {label}
         </li>
       ))}
+      <li className="text-stone-500">* No fallero/a</li>
     </ul>
   )
 }

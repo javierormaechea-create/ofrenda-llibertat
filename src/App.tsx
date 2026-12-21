@@ -30,15 +30,18 @@ function Shell() {
   const [manual, setManual] = useState(false)
   const [privacy, setPrivacy] = useState(false)
 
-  const loadPlan = useCallback(async () => {
-    try {
-      const next = await backend.loadPlan()
-      setPlan(next)
-      setError('')
-    } catch (err) {
-      setError(describeError(err))
-    }
-  }, [backend])
+  const loadPlan = useCallback(
+    async (venueSlug?: string) => {
+      try {
+        const next = await backend.loadPlan(venueSlug)
+        setPlan(next)
+        setError('')
+      } catch (err) {
+        setError(describeError(err))
+      }
+    },
+    [backend],
+  )
 
   useEffect(() => {
     if (user) void loadPlan()
@@ -50,7 +53,7 @@ function Shell() {
     let timer: number | undefined
     const unsubscribe = backend.subscribePlan(() => {
       window.clearTimeout(timer)
-      timer = window.setTimeout(() => void loadPlan(), 800)
+      timer = window.setTimeout(() => void loadPlan(plan?.venue?.slug), 800)
     })
     return () => {
       window.clearTimeout(timer)
@@ -84,6 +87,36 @@ function Shell() {
 
   return (
     <div className="app-shell min-h-screen pb-16">
+      {plan?.venues && plan.venues.length > 1 && (
+        <div className="border-b border-[#8a1c2b]/20 bg-[#8a1c2b]/5 no-print">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2">
+            <span className="text-xs font-semibold tracking-wide text-[#8a1c2b] uppercase">
+              Ofrenda:
+            </span>
+            {plan.venues.map((venue) => {
+              const activa = venue.slug === plan.venue?.slug
+              return (
+                <button
+                  key={venue.slug}
+                  type="button"
+                  onClick={() => {
+                    if (!activa) void loadPlan(venue.slug)
+                  }}
+                  aria-pressed={activa}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+                    activa
+                      ? 'bg-[#8a1c2b] text-white shadow-sm'
+                      : 'border border-[#8a1c2b]/30 bg-white text-[#8a1c2b]'
+                  }`}
+                >
+                  {venue.name}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       <header className="border-b border-stone-200 bg-white no-print">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
@@ -133,10 +166,21 @@ function Shell() {
 
         {!plan && !error && <p className="text-sm text-stone-500">Cargando el plano…</p>}
 
-        {plan && tab === 'plano' && <PlanPage plan={plan} onRefresh={loadPlan} />}
+        {plan && tab === 'plano' && (
+          <PlanPage
+            key={plan.venue?.slug ?? 'plano'}
+            plan={plan}
+            onRefresh={() => loadPlan(plan.venue?.slug)}
+            onVenueChange={(slug) => void loadPlan(slug)}
+          />
+        )}
         {plan && tab === 'mi' && <MiInscripcion onVerPlano={() => setTab('plano')} />}
         {plan && tab === 'admin' && plan.isAdmin && (
-          <AdminPage plan={plan} onRefresh={loadPlan} />
+          <AdminPage
+            key={`admin-${plan.venue?.slug ?? 'plano'}`}
+            plan={plan}
+            onRefresh={() => loadPlan(plan.venue?.slug)}
+          />
         )}
       </main>
 

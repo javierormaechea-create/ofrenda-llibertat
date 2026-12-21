@@ -220,10 +220,10 @@ async function revisarVista(navegador, vista, normas) {
           )
           const libres = limpio(await pagina.getByText(/^\d+ plazas libres$/).first().innerText())
           const zonas = pagina.getByRole('button', {
-            name: /^(Infantil|Familias|Mujeres|Hombres)\s+\d+ libres/,
+            name: /^(Carros|Niñas|Niños|Familias|Parejas|Mujeres|Hombres)\s+\d+ libres/,
           })
           const cuantas = await zonas.count()
-          exigir(cuantas === 4, `hay ${cuantas} zonas (se esperan 4)`)
+          exigir(cuantas === 7, `hay ${cuantas} bloques (se esperan 7)`)
           const activa = limpio(
             (await pagina.locator('button[aria-pressed="true"]').first().innerText()).split('\n')[0],
           )
@@ -239,7 +239,7 @@ async function revisarVista(navegador, vista, normas) {
               ),
           )
           exigir(raras.length === 0, `butacas sin estado legible: ${raras.slice(0, 3).join(' / ')}`)
-          return `${titulo} · ${libres} · 4 zonas · ${etiquetas.length} butacas en ${activa}`
+          return `${titulo} · ${libres} · 7 bloques · ${etiquetas.length} butacas en ${activa}`
         })
 
         await comprobar(id, 'quién está apuntado', async () => {

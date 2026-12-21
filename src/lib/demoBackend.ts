@@ -24,7 +24,7 @@ const STORAGE = DEMO_STORAGE
 /** Una edición ya cerrada: sus datos solo se van con la purga. */
 type EdicionPasada = { year: number; inscriptions: AdminInscription[]; requests: AdminRequest[] }
 
-type Occupied = { name: string; email: string; participantId?: string }
+type Occupied = { name: string; email: string; participantId?: string; isFallero?: boolean }
 
 type DemoState = {
   users: Array<AuthUser & { password: string }>
@@ -47,18 +47,33 @@ type DemoState = {
   pasadas: EdicionPasada[]
 }
 
-// Norma de la ofrenda: filas de 5 (750 plazas en total).
-const rowsOf = (count: number) => Array.from({ length: count }, () => 5)
-
-const ZONE_DEFS = [
-  { slug: 'infantil', name: 'Infantil', bg: '#eaf7ef', fg: '#17603c', rows: rowsOf(30) },
-  { slug: 'familias', name: 'Familias', bg: '#eaf1fb', fg: '#1d4f8f', rows: rowsOf(40) },
-  { slug: 'mujeres', name: 'Mujeres', bg: '#fdeef3', fg: '#8c2a4f', rows: rowsOf(40) },
-  { slug: 'hombres', name: 'Hombres', bg: '#fdf3e6', fg: '#8a5115', rows: rowsOf(40) },
+const VENUES = [
+  { slug: 'valencia', name: 'Valencia' },
+  { slug: 'burjassot', name: 'Burjassot' },
 ]
 
+const ZONE_DEFS = [
+  { slug: 'carros', name: 'Carros', bg: '#fff7e6', fg: '#8a5115', seats: 6, adminOnly: 0 },
+  { slug: 'ninas', name: 'Niñas', bg: '#fdeef3', fg: '#8c2a4f', seats: 6, adminOnly: 0 },
+  { slug: 'ninos', name: 'Niños', bg: '#eaf1fb', fg: '#1d4f8f', seats: 6, adminOnly: 0 },
+  { slug: 'familias', name: 'Familias', bg: '#eaf7ef', fg: '#17603c', seats: 8, adminOnly: 0 },
+  { slug: 'parejas', name: 'Parejas', bg: '#f3eefe', fg: '#5b2a86', seats: 6, adminOnly: 0 },
+  { slug: 'mujeres', name: 'Mujeres', bg: '#fdf0e9', fg: '#8c3b1f', seats: 6, adminOnly: 2 },
+  { slug: 'hombres', name: 'Hombres', bg: '#eaf6f8', fg: '#155e75', seats: 6, adminOnly: 2 },
+]
+
+/** 10 filas por bloque, con las plazas por fila de cada bloque. */
+const defaultRows = (zone: (typeof ZONE_DEFS)[number]) =>
+  Array.from({ length: 10 }, () => zone.seats)
+
+const layoutKey = (venue: string, slug: string) => `${venue}:${slug}`
+
 const defaultLayout = () =>
-  Object.fromEntries(ZONE_DEFS.map((z) => [z.slug, [...z.rows]])) as Record<string, number[]>
+  Object.fromEntries(
+    VENUES.flatMap((venue) =>
+      ZONE_DEFS.map((zone) => [layoutKey(venue.slug, zone.slug), defaultRows(zone)]),
+    ),
+  ) as Record<string, number[]>
 
 /**
  * Edición anterior caducada: en la demo enseña la purga sin tocar la edición en
@@ -186,24 +201,28 @@ const inscripcionesActuales = (): AdminInscription[] => [
     userEmail: '',
     userName: 'Marta Solís',
     zoneName: 'Familias',
+    venueName: 'Valencia',
+    venueSlug: 'valencia',
     people: [
       {
         id: 'p-2027-1',
-        seatId: 'plaza-familias-2-1',
+        seatId: 'plaza-valencia-familias-2-1',
         firstName: 'Marta',
         lastName1: 'Solís',
         lastName2: '',
         name: 'Marta Solís',
-        seatLabel: 'Fila 2 · plaza 1',
+        seatLabel: 'Familias · Fila 2 · plaza 1',
+        isFallero: true,
       },
       {
         id: 'p-2027-2',
-        seatId: 'plaza-familias-2-3',
+        seatId: 'plaza-valencia-familias-2-3',
         firstName: 'Pau',
         lastName1: 'Solís',
         lastName2: '',
         name: 'Pau Solís',
-        seatLabel: 'Fila 2 · plaza 3',
+        seatLabel: 'Familias · Fila 2 · plaza 3',
+        isFallero: true,
       },
     ],
   },
@@ -211,8 +230,18 @@ const inscripcionesActuales = (): AdminInscription[] => [
 
 /** Las plazas que ocupa la inscripción sembrada en la edición en curso. */
 const ocupadasActuales = (): Record<string, Occupied> => ({
-  'plaza-familias-2-1': { name: 'Marta Solís', email: '', participantId: 'p-2027-1' },
-  'plaza-familias-2-3': { name: 'Pau Solís', email: '', participantId: 'p-2027-2' },
+  'plaza-valencia-familias-2-1': {
+    name: 'Marta Solís',
+    email: '',
+    participantId: 'p-2027-1',
+    isFallero: true,
+  },
+  'plaza-valencia-familias-2-3': {
+    name: 'Pau Solís',
+    email: '',
+    participantId: 'p-2027-2',
+    isFallero: true,
+  },
 })
 
 /** El rastro de la edición en curso: se queda aunque la comisión purgue la pasada. */
@@ -226,7 +255,7 @@ const rastroActual = (): AuditEntry[] => [
     ...COMISION,
     before: null,
     after: {
-      seats: ['plaza-familias-2-1', 'plaza-familias-2-2'],
+      seats: ['plaza-valencia-familias-2-1', 'plaza-valencia-familias-2-3'],
       code: ACTUAL.code,
       holder: 'Marta Solís',
     },
@@ -248,8 +277,8 @@ const rastroActual = (): AuditEntry[] => [
     entity: 'participant',
     entityId: 'p-2027-2',
     ...COMISION,
-    before: { name: 'Pau Solís', seat: 'plaza-familias-2-2', inscription: ACTUAL.inscription },
-    after: { seat: 'plaza-familias-2-3', inscription: ACTUAL.inscription },
+    before: { name: 'Pau Solís', seat: 'plaza-valencia-familias-2-2', inscription: ACTUAL.inscription },
+    after: { seat: 'plaza-valencia-familias-2-3', inscription: ACTUAL.inscription },
   },
 ]
 
@@ -308,49 +337,117 @@ function currentUser(state: DemoState): AuthUser | null {
   return user ? { id: user.id, email: user.email, fullName: user.fullName } : null
 }
 
-const seatId = (slug: string, row: number, position: number) => `plaza-${slug}-${row}-${position}`
-const zoneId = (slug: string) => `zona-${slug}`
+const seatId = (venue: string, slug: string, row: number, position: number) =>
+  `plaza-${venue}-${slug}-${row}-${position}`
+const zoneId = (venue: string, slug: string) => `zona-${venue}-${slug}`
+const rowId = (venue: string, slug: string, row: number) => `fila-${venue}-${slug}-${row}`
 
-function seatLabel(id: string): string {
+const zoneDef = (slug: string) => ZONE_DEFS.find((zone) => zone.slug === slug)
+const venueDef = (slug: string) => VENUES.find((venue) => venue.slug === slug)
+
+/** Lee una plaza; acepta también los identificadores antiguos (sin ofrenda). */
+function parseSeat(id: string) {
   const parts = id.split('-')
-  return `Fila ${parts[2]} · plaza ${parts[3]}`
+  if (parts.length >= 5) {
+    return {
+      venue: parts[1],
+      slug: parts[2],
+      row: Number(parts[3]),
+      position: Number(parts[4]),
+    }
+  }
+  return { venue: 'valencia', slug: parts[1], row: Number(parts[2]), position: Number(parts[3]) }
 }
 
-function buildPlan(state: DemoState): Plan {
+function parseZone(id: string) {
+  const parts = id.split('-')
+  if (parts.length >= 4) return { venue: parts[1], slug: parts[2] }
+  return { venue: 'valencia', slug: parts[1] }
+}
+
+function parseRow(id: string) {
+  const parts = id.split('-')
+  if (parts.length >= 5) {
+    return { venue: parts[1], slug: parts[2], row: Number(parts[3]) }
+  }
+  return { venue: 'valencia', slug: parts[1], row: Number(parts[2]) }
+}
+
+function seatLabel(id: string): string {
+  const seat = parseSeat(id)
+  const zone = zoneDef(seat.slug)
+  return `${zone?.name ?? seat.slug} · Fila ${seat.row} · plaza ${seat.position}`
+}
+
+function rowsOfZone(state: DemoState, venue: string, zone: (typeof ZONE_DEFS)[number]) {
+  return state.layout[layoutKey(venue, zone.slug)] ?? defaultRows(zone)
+}
+
+function isAdminOnlyRow(state: DemoState, venue: string, slug: string, rowNumber: number) {
+  const zone = zoneDef(slug)
+  if (!zone || zone.adminOnly === 0) return false
+  const rows = rowsOfZone(state, venue, zone)
+  return rowNumber > rows.length - zone.adminOnly
+}
+
+const normName = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+
+function buildPlan(state: DemoState, venueSlug?: string): Plan {
+  const venue = venueDef(venueSlug ?? '') ?? VENUES[0]
+  const isAdmin = esAdmin(state)
+  const venues = VENUES.map((item, index) => ({
+    id: `venue-${item.slug}`,
+    name: item.name,
+    slug: item.slug,
+    sortOrder: index + 1,
+  }))
   const zones: PlanZone[] = ZONE_DEFS.map((zone, zoneIndex) => {
-    const rowCounts = state.layout[zone.slug] ?? zone.rows
+    const rowCounts = rowsOfZone(state, venue.slug, zone)
     return {
-      id: zoneId(zone.slug),
+      id: zoneId(venue.slug, zone.slug),
       name: zone.name,
       slug: zone.slug,
       colorBg: zone.bg,
       colorFg: zone.fg,
       sortOrder: zoneIndex + 1,
+      seatsPerRow: zone.seats,
+      adminOnlyLastRows: zone.adminOnly,
       rows: rowCounts.map((seatCount, rowIndex) => ({
-        id: `fila-${zone.slug}-${rowIndex + 1}`,
+        id: rowId(venue.slug, zone.slug, rowIndex + 1),
         label: `Fila ${rowIndex + 1}`,
         sortOrder: rowIndex + 1,
         gapAfter: 3,
         seats: Array.from({ length: seatCount }, (_, i) => {
-          const id = seatId(zone.slug, rowIndex + 1, i + 1)
+          const id = seatId(venue.slug, zone.slug, rowIndex + 1, i + 1)
           const taken = state.taken[id]
+          const adminOnly = isAdminOnlyRow(state, venue.slug, zone.slug, rowIndex + 1)
+          const blocked = Boolean(state.blocked[id]) || (!isAdmin && adminOnly)
           const seat: PlanSeat = {
             seatId: id,
             position: i + 1,
-            rowId: `fila-${zone.slug}-${rowIndex + 1}`,
+            rowId: rowId(venue.slug, zone.slug, rowIndex + 1),
             rowLabel: `Fila ${rowIndex + 1}`,
-            zoneId: zoneId(zone.slug),
+            zoneId: zoneId(venue.slug, zone.slug),
             zoneName: zone.name,
             zoneSlug: zone.slug,
             colorBg: zone.bg,
             colorFg: zone.fg,
-            blocked: Boolean(state.blocked[id]),
-            blockReason: state.blocked[id] ?? null,
+            blocked,
+            blockReason:
+              state.blocked[id] ??
+              (!isAdmin && adminOnly ? 'Solo la comisión puede apuntar en estas filas' : null),
             participantId: taken ? `p-${id}` : null,
             name: taken?.name ?? null,
             holdUserId: null,
             holdExpires: null,
             reservedFor: state.reserved?.[id] ?? null,
+            isFallero: taken ? taken.isFallero !== false : null,
           }
           return seat
         }),
@@ -364,11 +461,13 @@ function buildPlan(state: DemoState): Plan {
       year: state.editionYear,
       title: `Ofrenda de Flores ${state.editionYear}`,
       status: 'open',
-      maxPerUser: 5,
-      sameZoneRule: true,
+      maxPerUser: 6,
+      sameZoneRule: false,
     },
     zones,
-    isAdmin: esAdmin(state),
+    isAdmin,
+    venue: venues.find((item) => item.slug === venue.slug),
+    venues,
   }
 }
 
@@ -436,11 +535,13 @@ function asientosEn(valor: unknown): string[] {
   })
 }
 
-/** «Infantil Fila 1 plaza 3», la etiqueta que se ve en el plano. */
+/** «Carros Fila 1 plaza 3», la etiqueta que se ve en el plano. */
 function etiquetaDePlaza(id: string) {
-  const [, slug, fila, plaza] = id.split('-')
-  const zona = ZONE_DEFS.find((z) => z.slug === slug)
-  return zona && fila && plaza ? `${zona.name} Fila ${fila} plaza ${plaza}` : ''
+  const parsed = parseSeat(id)
+  const zona = zoneDef(parsed.slug)
+  return zona && parsed.row && parsed.position
+    ? `${zona.name} Fila ${parsed.row} plaza ${parsed.position}`
+    : ''
 }
 
 /** Los mismos filtros que `admin_list_audit_pagina`: fechas de Valencia y texto sin acentos. */
@@ -586,8 +687,8 @@ export const demoBackend: Backend = {
     )
   },
 
-  async loadPlan() {
-    return buildPlan(read())
+  async loadPlan(venueSlug?: string) {
+    return buildPlan(read(), venueSlug)
   },
 
   async loadNormas() {
@@ -617,8 +718,8 @@ export const demoBackend: Backend = {
       }
     }
 
-    return buildPlan(state)
-      .zones.flatMap((zona) => zona.rows.flatMap((fila) => fila.seats))
+    return VENUES.flatMap((venue) => buildPlan(state, venue.slug).zones)
+      .flatMap((zona) => zona.rows.flatMap((fila) => fila.seats))
       .filter(
         (plaza) =>
           liberadas.has(plaza.seatId) &&
@@ -643,27 +744,40 @@ export const demoBackend: Backend = {
 
   async holdSeats(ids) {
     const state = read()
-    const plan = buildPlan(state)
-    const seats = plan.zones.flatMap((z) => z.rows.flatMap((r) => r.seats))
-
-    if (ids.length < 1 || ids.length > plan.edition.maxPerUser) {
-      throw new BackendError('LL422', describeError({ message: 'too_many' }))
+    const admin = esAdmin(state)
+    if (ids.length < 1) {
+      throw new BackendError('LL422', describeError({ message: 'bad_count' }))
     }
-    if (state.inscriptions.some((i) => i.userEmail === currentUser(state)?.email && i.status === 'confirmed')) {
+    const venue = parseSeat(ids[0]).venue
+    if (ids.some((id) => parseSeat(id).venue !== venue)) {
+      throw new BackendError('LL422', describeError({ message: 'cross_venue' }))
+    }
+    const plan = buildPlan(state, venue)
+    const seats = plan.zones.flatMap((z) => z.rows.flatMap((r) => r.seats))
+    const cap = admin
+      ? 750
+      : Math.max(
+          plan.edition.maxPerUser,
+          ...ids.map((id) => zoneDef(parseSeat(id).slug)?.seats ?? 0),
+        )
+    if (ids.length > cap) {
+      throw new BackendError('LL422', describeError({ message: 'bad_count' }))
+    }
+    if (!admin && state.inscriptions.some((i) => i.userEmail === currentUser(state)?.email && i.status === 'confirmed' && (i.venueSlug ?? 'valencia') === venue)) {
       throw new BackendError('LL409', describeError({ message: 'already_inscribed' }))
     }
     for (const id of ids) {
       const seat = seats.find((s) => s.seatId === id)
       if (!seat) throw new BackendError('LL422', 'Esa plaza no existe.')
       if (seat.participantId) throw new BackendError('LL409', describeError({ message: 'seat_taken' }))
+      const parsed = parseSeat(id)
+      if (!admin && isAdminOnlyRow(state, venue, parsed.slug, parsed.row)) {
+        throw new BackendError('LL422', describeError({ message: 'admin_only_row' }))
+      }
       if (seat.blocked) throw new BackendError('LL422', describeError({ message: 'seat_blocked' }))
-      if (seat.reservedFor && !esAdmin(state)) {
+      if (seat.reservedFor && !admin) {
         throw new BackendError('LL422', describeError({ message: 'seat_reserved' }))
       }
-    }
-    const zones = new Set(ids.map((id) => seats.find((s) => s.seatId === id)?.zoneId))
-    if (plan.edition.sameZoneRule && zones.size > 1) {
-      throw new BackendError('LL422', describeError({ message: 'cross_zone' }))
     }
     return { expiresAt: new Date(Date.now() + 10 * 60_000).toISOString() }
   },
@@ -676,20 +790,52 @@ export const demoBackend: Backend = {
     const state = read()
     const me = currentUser(state)
     if (!me) throw new BackendError('LL403', 'Necesitas iniciar sesión.')
-    if (state.inscriptions.some((i) => i.userEmail === me.email && i.status === 'confirmed')) {
+    const admin = esAdmin(state)
+    const venue = parseSeat(ids[0]).venue
+    if (ids.some((id) => parseSeat(id).venue !== venue)) {
+      throw new BackendError('LL422', describeError({ message: 'cross_venue' }))
+    }
+    const plan = buildPlan(state, venue)
+    const seats = plan.zones.flatMap((z) => z.rows.flatMap((r) => r.seats))
+    const cap = admin
+      ? 750
+      : Math.max(plan.edition.maxPerUser, ...ids.map((id) => zoneDef(parseSeat(id).slug)?.seats ?? 0))
+    if (ids.length > cap) {
+      throw new BackendError('LL422', describeError({ message: 'too_many' }))
+    }
+    if (!admin && state.inscriptions.some((i) => i.userEmail === me.email && i.status === 'confirmed' && (i.venueSlug ?? 'valencia') === venue)) {
       throw new BackendError('LL409', describeError({ message: 'already_inscribed' }))
     }
-    const plan = buildPlan(state)
-    const seats = plan.zones.flatMap((z) => z.rows.flatMap((r) => r.seats))
     for (const id of ids) {
+      const seat = seats.find((s) => s.seatId === id)
+      if (!seat) throw new BackendError('LL422', describeError({ message: 'seat_not_found' }))
       if (state.taken[id]) throw new BackendError('LL409', describeError({ message: 'seat_taken' }))
+      const parsed = parseSeat(id)
+      if (!admin && isAdminOnlyRow(state, venue, parsed.slug, parsed.row)) {
+        throw new BackendError('LL422', describeError({ message: 'admin_only_row' }))
+      }
+      if (seat.blocked) throw new BackendError('LL422', describeError({ message: 'seat_blocked' }))
+      if (seat.reservedFor && !admin) {
+        throw new BackendError('LL422', describeError({ message: 'seat_reserved' }))
+      }
+    }
+    const names = people.map((p) => normName(`${p.firstName} ${p.lastName1} ${p.lastName2 ?? ''}`))
+    if (new Set(names).size !== names.length) {
+      throw new BackendError('LL422', describeError({ message: 'duplicate_name' }))
+    }
+    const ocupados = Object.entries(state.taken)
+      .filter(([id]) => parseSeat(id).venue === venue)
+      .map(([, occ]) => normName(occ.name))
+    if (names.some((name) => ocupados.includes(name))) {
+      throw new BackendError('LL422', describeError({ message: 'duplicate_name' }))
     }
     const zone = seats.find((s) => s.seatId === ids[0])?.zoneName ?? ''
+    const venueName = venueDef(venue)?.name ?? 'Valencia'
 
     state.sequence += 1
     const inscription: AdminInscription = {
       id: `ins-${state.sequence}-${key.slice(0, 4)}`,
-      code: `LLI-2027-${String(state.sequence).padStart(4, '0')}`,
+      code: `LLI-${state.editionYear}-${String(state.sequence).padStart(4, '0')}`,
       createdAt: new Date().toISOString(),
       status: 'confirmed',
       reviewFlag: false,
@@ -697,6 +843,8 @@ export const demoBackend: Backend = {
       userEmail: me.email,
       userName: me.fullName,
       zoneName: zone,
+      venueName,
+      venueSlug: venue,
       people: people.map((p) => ({
         id: `p-${p.seatId}`,
         seatId: p.seatId,
@@ -705,6 +853,7 @@ export const demoBackend: Backend = {
         lastName2: p.lastName2,
         name: [p.firstName, p.lastName1, p.lastName2].filter(Boolean).join(' '),
         seatLabel: seatLabel(p.seatId),
+        isFallero: p.isFallero !== false,
       })),
     }
     state.inscriptions.unshift(inscription)
@@ -713,6 +862,7 @@ export const demoBackend: Backend = {
         name: [person.firstName, person.lastName1, person.lastName2].filter(Boolean).join(' '),
         email: me.email,
         participantId: `p-${person.seatId}`,
+        isFallero: person.isFallero !== false,
       }
     }
     // Como `log_audit` en la base: las plazas y el código, nada que el plano ya diga.
@@ -727,12 +877,30 @@ export const demoBackend: Backend = {
   async adminCreateAssisted(ids, people, key) {
     const state = read()
     if (!currentUser(state)) throw new BackendError('LL403', 'Necesitas iniciar sesión.')
-    const plan = buildPlan(state)
+    const venue = parseSeat(ids[0]).venue
+    if (ids.some((id) => parseSeat(id).venue !== venue)) {
+      throw new BackendError('LL422', describeError({ message: 'cross_venue' }))
+    }
+    const plan = buildPlan(state, venue)
     const seats = plan.zones.flatMap((z) => z.rows.flatMap((r) => r.seats))
     for (const id of ids) {
       if (state.taken[id]) throw new BackendError('LL409', describeError({ message: 'seat_taken' }))
+      const seat = seats.find((s) => s.seatId === id)
+      if (!seat) throw new BackendError('LL422', describeError({ message: 'seat_not_found' }))
+      if (seat.blocked) throw new BackendError('LL422', describeError({ message: 'seat_blocked' }))
+    }
+    const names = people.map((p) => normName(`${p.firstName} ${p.lastName1} ${p.lastName2 ?? ''}`))
+    if (new Set(names).size !== names.length) {
+      throw new BackendError('LL422', describeError({ message: 'duplicate_name' }))
+    }
+    const ocupados = Object.entries(state.taken)
+      .filter(([id]) => parseSeat(id).venue === venue)
+      .map(([, occ]) => normName(occ.name))
+    if (names.some((name) => ocupados.includes(name))) {
+      throw new BackendError('LL422', describeError({ message: 'duplicate_name' }))
     }
     const zone = seats.find((s) => s.seatId === ids[0])?.zoneName ?? ''
+    const venueName = venueDef(venue)?.name ?? 'Valencia'
     const holder = people.find((p) => p.isHolder) ?? people[0]
     const holderName = [holder?.firstName, holder?.lastName1, holder?.lastName2]
       .filter(Boolean)
@@ -741,7 +909,7 @@ export const demoBackend: Backend = {
     state.sequence += 1
     const inscription: AdminInscription = {
       id: `ins-${state.sequence}-${key.slice(0, 4)}`,
-      code: `LLI-2027-${String(state.sequence).padStart(4, '0')}`,
+      code: `LLI-${state.editionYear}-${String(state.sequence).padStart(4, '0')}`,
       createdAt: new Date().toISOString(),
       status: 'confirmed',
       reviewFlag: false,
@@ -749,6 +917,8 @@ export const demoBackend: Backend = {
       userEmail: '',
       userName: holderName,
       zoneName: zone,
+      venueName,
+      venueSlug: venue,
       people: people.map((p) => ({
         id: `p-${p.seatId}`,
         seatId: p.seatId,
@@ -757,6 +927,7 @@ export const demoBackend: Backend = {
         lastName2: p.lastName2,
         name: [p.firstName, p.lastName1, p.lastName2].filter(Boolean).join(' '),
         seatLabel: seatLabel(p.seatId),
+        isFallero: p.isFallero !== false,
       })),
     }
     state.inscriptions.unshift(inscription)
@@ -765,6 +936,7 @@ export const demoBackend: Backend = {
         name: [person.firstName, person.lastName1, person.lastName2].filter(Boolean).join(' '),
         email: '',
         participantId: `p-${person.seatId}`,
+        isFallero: person.isFallero !== false,
       }
     }
     logAudit(state, 'inscription.create_assisted', 'inscription', inscription.id, null, {
@@ -776,22 +948,29 @@ export const demoBackend: Backend = {
     return { code: inscription.code }
   },
 
-  async myInscription(): Promise<MyInscription | null> {
+  async myInscriptions(): Promise<MyInscription[]> {
     const state = read()
     const me = currentUser(state)
-    if (!me) return null
-    const found = state.inscriptions.find(
-      (i) => i.userEmail === me.email && i.status === 'confirmed',
-    )
-    return found
-      ? {
-          id: found.id,
-          code: found.code,
-          createdAt: found.createdAt,
-          zoneName: found.zoneName,
-          people: found.people,
-        }
-      : null
+    if (!me) return []
+    return state.inscriptions
+      .filter((i) => i.userEmail === me.email && i.status === 'confirmed')
+      .map((found) => ({
+        id: found.id,
+        code: found.code,
+        createdAt: found.createdAt,
+        zoneName: found.zoneName,
+        venueName: found.venueName,
+        people: found.people.map((p) => ({
+          id: p.id,
+          name: p.name,
+          seatLabel: p.seatLabel,
+          isFallero: p.isFallero !== false,
+        })),
+      }))
+  },
+
+  async myInscription(): Promise<MyInscription | null> {
+    return (await this.myInscriptions())[0] ?? null
   },
 
   async myRequests() {
@@ -835,12 +1014,15 @@ export const demoBackend: Backend = {
     notify(state)
   },
 
-  async requestChange(message) {
+  async requestChange(message, inscriptionId) {
     if (!message.trim()) throw new BackendError('LL422', 'Escribe qué necesitas cambiar.')
     const state = read()
     const me = currentUser(state)
     const mine = state.inscriptions.find(
-      (i) => i.userEmail === me?.email && i.status === 'confirmed',
+      (i) =>
+        i.userEmail === me?.email &&
+        i.status === 'confirmed' &&
+        (!inscriptionId || i.id === inscriptionId),
     )
     if (!mine) throw new BackendError('LL422', 'No tienes inscripción activa.')
     state.requests.unshift({
@@ -857,68 +1039,65 @@ export const demoBackend: Backend = {
   },
 
   async adminAddRow(zone, label, seats) {
-    if (seats < 3 || seats > 5) {
+    const state = read()
+    const { venue, slug } = parseZone(zone)
+    const def = zoneDef(slug)
+    if (!def || seats !== def.seats) {
       throw new BackendError('LL422', describeError({ message: 'jcf_row_size' }))
     }
-    const state = read()
-    const slug = zone.replace('zona-', '')
-    const rows = state.layout[slug] ?? []
-    if (seats < 5 && rows.some((count) => count < 5)) {
-      throw new BackendError('LL422', describeError({ message: 'short_row_last' }))
-    }
-    state.layout[slug] = [...rows, seats]
+    const key = layoutKey(venue, slug)
+    const rows = state.layout[key] ?? defaultRows(def)
+    state.layout[key] = [...rows, seats]
     notify(state)
     void label
   },
 
   async adminSetRowSeats(row, seats) {
-    if (seats < 3 || seats > 5) {
+    const state = read()
+    const { venue, slug, row: rowNumber } = parseRow(row)
+    const def = zoneDef(slug)
+    if (!def || seats !== def.seats) {
       throw new BackendError('LL422', describeError({ message: 'jcf_row_size' }))
     }
-    const state = read()
-    const [, slug, rowNumber] = row.split('-')
-    const index = Number(rowNumber) - 1
-    const rows = state.layout[slug] ?? []
+    const index = rowNumber - 1
+    const key = layoutKey(venue, slug)
+    const rows = state.layout[key] ?? (def ? defaultRows(def) : [])
     const current = rows[index]
     if (current === undefined) throw new BackendError('LL422', 'Fila desconocida.')
-    if (
-      seats < 5 &&
-      (index !== rows.length - 1 || rows.some((count, i) => i !== index && count < 5))
-    ) {
-      throw new BackendError('LL422', describeError({ message: 'short_row_last' }))
-    }
     if (seats < current) {
       for (let position = seats + 1; position <= current; position += 1) {
-        if (state.taken[seatId(slug, Number(rowNumber), position)]) {
+        if (state.taken[seatId(venue, slug, rowNumber, position)]) {
           throw new BackendError('LL422', describeError({ message: 'seats_occupied' }))
         }
       }
     }
     rows[index] = seats
-    state.layout[slug] = rows
+    state.layout[key] = rows
     notify(state)
   },
 
   async adminDeleteRow(row) {
     const state = read()
-    const [, slug, rowNumber] = row.split('-')
-    const index = Number(rowNumber) - 1
-    const rows = state.layout[slug] ?? []
+    const { venue, slug, row: rowNumber } = parseRow(row)
+    const def = zoneDef(slug)
+    const index = rowNumber - 1
+    const key = layoutKey(venue, slug)
+    const rows = state.layout[key] ?? (def ? defaultRows(def) : [])
     const count = rows[index] ?? 0
     for (let position = 1; position <= count; position += 1) {
-      if (state.taken[seatId(slug, Number(rowNumber), position)]) {
+      if (state.taken[seatId(venue, slug, rowNumber, position)]) {
         throw new BackendError('LL422', describeError({ message: 'seats_occupied' }))
       }
     }
     rows.splice(index, 1)
-    state.layout[slug] = rows
+    state.layout[key] = rows
     notify(state)
   },
 
   async adminReserveRow(rowId, label) {
     const state = read()
-    const seats = buildPlan(state)
-      .zones.flatMap((zone) => zone.rows.flatMap((row) => row.seats))
+    const seats = VENUES.flatMap((venue) => buildPlan(state, venue.slug).zones)
+      .flatMap((zone) => zone.rows.flatMap((row) => row.seats))
       .filter((seat) => seat.rowId === rowId)
     if (seats.length === 0) {
       throw new BackendError('LL422', describeError({ message: 'row_not_found' }))
@@ -980,6 +1159,7 @@ export const demoBackend: Backend = {
     state.pasadas.push({ year: anterior, inscriptions: state.inscriptions, requests: state.requests })
     // Edición nueva: el mismo plano y todas las plazas libres.
     state.editionYear = year
+    state.layout = defaultLayout()
     state.taken = {}
     state.blocked = {}
     state.inscriptions = []
@@ -1021,12 +1201,17 @@ export const demoBackend: Backend = {
     if (state.blocked[seat]) {
       throw new BackendError('LL422', describeError({ message: 'seat_blocked' }))
     }
-    if (seat.split('-')[1] !== person.seatId.split('-')[1]) {
-      throw new BackendError('LL422', describeError({ message: 'cross_zone' }))
+    if (parseSeat(seat).venue !== parseSeat(person.seatId).venue) {
+      throw new BackendError('LL422', describeError({ message: 'cross_venue' }))
     }
     const antes = person.seatId
     delete state.taken[person.seatId]
-    state.taken[seat] = { name: person.name, email: inscription.userEmail, participantId }
+    state.taken[seat] = {
+      name: person.name,
+      email: inscription.userEmail,
+      participantId,
+      isFallero: person.isFallero !== false,
+    }
     person.seatId = seat
     person.seatLabel = seatLabel(seat)
     logAudit(
@@ -1078,6 +1263,15 @@ export const demoBackend: Backend = {
     if (!firstName || !lastName1) {
       throw new BackendError('LL422', describeError({ message: 'bad_name' }))
     }
+    const venue = parseSeat(person.seatId).venue
+    const norm = normName(`${firstName} ${lastName1} ${lastName2}`)
+    const repetido = Object.entries(state.taken).some(
+      ([id, occ]) =>
+        id !== person.seatId && parseSeat(id).venue === venue && normName(occ.name) === norm,
+    )
+    if (repetido) {
+      throw new BackendError('LL422', describeError({ message: 'duplicate_name' }))
+    }
     const antes = {
       first: person.firstName,
       last1: person.lastName1,
@@ -1102,9 +1296,6 @@ export const demoBackend: Backend = {
   async adminListUsers(): Promise<AdminUser[]> {
     const state = read()
     return state.users.map((user) => {
-      const inscription = state.inscriptions.find(
-        (i) => i.userEmail === user.email && i.status === 'confirmed',
-      )
       const role =
         state.roles[user.email] ?? (user.email === 'admin@falla.test' ? 'admin' : 'fallero')
       return {
@@ -1115,7 +1306,11 @@ export const demoBackend: Backend = {
         role,
         isActive: !state.disabled.includes(user.email),
         createdAt: new Date().toISOString(),
-        inscriptionCode: inscription?.code ?? null,
+        inscriptionCode:
+          state.inscriptions
+            .filter((i) => i.userEmail === user.email && i.status === 'confirmed')
+            .map((i) => i.code)
+            .join(' · ') || null,
       }
     })
   },
@@ -1209,8 +1404,9 @@ export const demoBackend: Backend = {
           code: i.code,
           status: i.status,
           created_at: i.createdAt,
+          venue: i.venueName ?? 'Valencia',
           zone: i.zoneName,
-          people: i.people.map((p) => ({ name: p.name, seat: p.seatLabel })),
+          people: i.people.map((p) => ({ name: p.name, seat: p.seatLabel, is_fallero: p.isFallero !== false })),
         })),
       change_requests: state.requests
         .filter((r) => r.userEmail === me.email)

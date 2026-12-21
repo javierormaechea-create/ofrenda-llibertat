@@ -15,11 +15,11 @@ const inscripcion = {
   assisted: false,
   userEmail: FALLERA.email,
   userName: FALLERA.fullName,
-  zoneName: 'Infantil',
+  zoneName: 'Carros',
   people: [
     {
       id: 'p1',
-      seatId: 'plaza-infantil-1-1',
+      seatId: 'plaza-valencia-carros-1-1',
       firstName: 'Ana',
       lastName1: 'Pérez',
       lastName2: '',
@@ -37,7 +37,7 @@ function sembrar(extra: Record<string, unknown> = {}) {
       currentUserId: ADMIN.id,
       roles: { [ADMIN.id]: 'admin' },
       taken: {
-        'plaza-infantil-1-1': {
+        'plaza-valencia-carros-1-1': {
           name: FALLERA.fullName,
           email: FALLERA.email,
           participantId: 'p1',
@@ -72,14 +72,14 @@ beforeEach(() => sembrar())
 
 describe('Eliminar una cuenta desde el panel', () => {
   it('la borra con su inscripción y deja la plaza libre', async () => {
-    expect(await libres()).toBe(749)
+    expect(await libres()).toBe(439)
 
     await demoBackend.adminDeleteUser(FALLERA.id)
 
     const cuentas = await demoBackend.adminListUsers()
     expect(cuentas.map((c) => c.email)).toEqual([ADMIN.email])
     expect(await demoBackend.adminListRequests()).toHaveLength(0)
-    expect(await libres()).toBe(750)
+    expect(await libres()).toBe(440)
   })
 
   it('no deja eliminar la propia cuenta', async () => {

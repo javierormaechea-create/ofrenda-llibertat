@@ -125,29 +125,30 @@ if (!BASE || !ANON) {
       )
       exigir(res.ok, `el plano responde ${res.status}`)
       seats = JSON.parse(texto || '[]')
-      exigir(seats.length === 750, `el plano tiene ${seats.length} plazas (se esperan 750)`)
+      exigir(seats.length === 880, `el plano tiene ${seats.length} plazas (se esperan 880)`)
 
-      const zonas = new Set(seats.map((s) => s.zone_slug))
-      exigir(zonas.size === 4, `hay ${zonas.size} zonas (se esperan 4)`)
+      const ofrendas = new Set(seats.map((s) => s.venue_slug))
+      exigir(ofrendas.size === 2, `hay ${ofrendas.size} ofrendas (se esperan 2)`)
+      const zonas = new Set(seats.map((s) => `${s.venue_slug}:${s.zone_slug}`))
+      exigir(zonas.size === 14, `hay ${zonas.size} bloques (se esperan 14)`)
 
       const filas = new Map()
       for (const seat of seats) {
-        const fila = filas.get(seat.row_id) ?? { zone: seat.zone_slug, order: seat.row_order, seats: 0 }
+        const fila = filas.get(seat.row_id) ?? {
+          venue: seat.venue_slug,
+          zone: seat.zone_slug,
+          order: seat.row_order,
+          seats: 0,
+        }
         fila.seats += 1
         filas.set(seat.row_id, fila)
       }
-      exigir(filas.size === 150, `hay ${filas.size} filas (se esperan 150)`)
-      const ultimaPorZona = new Map()
+      exigir(filas.size === 140, `hay ${filas.size} filas (se esperan 140)`)
       for (const fila of filas.values()) {
-        ultimaPorZona.set(fila.zone, Math.max(ultimaPorZona.get(fila.zone) ?? 0, fila.order))
+        const esperadas = fila.zone === 'familias' ? 8 : 6
+        exigir(fila.seats === esperadas, `una fila de ${fila.zone} tiene ${fila.seats} plazas`)
       }
-      for (const fila of filas.values()) {
-        exigir(fila.seats <= 5, `una fila tiene ${fila.seats} plazas`)
-        if (fila.order !== ultimaPorZona.get(fila.zone)) {
-          exigir(fila.seats === 5, `una fila que no es la última tiene ${fila.seats} plazas`)
-        }
-      }
-      return `${seats.length} plazas · ${filas.size} filas · ${zonas.size} zonas`
+      return `${seats.length} plazas · ${filas.size} filas · ${zonas.size} bloques · ${ofrendas.size} ofrendas`
     })
 
     await medir('ocupación del plano', async () => {
@@ -157,8 +158,8 @@ if (!BASE || !ANON) {
       const caducadas = retenciones.filter(
         (s) => s.hold_expires && new Date(s.hold_expires).getTime() < Date.now() - 20 * 60_000,
       )
-      exigir(ocupadas.length <= 750, `el plano marca ${ocupadas.length} ocupadas (máximo 750)`)
-      return `${ocupadas.length} ocupadas · ${750 - ocupadas.length} libres · ${retenciones.length} retenidas (${caducadas.length} caducadas)`
+      exigir(ocupadas.length <= 880, `el plano marca ${ocupadas.length} ocupadas (máximo 880)`)
+      return `${ocupadas.length} ocupadas · ${880 - ocupadas.length} libres · ${retenciones.length} retenidas (${caducadas.length} caducadas)`
     })
   }
 

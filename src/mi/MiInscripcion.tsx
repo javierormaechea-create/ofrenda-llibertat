@@ -7,7 +7,7 @@ import { BolsaLiberadas } from './BolsaLiberadas'
 
 export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) {
   const { backend } = useAuth()
-  const [inscription, setInscription] = useState<MyInscription | null>(null)
+  const [inscriptions, setInscriptions] = useState<MyInscription[]>([])
   const [requests, setRequests] = useState<MyChangeRequest[]>([])
   const [requestsError, setRequestsError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -17,14 +17,14 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
   const [dataError, setDataError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  // La inscripción y las solicitudes se piden por separado: si falla una,
+  // Las inscripciones y las solicitudes se piden por separado: si falla una,
   // la otra se sigue mostrando. El resguardo no depende del listado.
   useEffect(() => {
     let active = true
     void backend
-      .myInscription()
+      .myInscriptions()
       .then((result) => {
-        if (active) setInscription(result)
+        if (active) setInscriptions(result)
       })
       .catch((err) => {
         if (active) setError(describeError(err))
@@ -56,7 +56,7 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
 
   if (loading) return <p className="text-sm text-stone-500">Cargando tu inscripción…</p>
 
-  if (!inscription) {
+  if (inscriptions.length === 0) {
     return (
       <div className="mx-auto max-w-xl space-y-6">
         {/* El aviso de plazas liberadas es justo para quien aún no tiene plaza. */}
@@ -81,7 +81,7 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `mis-datos-ofrenda-${inscription?.code ?? 'ofrenda'}.json`
+      link.download = `mis-datos-ofrenda-${inscriptions[0]?.code ?? 'ofrenda'}.json`
       // En el documento y con la URL viva un instante: si se revoca en el acto,
       // algunos navegadores cancelan la descarga.
       document.body.appendChild(link)
@@ -105,7 +105,7 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
     setError('')
     try {
       await backend.removeMyParticipant(person.id)
-      setInscription(await backend.myInscription())
+      setInscriptions(await backend.myInscriptions())
     } catch (err) {
       setError(describeError(err))
     } finally {
@@ -116,7 +116,7 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
   async function send() {
     setError('')
     try {
-      await backend.requestChange(message)
+      await backend.requestChange(message, inscriptions[0]?.id)
       setSent(true)
       setMessage('')
       try {
@@ -134,59 +134,72 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
     <div className="mx-auto max-w-2xl space-y-6">
       <BolsaLiberadas onVerPlano={onVerPlano} />
 
-      <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#8a1c2b]">
-              Mi inscripción
-            </p>
-            <h2 className="mt-1 text-2xl font-bold text-stone-900">{inscription.code}</h2>
-            <p className="text-sm text-stone-600">
-              Zona {inscription.zoneName} ·{' '}
-              {fechaLargaDeValencia(inscription.createdAt)}
-            </p>
+      {inscriptions.map((inscription) => (
+        <div
+          key={inscription.id}
+          className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#8a1c2b]">
+                Mi inscripción{inscription.venueName ? ` · ${inscription.venueName}` : ''}
+              </p>
+              <h2 className="mt-1 text-2xl font-bold text-stone-900">{inscription.code}</h2>
+              <p className="text-sm text-stone-600">
+                {inscription.venueName ? `Ofrenda de ${inscription.venueName} · ` : ''}
+                {inscription.zoneName ? `Zona ${inscription.zoneName} · ` : ''}
+                {fechaLargaDeValencia(inscription.createdAt)}
+              </p>
+            </div>
+            <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
+              Confirmada
+            </span>
           </div>
-          <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
-            Confirmada
-          </span>
-        </div>
 
-        <table className="mt-5 w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs uppercase tracking-wide text-stone-500">
-              <th className="pb-2">Persona</th>
-              <th className="pb-2">Plaza</th>
-              <th className="pb-2" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone-100">
-            {inscription.people.map((person) => (
-              <tr key={person.id}>
-                <td className="py-2 pr-3 text-stone-800">{person.name}</td>
-                <td className="py-2 text-stone-600">{person.seatLabel}</td>
-                <td className="py-2 text-right">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void remove(person)}
-                    className="text-xs font-medium text-red-700 underline-offset-2 hover:underline disabled:opacity-50"
-                  >
-                    Quitar
-                  </button>
-                </td>
+          <table className="mt-5 w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs uppercase tracking-wide text-stone-500">
+                <th className="pb-2">Persona</th>
+                <th className="pb-2">Plaza</th>
+                <th className="pb-2" />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {inscription.people.map((person) => (
+                <tr key={person.id}>
+                  <td className="py-2 pr-3 text-stone-800">
+                    {person.name}
+                    {person.isFallero === false && ' *'}
+                  </td>
+                  <td className="py-2 text-stone-600">{person.seatLabel}</td>
+                  <td className="py-2 text-right">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void remove(person)}
+                      className="text-xs font-medium text-red-700 underline-offset-2 hover:underline disabled:opacity-50"
+                    >
+                      Quitar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
 
+          {inscription.people.some((person) => person.isFallero === false) && (
+            <p className="mt-2 text-xs text-stone-500">* No fallero/a</p>
+          )}
+        </div>
+      ))}
+
+      <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
         {error && (
-          <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+          <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
         )}
-
-        <p className="mt-5 text-xs leading-relaxed text-stone-500">
-          Puedes quitar a una persona de esta inscripción: su plaza queda libre. Nunca puedes
-          tocar plazas de otra cuenta. Para cambiar una plaza por otra, usa el formulario de
-          abajo.
+        <p className="text-xs leading-relaxed text-stone-500">
+          Puedes quitar a una persona de tu inscripción: su plaza queda libre. Nunca puedes tocar
+          plazas de otra cuenta. Para cambiar una plaza por otra, usa el formulario de abajo.
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -198,7 +211,7 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
             Descargar mis datos
           </button>
           <span className="text-xs text-stone-500">
-            Un archivo JSON con tu cuenta, tu inscripción y tus solicitudes.
+            Un archivo JSON con tu cuenta, tus inscripciones y tus solicitudes.
           </span>
         </div>
         {dataError && (

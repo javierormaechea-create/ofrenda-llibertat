@@ -15,7 +15,7 @@ const inscripcion = {
 
 function estado(overrides: Partial<Backend>): AuthState {
   const backend = {
-    myInscription: async () => inscripcion,
+    myInscriptions: async () => [inscripcion],
     myRequests: async () => [],
     releasedSeats: async () => [],
     ...overrides,
@@ -53,7 +53,7 @@ describe('Mi inscripción', () => {
   it('si falla la inscripción, lo dice en vez de fingir que no existe', async () => {
     pintar(
       estado({
-        myInscription: async () => {
+        myInscriptions: async () => {
           throw new Error('sin conexión')
         },
       }),

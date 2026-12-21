@@ -1,13 +1,17 @@
 # Ofrenda de Flores · Falla Llibertat
 
-Plataforma privada para repartir las plazas de las filas de la Ofrenda con un plano interactivo que se ve por zonas (una pestaña por zona) y, en el móvil, con una barra fija que resume la selección y permite continuar sin volver a subir. Los falleros eligen butaca, inscriben hasta cinco personas de su familia y confirman dos veces. La administración diseña las filas, reubica y corrige nombres, atiende las solicitudes de cambio, gestiona las cuentas y exporta el listado definitivo. La auditoría se busca por fechas, persona o plaza y tipo de acción, se recorre con «ver más», se comparte por la dirección de la página y se baja en CSV con todas las líneas que cumplen los filtros. Los administradores apuntan sin el tope de 5 (crean tantas inscripciones como grupos necesiten), mueven a cada persona eligiendo fila y plaza, y pueden quitarla de su puesto sin anular al resto. Un fallero solo puede liberar plazas de su propia inscripción; nunca las de otra cuenta. Hay un manual de uso dentro de la app, accesible desde el acceso y desde la cabecera, que se puede imprimir.
+Plataforma privada para repartir las plazas de las filas de la Ofrenda con un plano interactivo que se ve por bloques (una pestaña por bloque) y, en el móvil, con una barra fija que resume la selección y permite continuar sin volver a subir. Hay dos ofrendas, **Valencia** y **Burjassot**, con el mismo selector visible arriba y las mismas cuentas y administradores. Cada ofrenda tiene sus 7 bloques (Carros, Niñas, Niños, Familias, Parejas, Mujeres y Hombres) con 10 filas por bloque: 6 plazas por fila (8 en Familias), 440 plazas por ofrenda y 880 en total. Los falleros eligen butaca, inscriben hasta 6 plazas por inscripción (8 si incluyen Familias), indican si cada persona es fallera o no (quien no lo es lleva un asterisco) y confirman dos veces. La administración diseña las filas, reubica y corrige nombres, atiende las solicitudes de cambio, gestiona las cuentas y exporta el listado definitivo. La auditoría se busca por fechas, persona o plaza y tipo de acción, se recorre con «ver más», se comparte por la dirección de la página y se baja en CSV con todas las líneas que cumplen los filtros. Los administradores apuntan sin el tope de los falleros, mueven a cada persona eligiendo fila y plaza, y pueden quitarla de su puesto sin anular al resto. Un fallero solo puede liberar plazas de su propia inscripción; nunca las de otra cuenta. Hay un manual de uso dentro de la app, accesible desde el acceso y desde la cabecera, que se puede imprimir.
 
-Cuatro cosas que hace ahora la web, además de inscribir:
+Cosas que hace ahora la web, además de inscribir:
 
 - **Antes de entrar**, la pantalla de acceso muestra las normas de la Ofrenda con los datos de la edición abierta: tope de plazas por inscripción y regla de una sola zona. Se leen de la base (función pública `normas_publicas()`); si no se pueden leer, esas dos reglas no se enseñan en vez de inventarlas. En el móvil se pliegan para llegar antes al formulario.
+- **Dos ofrendas con selector arriba**: Valencia y Burjassot comparten cuentas, administradores y normas. Se puede estar apuntado a las dos a la vez; cada una lleva su propio plano y su propia lista de nombres (un mismo nombre no se repite dentro de una ofrenda, pero sí puede existir en las dos).
+- **Bloques mezclables**: una inscripción puede repartir a su gente entre varios bloques de la misma ofrenda. Las dos últimas filas de Mujeres y Hombres se ven pero solo las abre la comisión; si la administración quita filas, siguen siendo las dos últimas que queden.
+- **Fallero o no fallero**: se elige por cada persona. Quien no es fallero lleva un asterisco y una leyenda en el plano, en «Quién está apuntado» y en el resguardo.
 - **«Quién está apuntado»** tiene buscador por nombre, fila o plaza: al tocar un resultado, el plano salta a esa butaca y la deja marcada.
-- **Tocar una plaza ocupada** en el plano abre esa lista con la fila de la persona a la vista y resaltada; si un filtro la ocultaba, se limpia el filtro.
-- **Imprimir plano** descarta las zonas guardadas de la configuración anterior que ya no existen en la edición en curso (por ejemplo, tras preparar el año siguiente); si no queda ninguna, imprime las cuatro.
+- **Tocar una plaza ocupada** en el plano muestra el nombre flotante, también en el móvil, sin llevar al final de la página; si se pulsa, abre esa lista con esa persona resaltada.
+- **Imprimir plano** está en la pantalla principal del plano (también para falleros) y descarta los bloques guardados de la configuración anterior que ya no existen en la edición en curso; si no queda ninguno, imprime los de la ofrenda activa.
+- **Después de confirmar**, si la cuenta no tiene inscripción en la otra ofrenda, el resguardo ofrece un botón para apuntarse a Burjassot o Valencia.
 
 **Stack:** React + TypeScript + Vite + Tailwind en el navegador, **Supabase** (Postgres, Auth, RLS, Realtime) como única base de datos y **GitHub Pages** para publicar. Sin servidores propios y sin servicios de pago.
 
@@ -22,7 +26,7 @@ npm run dev
 Sin credenciales la app arranca en **modo demo**: los datos viven en el navegador y no hace falta ningún servicio. Entra con cualquier email y contraseña; `admin@falla.test` abre el panel de administración. En ese modo un aviso fijo en la parte superior de todas las pantallas (también en el plano) recuerda que las plazas no se comparten entre dispositivos; desaparece solo cuando las variables de Supabase están definidas.
 
 ```bash
-npm test        # 163 pruebas: núcleo contra Postgres real (PGlite), pantallas clave y manual
+npm test        # 166 pruebas: núcleo contra Postgres real (PGlite), pantallas clave y manual
 npm run build   # typecheck + build de producción
 ```
 
@@ -35,11 +39,11 @@ Las pruebas **no necesitan Docker**: PGlite es Postgres compilado a WebAssembly.
    - Las migraciones de `supabase/migrations/` se aplican por orden de nombre, de la `0001` a
      la última. El script (`node scripts/aplicar-supabase.mjs`) y las pruebas leen esa carpeta,
      así que no hay una lista aparte que mantener al día.
-   - `supabase/seed.sql` — edición 2027 con las cuatro zonas y sus 750 plazas
+   - `supabase/seed.sql` — edición 2027 con las ofrendas Valencia y Burjassot: 7 bloques y 10 filas por bloque en cada una (6 plazas por fila y 8 en Familias), 880 plazas en total
 
-   El reparto se puede cambiar después desde la pestaña *Plano* del panel (añadir filas, cambiar plazas por fila) sin volver a ejecutar migraciones. La base rechaza filas de menos de 3 o más de 5 plazas, y las de 3 o 4 solo se admiten como última fila de la zona.
+   El reparto se puede cambiar después desde la pestaña *Plano* del panel (añadir filas, ampliar filas) sin volver a ejecutar migraciones. La base admite filas de 6 plazas (8 en Familias). Las dos últimas filas de Mujeres y Hombres de cada ofrenda quedan reservadas a la comisión.
 
-   Para el año siguiente no hay que montar el plano otra vez: en la cabecera del panel, **Preparar edición N+1** llama a `admin_prepare_next_edition(N+1)`, que copia zonas, filas y las 750 plazas ya desbloqueadas, deja la nueva abierta y cierra la del año en curso. Las inscripciones antiguas se conservan en la base, pero «Mi inscripción» solo muestra la edición abierta.
+   Para el año siguiente no hay que montar el plano otra vez: en la cabecera del panel, **Preparar edición N+1** llama a `admin_prepare_next_edition(N+1)`, que copia ofrendas, bloques, filas y las 880 plazas ya desbloqueadas, deja la nueva abierta y cierra la del año en curso. Las inscripciones antiguas se conservan en la base, pero «Mis inscripciones» solo muestra las ediciones abiertas.
 3. Copia **Project URL** y **anon public key** en `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
 4. Regístrate en la app con tu correo —el registro está abierto, no hay que autorizar a nadie— y hazte administrador una sola vez:
 
@@ -69,7 +73,7 @@ Las pruebas **no necesitan Docker**: PGlite es Postgres compilado a WebAssembly.
 
 ```
 supabase/migrations/   esquema, RLS y funciones transaccionales
-supabase/seed.sql      edición 2027 con 750 plazas en cuatro zonas
+supabase/seed.sql      edición 2027 con 880 plazas en dos ofrendas y 7 bloques
 src/lib/               tipos, cliente Supabase, backend y modo demo
 src/plano/             plano SVG, flujo de inscripción y resguardo
 src/mi/                consulta de la inscripción y solicitudes de cambio
@@ -87,7 +91,7 @@ La web publicada es <https://javierormaechea-create.github.io/ofrenda-llibertat/
 
 Ambas son públicas. Si se borran, el sitio publicado vuelve a modo demo.
 
-El esquema ya está aplicado. Para volver a aplicarlo o comprobarlo hace falta un token con permiso `database:write` en `secrets/supabase.token` (carpeta ignorada por git):
+El esquema ya está aplicado, incluida la migración `0026_dos_ofrendas.sql` (dos ofrendas y 880 plazas). Para volver a aplicarlo o comprobarlo hace falta un token con permiso `database:write` en `secrets/supabase.token` (carpeta ignorada por git):
 
 ```bash
 node scripts/aplicar-supabase.mjs         # migraciones + seed + comprobación
@@ -166,7 +170,7 @@ Para comprobar que esa detección funciona, `AUDITORIA_DEJAR_RETENCION=1 npm run
 
 ## Prueba de carga
 
-`CARGA_PRODUCCION=1 node scripts/carga.mjs` (opcional `CARGA_FILAS` y `CARGA_CORREDORES`) crea cuentas de prueba, las mete todas a la vez, llena filas completas y lanza una carrera por la misma butaca. Al terminar borra cuentas, inscripciones, integrantes, retenciones y rastro de auditoría, y comprueba que quedan las 750 plazas libres y una sola cuenta. Nunca toca la cuenta de administración.
+`CARGA_PRODUCCION=1 node scripts/carga.mjs` (opcional `CARGA_FILAS` y `CARGA_CORREDORES`) crea cuentas de prueba, las mete todas a la vez, llena filas completas y lanza una carrera por la misma butaca. Al terminar borra cuentas, inscripciones, integrantes, retenciones y rastro de auditoría, y comprueba que quedan las 880 plazas libres y una sola cuenta. Nunca toca la cuenta de administración.
 
 `CARGA_PRODUCCION=1 node --env-file=.env scripts/carga-realtime.mjs` añade la parte de Realtime: 30 confirmaciones simultáneas con oyentes autenticados al canal del plano y conexiones hasta el límite del plan (`CARGA_CONEXIONES`, por defecto 215). También limpia todo al terminar.
 
@@ -182,7 +186,7 @@ Medido el 1 de diciembre de 2026: Supabase Auth corta a **30 altas y 30 entradas
 
 - que la web publicada responde y sirve el bundle,
 - que el **alta** de un fallero funciona de verdad (crea una cuenta de sondeo y la borra siempre),
-- que el **plano** carga con 750 plazas, 150 filas, 4 zonas y filas de 3 a 5 plazas (solo la última corta),
+- que el **plano** carga con 880 plazas, 140 filas, 2 ofrendas y 14 bloques, con filas de 6 plazas (8 en Familias),
 - la ocupación: inscritos, libres y retenciones caducadas.
 
 No abre issues ni manda correos: el resultado queda en el **resumen del run** (Actions → Vigilancia). El workflow termina en verde aunque una comprobación falle, para no generar el correo de «run failed» cada diez minutos; si el script ni siquiera puede escribir el informe, el resumen lo dice. Usa el secreto `SUPABASE_SERVICE_ROLE_KEY` únicamente para borrar la cuenta de sondeo; la URL y la clave pública salen de las variables del repositorio.

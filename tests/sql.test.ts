@@ -48,7 +48,7 @@ const people = (ids: string[], holder = 'Ana') =>
   JSON.stringify(
     ids.map((seatId, index) => ({
       seat_id: seatId,
-      first_name: index === 0 ? holder : 'Luis',
+      first_name: index === 0 ? holder : `Invitado ${holder} ${index}`,
       last_name1: 'Ferrer',
       last_name2: index === 0 ? 'Gomis' : null,
       is_holder: index === 0,
@@ -64,14 +64,15 @@ const confirm = (ids: string[], key: string, payload = people(ids)) =>
     [ids, payload, edition, key],
   )
 
-const seatsOf = (slug: string) =>
+const seatsOf = (slug: string, venue = 'valencia') =>
   db.query<{ id: string }>(
     `select s.id from public.seat s
        join public.seat_row r on r.id = s.row_id
        join public.zone z on z.id = r.zone_id
-      where z.slug = $1
+       join public.venue v on v.id = z.venue_id
+      where z.slug = $1 and v.slug = $2
       order by r.sort_order, s.position`,
-    [slug],
+    [slug, venue],
   )
 
 beforeAll(async () => {
@@ -123,7 +124,8 @@ beforeAll(async () => {
   const row = await db.query<{ id: string }>(`
     select r.id from public.seat_row r
       join public.zone z on z.id = r.zone_id
-     where z.slug = 'infantil'
+      join public.venue v on v.id = z.venue_id
+     where z.slug = 'carros' and v.slug = 'valencia'
      order by r.sort_order limit 1`)
   rowId = row.rows[0].id
   seats = (await db.query<{ id: string }>(
@@ -187,15 +189,23 @@ describe('reserva y confirmación', () => {
 })
 
 describe('reglas de negocio', () => {
-  it('rechaza más de 5 integrantes', async () => {
+  it('rechaza más de 6 integrantes en bloques de 6', async () => {
     await as(C)
-    await expectCode(() => hold(womenSeats.slice(0, 6)), 'LL422')
+    await expectCode(() => hold(womenSeats.slice(0, 7)), 'LL422')
   })
 
-  it('rechaza mezclar zonas cuando la regla está activa', async () => {
+  it('permite mezclar bloques en la misma ofrenda', async () => {
     await as(C)
-    await hold([womenSeats[0], menSeats[0]])
-    await expectCode(() => confirm([womenSeats[0], menSeats[0]], crypto.randomUUID()), 'LL422')
+    const got = await hold([womenSeats[0], menSeats[0]])
+    expect(got.rows).toHaveLength(2)
+    await db.query('select public.release_my_holds()')
+  })
+
+  it('admite hasta 8 plazas si se incluye Familias', async () => {
+    await as(C)
+    const fam = (await seatsOf('familias')).rows.map((r) => r.id).filter((id) => !seats.includes(id)).slice(0, 8)
+    await hold(fam)
+    await db.query('select public.release_my_holds()')
   })
 
   it('exige nombre y primer apellido de cada integrante', async () => {
@@ -207,7 +217,15 @@ describe('reglas de negocio', () => {
 
   it('sin retención vigente no se confirma', async () => {
     await as(C)
-    await expectCode(() => confirm([womenSeats[2]], crypto.randomUUID()), 'LL410')
+    await expectCode(
+      () =>
+        confirm(
+          [womenSeats[2]],
+          crypto.randomUUID(),
+          people([womenSeats[2]], 'Sin Retención'),
+        ),
+      'LL410',
+    )
   })
 })
 
@@ -365,10 +383,10 @@ describe('administración', () => {
     )
   })
 
-  it('no admite filas fuera de la norma de la ofrenda: de 3 a 5 plazas', async () => {
+  it('no admite tamaños de fila distintos al del bloque: 6 (Familias: 8)', async () => {
     await db.exec(`update public.profile set role = 'admin' where id = '${A}'`)
     await as(A)
-    for (const size of [1, 2, 6, 10]) {
+    for (const size of [1, 2, 5, 7, 10]) {
       await expectCode(
         () => db.query('select public.admin_set_row_seats($1::uuid, $2::int)', [rowId, size]),
         'LL422',
@@ -378,7 +396,7 @@ describe('administración', () => {
       'select count(*)::int as n from public.seat where row_id = $1',
       [rowId],
     )
-    expect(n.rows[0].n).toBe(5)
+    expect(n.rows[0].n).toBe(6)
   })
 
   it('no reduce una fila si la plaza a quitar está ocupada', async () => {
@@ -390,7 +408,8 @@ describe('administración', () => {
     const last = await db.query<{ id: string }>(
       `select r.id from public.seat_row r
          join public.zone z on z.id = r.zone_id
-        where z.slug = 'infantil'
+         join public.venue v on v.id = z.venue_id
+        where z.slug = 'carros' and v.slug = 'valencia'
         order by r.sort_order desc limit 1`,
     )
     const lastRow = last.rows[0].id
@@ -402,59 +421,55 @@ describe('administración', () => {
     ).rows.map((r) => r.id)
 
     await as(G)
-    await hold([lastSeats[4]])
-    await confirm([lastSeats[4]], crypto.randomUUID())
+    await hold([lastSeats[5]])
+    await confirm([lastSeats[5]], crypto.randomUUID(), people([lastSeats[5]], 'Guarda'))
 
     await as(A)
     await expectCode(
-      () => db.query('select public.admin_set_row_seats($1::uuid, $2::int)', [lastRow, 4]),
+      () => db.query('select public.admin_set_row_seats($1::uuid, $2::int)', [lastRow, 5]),
       'LL422',
     )
     const left = await db.query<{ n: number }>(
       'select count(*)::int as n from public.participant where seat_id = $1',
-      [lastSeats[4]],
+      [lastSeats[5]],
     )
     expect(left.rows[0].n).toBe(1)
 
     // Deja el plano como estaba para las pruebas siguientes.
-    await db.query('delete from public.participant where seat_id = $1', [lastSeats[4]])
+    await db.query('delete from public.participant where seat_id = $1', [lastSeats[5]])
   })
 
-  it('deja una fila de 4 solo al final y como mucho una', async () => {
+  it('añade y quita filas con el tamaño del bloque (6; Familias 8)', async () => {
     await as(A)
-    const last = await db.query<{ id: string }>(
-      `select r.id from public.seat_row r
-         join public.zone z on z.id = r.zone_id
-        where z.slug = 'infantil'
-        order by r.sort_order desc limit 1`,
-    )
-    const lastRow = last.rows[0].id
-
-    await expectCode(
-      () => db.query('select public.admin_set_row_seats($1::uuid, $2::int)', [rowId, 4]),
-      'LL422',
-    )
-    await db.query('select public.admin_set_row_seats($1::uuid, $2::int)', [lastRow, 4])
-
     const zone = await db.query<{ id: string }>(
-      `select z.id from public.zone z where z.slug = 'infantil'`,
+      `select z.id from public.zone z
+         join public.venue v on v.id = z.venue_id
+        where z.slug = 'carros' and v.slug = 'valencia'`,
     )
+    const zoneId = zone.rows[0].id
+
     await expectCode(
       () =>
         db.query('select public.admin_add_row($1::uuid, $2::text, $3::int)', [
-          zone.rows[0].id,
+          zoneId,
           'Fila extra',
-          4,
+          5,
         ]),
       'LL422',
     )
-
-    await db.query('select public.admin_set_row_seats($1::uuid, $2::int)', [lastRow, 5])
+    const added = await db.query<{ id: string }>(
+      'select public.admin_add_row($1::uuid, $2::text, $3::int) as id',
+      [zoneId, 'Fila extra', 6],
+    )
+    const extraId = added.rows[0].id
     const n = await db.query<{ n: number }>(
       'select count(*)::int as n from public.seat where row_id = $1',
-      [lastRow],
+      [extraId],
     )
-    expect(n.rows[0].n).toBe(5)
+    expect(n.rows[0].n).toBe(6)
+    await db.query('select public.admin_delete_row($1::uuid)', [extraId])
+    const gone = await db.query('select 1 from public.seat_row where id = $1', [extraId])
+    expect(gone.rows).toHaveLength(0)
   })
 
   it('bloquea plazas libres y no ocupadas', async () => {
@@ -544,7 +559,7 @@ describe('reubicar, corregir nombres y gestionar cuentas', () => {
     expect(audit.rows[0].n).toBe(1)
   })
 
-  it('no mueve a una plaza ocupada ni a otra zona', async () => {
+  it('no mueve a una plaza ocupada ni a otra ofrenda', async () => {
     await as(A)
     await expectCode(
       () =>
@@ -554,7 +569,7 @@ describe('reubicar, corregir nombres y gestionar cuentas', () => {
         ]),
       'LL409',
     )
-    const women = (await seatsOf('mujeres')).rows.map((r) => r.id)
+    const women = (await seatsOf('mujeres', 'burjassot')).rows.map((r) => r.id)
     await expectCode(
       () =>
         db.query('select public.admin_move_participant($1::uuid, $2::uuid)', [
@@ -684,10 +699,15 @@ describe('las plazas pertenecen a su edición', () => {
       `insert into public.edition (year, title, status)
        values (2029, 'Ensayo 2029', 'open') returning id`,
     )
-    const zone = await db.query<{ id: string }>(
-      `insert into public.zone (edition_id, name, slug, color_bg, color_fg, sort_order)
-       values ($1, 'Ensayo', 'ensayo', '#ffffff', '#000000', 1) returning id`,
+    const venue = await db.query<{ id: string }>(
+      `insert into public.venue (edition_id, name, slug, sort_order)
+       values ($1, 'Valencia', 'valencia', 1) returning id`,
       [ed.rows[0].id],
+    )
+    const zone = await db.query<{ id: string }>(
+      `insert into public.zone (edition_id, venue_id, name, slug, color_bg, color_fg, sort_order)
+       values ($1, $2, 'Ensayo', 'ensayo', '#ffffff', '#000000', 1) returning id`,
+      [ed.rows[0].id, venue.rows[0].id],
     )
     const row = await db.query<{ id: string }>(
       `insert into public.seat_row (zone_id, label, seat_count, sort_order)
@@ -723,9 +743,8 @@ describe('las plazas pertenecen a su edición', () => {
     await db.query('delete from public.seat_hold where user_id = $1', [E])
   })
 
-  it('admite 6 integrantes si la edición sube el máximo', async () => {
-    await db.query('update public.edition set max_per_user = 6 where id = $1', [edition])
-    const free = (await seatsOf('familias')).rows.map((r) => r.id).slice(0, 6)
+  it('admite 8 integrantes en Familias', async () => {
+    const free = (await seatsOf('familias')).rows.map((r) => r.id).slice(0, 8)
 
     await as(E)
     await db.query('delete from public.hold_event where user_id = $1', [E])
@@ -733,8 +752,6 @@ describe('las plazas pertenecen a su edición', () => {
     await hold(free)
     const res = await confirm(free, crypto.randomUUID(), people(free, 'Eva'))
     expect(res.rows[0].code).toMatch(/^LLI-2027-/)
-
-    await db.query('update public.edition set max_per_user = 5 where id = $1', [edition])
   })
 })
 
@@ -839,47 +856,85 @@ describe('privacidad: descargar los datos propios y purgar al año', () => {
   })
 })
 
-describe('reparto del plano', () => {
-  // Las pruebas de administración modifican el plano; se vuelve a aplicar la
-  // migración para comprobar que es idempotente y deja el reparto intacto.
-  beforeAll(async () => {
-    await db.exec(readMigration('supabase/migrations/0004_layout_750.sql'))
-  })
+describe('reparto del plano: dos ofrendas y siete bloques', () => {
+  it('hay dos ofrendas con 7 bloques y 10 filas cada una', async () => {
+    const venues = await db.query<{ slug: string; n: number }>(
+      `select v.slug, count(distinct z.id)::int as n
+         from public.venue v
+         join public.edition e on e.id = v.edition_id and e.year = 2027
+         join public.zone z on z.venue_id = v.id
+        group by v.slug order by v.slug`,
+    )
+    expect(venues.rows).toEqual([
+      { slug: 'burjassot', n: 7 },
+      { slug: 'valencia', n: 7 },
+    ])
 
-  it('son 750 plazas: Infantil 150, Familias 200, Mujeres 200, Hombres 200', async () => {
-    const rows = await db.query<{ slug: string; n: number }>(
-      `select z.slug, count(s.id)::int as n
+    const bloques = await db.query<{ slug: string; filas: number; plazas: number; tam: number }>(
+      `select z.slug, count(distinct r.id)::int as filas,
+              count(s.id)::int as plazas, z.seats_per_row as tam
          from public.zone z
+         join public.venue v on v.id = z.venue_id
+         join public.edition e on e.id = v.edition_id and e.year = 2027
          join public.seat_row r on r.zone_id = z.id
          join public.seat s on s.row_id = r.id
-        where z.slug in ('infantil', 'familias', 'mujeres', 'hombres')
-        group by z.slug`,
+        where v.slug = 'valencia'
+        group by z.slug, z.seats_per_row, z.sort_order
+        order by z.sort_order`,
     )
-    const bySlug = Object.fromEntries(rows.rows.map((r) => [r.slug, r.n]))
-    expect(bySlug).toEqual({ infantil: 150, familias: 200, mujeres: 200, hombres: 200 })
-    expect(rows.rows.reduce((sum, r) => sum + r.n, 0)).toBe(750)
-
-    const filas = await db.query<{ n: number }>(
-      `select count(*)::int as n from public.seat_row r
-         join public.zone z on z.id = r.zone_id
-        where z.slug in ('infantil', 'familias', 'mujeres', 'hombres')`,
-    )
-    expect(filas.rows[0].n).toBe(150)
+    expect(bloques.rows.map((r) => r.slug)).toEqual([
+      'carros',
+      'ninas',
+      'ninos',
+      'familias',
+      'parejas',
+      'mujeres',
+      'hombres',
+    ])
+    for (const bloque of bloques.rows) {
+      expect(bloque.filas).toBe(10)
+      expect(bloque.plazas).toBe(10 * bloque.tam)
+      expect(bloque.tam).toBe(bloque.slug === 'familias' ? 8 : 6)
+    }
+    expect(bloques.rows.reduce((sum, r) => sum + r.plazas, 0)).toBe(440)
   })
 
-  it('todas las filas tienen 5 plazas y su recuento coincide', async () => {
-    const bad = await db.query<{ n: number }>(
-      `select count(*)::int as n from (
-         select r.id
-           from public.seat_row r
-           join public.zone z on z.id = r.zone_id
-           join public.seat s on s.row_id = r.id
-          where z.slug in ('infantil', 'familias', 'mujeres', 'hombres')
-          group by r.id, r.seat_count
-         having count(*) <> 5 or count(*) <> r.seat_count
-       ) t`,
+  it('las dos últimas filas de Mujeres y Hombres solo las abre la comisión', async () => {
+    const rows = await db.query<{ slug: string; admin_only: number; total: number }>(
+      `select z.slug,
+              count(distinct r.id) filter (where z.admin_only_last_rows > 0 and (select count(*)
+                from public.seat_row r2 where r2.zone_id = z.id
+                 and r2.sort_order > r.sort_order) < z.admin_only_last_rows)::int as admin_only,
+              count(distinct r.id)::int as total
+         from public.zone z
+         join public.venue v on v.id = z.venue_id
+         join public.edition e on e.id = v.edition_id and e.year = 2027
+         join public.seat_row r on r.zone_id = z.id
+        where v.slug = 'valencia' and z.slug in ('mujeres','hombres','carros')
+        group by z.slug order by z.slug`,
     )
-    expect(bad.rows[0].n).toBe(0)
+    const by = Object.fromEntries(rows.rows.map((r) => [r.slug, r.admin_only]))
+    expect(by).toEqual({ carros: 0, hombres: 2, mujeres: 2 })
+
+    // Un fallero no puede retener una plaza de esas filas; la comisión sí.
+    const last = (
+      await db.query<{ id: string }>(
+        `select s.id from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+           join public.venue v on v.id = z.venue_id
+          where v.slug = 'valencia' and z.slug = 'mujeres' and r.sort_order = 10
+            and s.position = 1 and not s.blocked`,
+      )
+    ).rows[0].id
+    await as(C)
+    await db.query('select public.release_my_holds()')
+    await expectCode(() => hold([last]), 'admin_only_row')
+    await db.exec(`update public.profile set role = 'admin' where id = '${A}'`)
+    await as(A)
+    const ok = await hold([last])
+    expect(ok.rows).toHaveLength(1)
+    await db.query('select public.release_my_holds()')
   })
 })
 
@@ -892,7 +947,8 @@ describe('la comisión apunta sin tope', () => {
         `select s.id from public.seat s
            join public.seat_row r on r.id = s.row_id
            join public.zone z on z.id = r.zone_id
-          where z.slug = $1 and not s.blocked
+           join public.venue v on v.id = z.venue_id
+          where z.slug = $1 and v.slug = 'valencia' and not s.blocked
             and not exists (select 1 from public.participant p where p.seat_id = s.id)
           order by r.sort_order, s.position
           limit $2`,
@@ -908,7 +964,7 @@ describe('la comisión apunta sin tope', () => {
 
     const six = ids.slice(0, 6)
     await hold(six)
-    const res = await confirm(six, crypto.randomUUID(), people(six))
+    const res = await confirm(six, crypto.randomUUID(), people(six, 'Comisión Uno'))
     expect(res.rows[0].code).toMatch(/^LLI-2027-\d{4}$/)
     bigInscription = res.rows[0].inscription_id
 
@@ -921,7 +977,7 @@ describe('la comisión apunta sin tope', () => {
     // La comisión apunta a otra familia desde la misma cuenta sin quedar bloqueada.
     const pair = ids.slice(6, 8)
     await hold(pair)
-    const second = await confirm(pair, crypto.randomUUID(), people(pair, 'Bruno'))
+    const second = await confirm(pair, crypto.randomUUID(), people(pair, 'Comisión Dos'))
     expect(second.rows[0].code).toMatch(/^LLI-2027-\d{4}$/)
   })
 
@@ -970,10 +1026,14 @@ describe('la comisión apunta sin tope', () => {
     expect(state.rows[0].status).toBe('cancelled')
   })
 
-  it('un fallero sigue limitado a 5 plazas por inscripción', async () => {
+  it('un fallero sigue limitado a 6 plazas (8 en Familias)', async () => {
     await as(C)
-    const ids = await freeSeats('familias', 6)
+    const ids = await freeSeats('mujeres', 7)
+    expect(ids).toHaveLength(7)
     await expectCode(() => hold(ids), 'bad_count')
+    const ocho = await freeSeats('familias', 9)
+    expect(ocho).toHaveLength(9)
+    await expectCode(() => hold(ocho), 'bad_count')
   })
 })
 
@@ -986,7 +1046,8 @@ describe('inscripción asistida sin correo', () => {
         `select s.id from public.seat s
            join public.seat_row r on r.id = s.row_id
            join public.zone z on z.id = r.zone_id
-          where z.slug = $1 and not s.blocked
+           join public.venue v on v.id = z.venue_id
+          where z.slug = $1 and v.slug = 'valencia' and not s.blocked
             and not exists (select 1 from public.participant p where p.seat_id = s.id)
           order by r.sort_order, s.position
           limit $2`,
@@ -1058,8 +1119,8 @@ describe('inscripción asistida sin correo', () => {
     await as(B)
     const ids = await libres('hombres', 1)
     const key = crypto.randomUUID()
-    const first = await crear(ids, key)
-    const second = await crear(ids, key)
+    const first = await crear(ids, key, people(ids, 'Titular Dos'))
+    const second = await crear(ids, key, people(ids, 'Titular Dos'))
     expect(second.rows[0].inscription_id).toBe(first.rows[0].inscription_id)
     expect(second.rows[0].code).toBe(first.rows[0].code)
     asistidas.push(first.rows[0].inscription_id)
@@ -1100,7 +1161,8 @@ describe('cada cuenta quita solo lo suyo', () => {
         `select s.id from public.seat s
            join public.seat_row r on r.id = s.row_id
            join public.zone z on z.id = r.zone_id
-          where z.slug = 'familias' and not s.blocked
+           join public.venue v on v.id = z.venue_id
+          where z.slug = 'familias' and v.slug = 'valencia' and not s.blocked
             and not exists (select 1 from public.participant p where p.seat_id = s.id)
           order by r.sort_order, s.position
           limit 2`,
@@ -1190,7 +1252,9 @@ describe('el manual dice la verdad', () => {
            from public.seat s
            join public.seat_row r on r.id = s.row_id
            join public.zone z on z.id = r.zone_id
-          where z.slug = 'mujeres' and not s.blocked
+           join public.venue v on v.id = z.venue_id
+          where z.slug = 'mujeres' and v.slug = 'valencia' and not s.blocked
+            and r.sort_order <= 8
             and not exists (select 1 from public.participant p where p.seat_id = s.id)
           order by r.sort_order, s.position`,
       )
@@ -1346,8 +1410,9 @@ describe('auditoría de la comisión', () => {
                 array_agg(s.id::text order by s.position) as seats
            from public.seat_row r
            join public.zone z on z.id = r.zone_id
+           join public.venue v on v.id = z.venue_id
            join public.seat s on s.row_id = r.id
-          where z.slug = 'mujeres'
+          where z.slug = 'mujeres' and v.slug = 'valencia'
           group by z.name, r.label, r.sort_order
           order by r.sort_order desc
           limit 1`,
@@ -1620,7 +1685,8 @@ describe('auditoría por código de resguardo', () => {
         `select s.id from public.seat s
            join public.seat_row r on r.id = s.row_id
            join public.zone z on z.id = r.zone_id
-          where z.slug = 'mujeres' and not s.blocked
+           join public.venue v on v.id = z.venue_id
+          where z.slug = 'mujeres' and v.slug = 'valencia' and not s.blocked
             and not exists (select 1 from public.participant p where p.seat_id = s.id)
           order by r.sort_order, s.position
           limit 3`,
@@ -1680,6 +1746,134 @@ describe('auditoría por código de resguardo', () => {
       ['LLI-2027-9999'],
     )
     expect(ajeno.rows).toHaveLength(0)
+  })
+})
+
+describe('reglas de las dos ofrendas', () => {
+  const H = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const I = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+
+  const libre = async (slug: string, venue: string) =>
+    (
+      await db.query<{ id: string }>(
+        `select s.id from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+           join public.venue v on v.id = z.venue_id
+          where z.slug = $1 and v.slug = $2 and not s.blocked
+            and not exists (select 1 from public.participant p where p.seat_id = s.id)
+            and not exists (select 1 from public.seat_hold h where h.seat_id = s.id)
+          order by r.sort_order, s.position
+          limit 1`,
+        [slug, venue],
+      )
+    ).rows[0].id
+
+  const persona = (seatId: string, nombre: string, isFallero: boolean) =>
+    JSON.stringify([
+      {
+        seat_id: seatId,
+        first_name: nombre,
+        last_name1: 'Tour',
+        last_name2: null,
+        is_holder: true,
+        is_fallero: isFallero,
+      },
+    ])
+
+  it('una cuenta puede apuntarse a las dos ofrendas y repetir nombre entre ellas', async () => {
+    await db.exec(`
+      insert into auth.users (id, email) values
+        ('${H}', 'helena@falla.test'),
+        ('${I}', 'ivan@falla.test')
+      on conflict (id) do nothing;
+    `)
+
+    const val = await libre('carros', 'valencia')
+    const bur = await libre('carros', 'burjassot')
+
+    await as(H)
+    await db.query('select public.release_my_holds()')
+    await hold([val])
+    const una = await confirm([val], crypto.randomUUID(), persona(val, 'Lucía', false))
+    expect(una.rows[0].code).toMatch(/^LLI-2027-/)
+
+    await db.query('select public.release_my_holds()')
+    await hold([bur])
+    const dos = await confirm([bur], crypto.randomUUID(), persona(bur, 'Lucía', true))
+    expect(dos.rows[0].code).toMatch(/^LLI-2027-/)
+    expect(dos.rows[0].code).not.toBe(una.rows[0].code)
+
+    const guardados = await db.query<{ venue: string; is_fallero: boolean }>(
+      `select v.slug as venue, p.is_fallero
+         from public.participant p
+         join public.inscription i on i.id = p.inscription_id
+         join public.venue v on v.id = i.venue_id
+        where i.user_id = $1
+        order by v.slug`,
+      [H],
+    )
+    expect(guardados.rows).toEqual([
+      { venue: 'burjassot', is_fallero: true },
+      { venue: 'valencia', is_fallero: false },
+    ])
+
+    // Otra cuenta no puede repetir ese nombre dentro de la misma ofrenda.
+    const bur2 = await libre('carros', 'burjassot')
+    await as(I)
+    await db.query('select public.release_my_holds()')
+    await hold([bur2])
+    await expectCode(
+      () => confirm([bur2], crypto.randomUUID(), persona(bur2, 'Lucía', true)),
+      'duplicate_name',
+    )
+    await db.query('select public.release_my_holds()')
+  })
+
+  it('bloquea las dos últimas filas al fallero y las recalcula si se quita una', async () => {
+    const ultima = await db.query<{ id: string }>(
+      `select s.id from public.seat s
+         join public.seat_row r on r.id = s.row_id
+         join public.zone z on z.id = r.zone_id
+         join public.venue v on v.id = z.venue_id
+        where z.slug = 'mujeres' and v.slug = 'burjassot' and r.sort_order = 10
+          and s.position = 1`,
+    )
+    await as(H)
+    await expectCode(() => hold([ultima.rows[0].id]), 'admin_only_row')
+
+    await as(A)
+    await db.query('select public.release_my_holds()')
+    const ok = await hold([ultima.rows[0].id])
+    expect(ok.rows).toHaveLength(1)
+    await db.query('select public.release_my_holds()')
+
+    // La fila 8 pasa a ser de las dos últimas cuando se quita la 10.
+    const fila8 = await db.query<{ seat: string; solo_admin: boolean }>(
+      `select s.id as seat, public.admin_only_seat(s.id) as solo_admin
+         from public.seat s
+         join public.seat_row r on r.id = s.row_id
+         join public.zone z on z.id = r.zone_id
+         join public.venue v on v.id = z.venue_id
+        where z.slug = 'mujeres' and v.slug = 'burjassot' and r.sort_order = 8
+          and s.position = 1`,
+    )
+    expect(fila8.rows[0].solo_admin).toBe(false)
+    const fila10 = (
+      await db.query<{ id: string }>(
+        `select r.id from public.seat_row r
+           join public.zone z on z.id = r.zone_id
+           join public.venue v on v.id = z.venue_id
+          where z.slug = 'mujeres' and v.slug = 'burjassot' and r.sort_order = 10`,
+      )
+    ).rows[0].id
+    await db.query('delete from public.seat where row_id = $1', [fila10])
+    await db.query('delete from public.seat_row where id = $1', [fila10])
+    const despues = await db.query<{ solo_admin: boolean }>(
+      'select public.admin_only_seat($1::uuid) as solo_admin',
+      [fila8.rows[0].seat],
+    )
+    expect(despues.rows[0].solo_admin).toBe(true)
   })
 })
 

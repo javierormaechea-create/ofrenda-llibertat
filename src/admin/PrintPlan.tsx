@@ -144,6 +144,7 @@ export function PrintPlan({ plan, onClose }: { plan: Plan; onClose: () => void }
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-stone-900">
               Imprimir el plano · {plan.edition.title}
+              {plan.venue ? ` · Ofrenda de ${plan.venue.name}` : ''}
             </h2>
             <div className="flex gap-2">
               <button
@@ -258,6 +259,7 @@ export function PrintPlan({ plan, onClose }: { plan: Plan; onClose: () => void }
                 <div>
                   <p className="text-[8pt] font-semibold tracking-wide text-stone-500 uppercase">
                     Ofrenda de Flores · {plan.edition.year}
+                    {plan.venue ? ` · ${plan.venue.name}` : ''}
                   </p>
                   <h3 className="text-[14pt] leading-tight font-bold text-stone-900">
                     {sheet.zone.name}
@@ -309,6 +311,7 @@ export function PrintPlan({ plan, onClose }: { plan: Plan; onClose: () => void }
                             {options.names && ocupada && (
                               <span className="mt-0.5 block text-[7.5pt] leading-tight font-semibold text-stone-900">
                                 {seat.name ?? '—'}
+                                {seat.isFallero === false && ' *'}
                               </span>
                             )}
                             {!ocupada && seat.blocked && (

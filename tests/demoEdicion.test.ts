@@ -4,7 +4,7 @@ import { DEMO_STORAGE, demoBackend } from '../src/lib/demoBackend'
 import type { Person } from '../src/lib/types'
 
 const ana: Person = {
-  seatId: 'plaza-infantil-1-3',
+  seatId: 'plaza-valencia-carros-1-3',
   firstName: 'Ana',
   lastName1: 'Pérez',
   lastName2: '',

@@ -1,3 +1,10 @@
+export type VenueInfo = {
+  id: string
+  name: string
+  slug: string
+  sortOrder: number
+}
+
 export type Edition = {
   id: string
   year: number
@@ -25,6 +32,8 @@ export type PlanSeat = {
   holdExpires: string | null
   /** Fila apartada para una familia de honor; null = plaza normal. */
   reservedFor: string | null
+  /** Solo cuando la plaza está ocupada: false = no fallero/a (lleva asterisco). */
+  isFallero?: boolean | null
 }
 
 export type PlanRow = {
@@ -42,13 +51,21 @@ export type PlanZone = {
   colorBg: string
   colorFg: string
   sortOrder: number
+  /** Plazas por fila del bloque (6; Familias 8). */
+  seatsPerRow?: number
+  /** Últimas filas que solo puede abrir la comisión (Mujeres y Hombres: 2). */
+  adminOnlyLastRows?: number
   rows: PlanRow[]
 }
 
 export type Plan = {
   edition: Edition
+  /** Zonas de la ofrenda activa. */
   zones: PlanZone[]
   isAdmin: boolean
+  /** Ofrenda activa y lista de ofrendas de la edición. */
+  venue?: VenueInfo
+  venues?: VenueInfo[]
 }
 
 export type AuthUser = {
@@ -63,6 +80,8 @@ export type Person = {
   lastName1: string
   lastName2: string
   isHolder: boolean
+  /** false = no fallero/a (lleva asterisco). Por defecto, fallero/a. */
+  isFallero?: boolean
 }
 
 export type MyInscription = {
@@ -70,7 +89,8 @@ export type MyInscription = {
   code: string
   createdAt: string
   zoneName: string
-  people: { id: string; name: string; seatLabel: string }[]
+  venueName?: string
+  people: { id: string; name: string; seatLabel: string; isFallero?: boolean }[]
 }
 
 export type MyChangeRequest = {
@@ -88,6 +108,7 @@ export type AdminPerson = {
   lastName2: string
   name: string
   seatLabel: string
+  isFallero?: boolean
 }
 
 export type AdminInscription = {
@@ -101,6 +122,8 @@ export type AdminInscription = {
   userEmail: string
   userName: string
   zoneName: string
+  venueName?: string
+  venueSlug?: string
   people: AdminPerson[]
 }
 

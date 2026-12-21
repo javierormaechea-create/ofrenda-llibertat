@@ -16,6 +16,9 @@ export function Receipt({
   people,
   plan,
   assisted = false,
+  venueName,
+  otherVenueName,
+  onGoOther,
   onDone,
   onRefresh,
 }: {
@@ -23,10 +26,16 @@ export function Receipt({
   people: Person[]
   plan: Plan
   assisted?: boolean
+  /** Ofrenda en la que se acaba de reservar. */
+  venueName?: string
+  /** La otra ofrenda, si la cuenta aún no tiene inscripción en ella. */
+  otherVenueName?: string
+  onGoOther?: () => void
   onDone: () => void
   onRefresh: () => Promise<void>
 }) {
-  const zone = people.length ? seatLabel(plan, people[0].seatId).split(' · ')[0] : ''
+  const venue = venueName ?? plan.venue?.name ?? ''
+  const hayNoFallero = people.some((person) => person.isFallero === false)
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -36,8 +45,8 @@ export function Receipt({
         </p>
         <h2 className="mt-2 text-2xl font-bold text-stone-900">{code}</h2>
         <p className="mt-1 text-sm text-stone-600">
-          {plan.edition.title} · Zona {zone} ·{' '}
-          {fechaLargaDeValencia(new Date())}
+          {plan.edition.title}
+          {venue ? ` · Ofrenda de ${venue}` : ''} · {fechaLargaDeValencia(new Date())}
         </p>
 
         <table className="mt-6 w-full text-sm">
@@ -54,6 +63,7 @@ export function Receipt({
                   {[person.firstName, person.lastName1, person.lastName2]
                     .filter(Boolean)
                     .join(' ')}
+                  {person.isFallero === false && <span aria-label="no fallero/a"> *</span>}
                   {person.isHolder && (
                     <span className="ml-2 rounded bg-stone-100 px-1.5 py-0.5 text-[10px] uppercase text-stone-600">
                       titular
@@ -65,6 +75,10 @@ export function Receipt({
             ))}
           </tbody>
         </table>
+
+        {hayNoFallero && (
+          <p className="mt-2 text-xs text-stone-500">* No fallero/a</p>
+        )}
 
         <p className="mt-6 rounded-lg bg-stone-50 px-3 py-2 text-xs leading-relaxed text-stone-600">
           {assisted
@@ -91,6 +105,24 @@ export function Receipt({
             Volver al plano
           </button>
         </div>
+
+        {otherVenueName && onGoOther && (
+          <div className="mt-4 rounded-xl border border-[#8a1c2b]/30 bg-[#8a1c2b]/5 p-4 no-print">
+            <p className="text-sm font-semibold text-stone-900">
+              ¿Quieres apuntarte también a {otherVenueName}?
+            </p>
+            <p className="mt-1 text-xs text-stone-600">
+              La otra ofrenda tiene su propio plano: apuntarte aquí no ocupa plaza allí.
+            </p>
+            <button
+              type="button"
+              onClick={onGoOther}
+              className="mt-3 rounded-lg bg-[#8a1c2b] px-4 py-2 text-sm font-semibold text-white hover:bg-[#6b1421]"
+            >
+              ¿Quieres apuntarte a {otherVenueName}?
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )

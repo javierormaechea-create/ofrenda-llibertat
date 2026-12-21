@@ -60,13 +60,17 @@ async function auditReadOnly() {
   const [state] = await sql(`
     select
       (select count(*)::int from public.edition where status = 'open') as ediciones_abiertas,
+      (select count(*)::int from public.venue v
+         join public.edition e on e.id = v.edition_id and e.status = 'open') as ofrendas,
       (select count(*)::int from public.seat s
          join public.seat_row r on r.id = s.row_id
          join public.zone z on z.id = r.zone_id
-        where z.slug in ('infantil','familias','mujeres','hombres')) as plazas,
+         join public.edition e on e.id = z.edition_id and e.status = 'open') as plazas,
       (select count(*)::int from public.seat_row r
          join public.zone z on z.id = r.zone_id
-        where z.slug in ('infantil','familias','mujeres','hombres')) as filas,
+         join public.edition e on e.id = z.edition_id and e.status = 'open') as filas,
+      (select count(*)::int from public.zone z
+         join public.edition e on e.id = z.edition_id and e.status = 'open') as zonas,
       (select count(*)::int from public.participant) as personas,
       (select count(*)::int from public.inscription where status = 'confirmed') as inscripciones,
       (select count(*)::int from pg_class
@@ -78,14 +82,20 @@ async function auditReadOnly() {
           and proname in ('hold_seats','confirm_inscription','my_data','release_my_holds')) as funciones_clave,
       (select count(*)::int from public.seat_row r
          join public.zone z on z.id = r.zone_id
-        where z.slug in ('infantil','familias','mujeres','hombres')
-          and r.seat_count not between 3 and 5) as filas_fuera_de_norma
+         join public.edition e on e.id = z.edition_id and e.status = 'open'
+        where r.seat_count <> z.seats_per_row or r.seat_count not in (6, 8)) as filas_fuera_de_norma,
+      (select count(*)::int from public.zone z
+         join public.edition e on e.id = z.edition_id and e.status = 'open'
+        where z.slug in ('mujeres','hombres') and z.admin_only_last_rows = 2) as zonas_reservadas
   `)
 
   check('una edición abierta', state.ediciones_abiertas === 1, String(state.ediciones_abiertas))
-  check('750 plazas repartidas', state.plazas === 750, String(state.plazas))
-  check('150 filas en el plano', state.filas === 150, String(state.filas))
-  check('filas de 3 a 5 plazas (norma JCF)', state.filas_fuera_de_norma === 0, String(state.filas_fuera_de_norma))
+  check('dos ofrendas (Valencia y Burjassot)', state.ofrendas === 2, String(state.ofrendas))
+  check('14 bloques (7 por ofrenda)', state.zonas === 14, String(state.zonas))
+  check('880 plazas repartidas', state.plazas === 880, String(state.plazas))
+  check('140 filas en el plano', state.filas === 140, String(state.filas))
+  check('filas de 6 u 8 plazas (Familias 8)', state.filas_fuera_de_norma === 0, String(state.filas_fuera_de_norma))
+  check('últimas 2 filas de Mujeres y Hombres reservadas', state.zonas_reservadas === 4, String(state.zonas_reservadas))
   check('RLS en todas las tablas', state.tablas_sin_rls === 0, String(state.tablas_sin_rls))
   check('sin restos de la lista de acceso', state.tablas_lista === 0, String(state.tablas_lista))
   check('funciones clave presentes', state.funciones_clave === 4, String(state.funciones_clave))
@@ -210,15 +220,18 @@ try {
     .eq('edition_id', edition)
     .order('zone_order')
   const allSeats = map.data ?? []
-  check('el plano se lee entero', allSeats.length === 750, `${allSeats.length} plazas`)
+  check('el plano se lee entero', allSeats.length === 880, `${allSeats.length} plazas`)
 
-  const free = allSeats.filter((seat) => !seat.participant_id && !seat.blocked && !seat.hold_user_id)
+  const free = allSeats.filter(
+    (seat) =>
+      seat.venue_slug === 'valencia' && !seat.participant_id && !seat.blocked && !seat.hold_user_id,
+  )
   // La auditoría no exige el plano vacío: solo que queden plazas suficientes
   // para sus propias pruebas (2 + 6 + 2 y algún margen).
   check('hay plazas libres para la auditoría', free.length >= 12, `${free.length} libres`)
   const byRow = new Map()
   for (const seat of free) {
-    if (seat.zone_slug !== 'familias') continue
+    if (seat.zone_slug !== 'familias' || seat.venue_slug !== 'valencia') continue
     const list = byRow.get(seat.row_id) ?? []
     list.push(seat)
     byRow.set(seat.row_id, list)
@@ -438,9 +451,11 @@ try {
     check('el nombre corregido se guarda', name.data?.first_name === 'Corregida')
   }
 
+  const firstSeat = allSeats.find((s) => s.seat_id === seats[0])
   const freeElsewhere = (allSeats ?? []).find(
     (seat) =>
-      seat.zone_slug === allSeats.find((s) => s.seat_id === seats[0])?.zone_slug &&
+      seat.zone_slug === firstSeat?.zone_slug &&
+      seat.venue_slug === firstSeat?.venue_slug &&
       !seat.participant_id &&
       !seat.blocked &&
       !seat.hold_user_id &&
@@ -486,6 +501,7 @@ try {
   const group = (fresh.data ?? [])
     .filter(
       (seat) =>
+        seat.venue_slug === 'valencia' &&
         seat.zone_slug === 'familias' &&
         !seat.participant_id &&
         !seat.blocked &&
@@ -532,6 +548,7 @@ try {
 
     const destination = (fresh.data ?? []).find(
       (seat) =>
+        seat.venue_slug === 'valencia' &&
         seat.zone_slug === 'familias' &&
         !seat.participant_id &&
         !seat.blocked &&
@@ -586,6 +603,7 @@ try {
   const assistedSeats = (ahoraLibre.data ?? [])
     .filter(
       (seat) =>
+        seat.venue_slug === 'valencia' &&
         seat.zone_slug === 'familias' &&
         !seat.participant_id &&
         !seat.blocked &&

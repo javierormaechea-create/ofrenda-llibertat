@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { demoBackend } from '../src/lib/demoBackend'
 
 const STORAGE = 'ofrenda-demo-v2'
-const FILA = 'fila-infantil-1'
+const FILA = 'fila-valencia-carros-1'
 
 function sembrar(currentUserId = 'u1') {
   localStorage.clear()
@@ -43,6 +43,7 @@ describe('Filas apartadas para las familias de honor', () => {
       'Familia de la Fallera Mayor',
       'Familia de la Fallera Mayor',
       'Familia de la Fallera Mayor',
+      'Familia de la Fallera Mayor',
     ])
 
     await demoBackend.adminReserveRow(FILA, null)
@@ -54,14 +55,14 @@ describe('Filas apartadas para las familias de honor', () => {
     await demoBackend.adminReserveRow(FILA, 'Familia de la Fallera Infantil')
     como('u2')
 
-    await expect(demoBackend.holdSeats(['plaza-infantil-1-1'])).rejects.toThrow(/apartada/)
+    await expect(demoBackend.holdSeats(['plaza-valencia-carros-1-1'])).rejects.toThrow(/apartada/)
   })
 
   it('la comisión sí puede sentar a la familia en su fila', async () => {
     await demoBackend.adminReserveRow(FILA, 'Familia de los Presidentes')
     como('u1')
 
-    const { expiresAt } = await demoBackend.holdSeats(['plaza-infantil-1-1'])
+    const { expiresAt } = await demoBackend.holdSeats(['plaza-valencia-carros-1-1'])
     expect(expiresAt).toBeTruthy()
   })
 
@@ -73,7 +74,7 @@ describe('Filas apartadas para las familias de honor', () => {
         currentUserId: 'u1',
         roles: {},
         taken: {
-          'plaza-infantil-1-1': {
+          'plaza-valencia-carros-1-1': {
             name: 'Ana Pérez',
             email: 'ana@example.com',
             participantId: 'p1',

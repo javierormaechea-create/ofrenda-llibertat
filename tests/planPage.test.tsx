@@ -361,7 +361,7 @@ describe('Plano', () => {
     expect(aviso.textContent).toContain('José Pérez')
   })
 
-  it('al tocar una plaza ocupada abre «Quién está apuntado» y resalta su fila', () => {
+  it('al tocar una plaza ocupada muestra su nombre sin abrir la lista', () => {
     const conDos: Plan = {
       ...plan,
       zones: [
@@ -392,24 +392,14 @@ describe('Plano', () => {
     const lista = screen.getByText('Quién está apuntado (2)').closest('details')
     expect(lista?.open).toBe(false)
 
-    // Un filtro activo que deja fuera a esa persona no puede impedir verla.
-    fireEvent.change(screen.getByLabelText('Buscar en quién está apuntado'), {
-      target: { value: 'Patry' },
-    })
-    expect(screen.queryByText('José Pérez')).toBeNull()
-
     fireEvent.click(
       screen.getByRole('button', { name: 'Infantil, Fila 2, plaza 1, ocupada por José Pérez' }),
     )
 
-    // Se despliega la lista, se limpia el filtro y la fila queda marcada.
-    expect(lista?.open).toBe(true)
-    expect(screen.getByLabelText('Buscar en quién está apuntado')).toHaveProperty('value', '')
-    const fila = screen.getByRole('button', {
-      name: 'Ver en el plano José Pérez, Infantil Fila 2 plaza 1',
-    })
-    expect(fila.getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('Patry Yosima')).toBeTruthy()
+    // La lista no se despliega: el nombre sale flotando sobre la butaca.
+    expect(lista?.open).toBe(false)
+    expect(screen.getByRole('status').textContent).toContain('José Pérez')
+    expect(document.querySelector('[data-tooltip="true"]')?.textContent).toBe('José Pérez')
   })
 
   it('escribe la plaza igual en el resumen y en los datos', () => {

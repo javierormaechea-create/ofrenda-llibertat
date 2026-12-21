@@ -48,6 +48,8 @@ export function Manual({ onClose }: { onClose: () => void }) {
             coger cada inscripción y si todas tienen que ser de la misma zona. Esos dos valores se
             leen de la base; si no se pueden leer, se ven el resto de normas y no se inventan. En
             el móvil se pueden plegar con <strong>Ocultar</strong> para llegar antes al formulario.
+            Hay dos ofrendas, <strong>Valencia</strong> y <strong>Burjassot</strong>, con un selector
+            muy visible arriba; cada una tiene su propio plano.
           </p>
         </section>
 
@@ -76,27 +78,38 @@ export function Manual({ onClose }: { onClose: () => void }) {
           <h2 className="text-lg font-bold text-stone-900">2. Elegir las plazas</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li>
-              El plano se ve por zonas: Infantil, Familias, Mujeres y Hombres. Elige la zona en
-              las pestañas de arriba y toca una plaza libre para seleccionarla; vuelve a tocarla
-              para quitarla.
+              El plano se ve por bloques: Carros, Niñas, Niños, Familias, Parejas, Mujeres y
+              Hombres, con 10 filas de 6 plazas cada una (Familias, de 8). Elige el bloque en las
+              pestañas de arriba y toca una plaza libre para seleccionarla; vuelve a tocarla para
+              quitarla.
             </li>
             <li>
-              Todas las plazas de una misma inscripción tienen que ser de la <strong>misma
-              zona</strong>. Puedes elegir butacas sueltas; si quieres que la familia desfile
-              junta, elige plazas consecutivas de la misma fila.
+              Puedes <strong>mezclar bloques</strong> en una misma inscripción (por ejemplo, la
+              madre en Mujeres y el hijo en Niños). Elige butacas sueltas o plazas consecutivas de
+              la misma fila.
+            </li>
+            <li>
+              Las <strong>dos últimas filas de Mujeres y Hombres</strong> se ven, pero solo las
+              abre la comisión.
             </li>
             <li>
               Abre <strong>«Quién está apuntado»</strong> y busca por nombre, fila o plaza: al
               tocar un resultado, el plano salta a esa butaca y la deja marcada.
             </li>
             <li>
-              Si tocas una <strong>plaza ocupada</strong>, se abre esa lista con la fila de esa
-              persona a la vista y resaltada (si un filtro la ocultaba, se quita el filtro).
+              Si tocas una <strong>plaza ocupada</strong>, su nombre sale flotando encima de la
+              butaca, también en el móvil, sin llevarte al final de la página. La lista completa
+              sigue en «Quién está apuntado».
             </li>
             <li>
-              El tope lo fija la edición, habitualmente <strong>5 plazas por inscripción</strong>.
-              Si sois más, habla con la comisión: puede apuntar al resto en una inscripción
-              aparte. No se añaden personas a tu inscripción una vez confirmada.
+              El tope es de <strong>6 plazas por inscripción</strong>, titular incluido; sube a
+              <strong> 8 si alguna plaza es de Familias</strong>. Si sois más, habla con la
+              comisión: puede apuntar al resto en una inscripción aparte. No se añaden personas a
+              tu inscripción una vez confirmada.
+            </li>
+            <li>
+              Un mismo nombre no se repite dentro de la misma ofrenda (sin contar acentos ni
+              mayúsculas). Sí puede repetirse entre Valencia y Burjassot.
             </li>
             <li>
               Si no tienes correo electrónico, pide a la comisión que te apunte: te entregará un
@@ -116,6 +129,11 @@ export function Manual({ onClose }: { onClose: () => void }) {
               Si alguien ocupa una plaza justo antes que tú, el plano se actualiza y te avisa para
               que elijas otra.
             </li>
+            <li>
+              Reservar en una ofrenda no ocupa plaza en la otra. Tras confirmar, si aún no tienes
+              inscripción en la otra ofrenda, el resguardo te ofrece un botón para apuntarte a
+              ella.
+            </li>
           </ul>
         </section>
 
@@ -123,10 +141,11 @@ export function Manual({ onClose }: { onClose: () => void }) {
           <h2 className="text-lg font-bold text-stone-900">3. Datos de los integrantes</h2>
           <p className="mt-2">
             Pulsa <strong>Continuar</strong> y rellena el nombre y los apellidos de cada persona,
-            una por plaza. El primer nombre es el de la persona que presenta la inscripción. Los
-            nombres se ven en el plano (cualquiera con cuenta puede consultar a quién pertenece
-            una plaza ocupada), en tu resguardo y en los listados de la comisión, así que
-            revísalos bien.
+            una por plaza. El primer nombre es el de la persona que presenta la inscripción. En
+            cada persona indica si es <strong>fallera o no</strong>: quien no es fallero lleva un
+            asterisco (*) en el plano, en «Quién está apuntado» y en el resguardo. Los nombres se
+            ven en el plano (cualquiera con cuenta puede consultar a quién pertenece una plaza
+            ocupada), en tu resguardo y en los listados de la comisión, así que revísalos bien.
           </p>
         </section>
 
@@ -146,7 +165,14 @@ export function Manual({ onClose }: { onClose: () => void }) {
         <section>
           <h2 className="text-lg font-bold text-stone-900">5. Mi inscripción</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
-            <li>En la pestaña <strong>Mi inscripción</strong> ves tu resguardo y las plazas.</li>
+            <li>
+              En la pestaña <strong>Mi inscripción</strong> ves tus resguardos y plazas de cada
+              ofrenda (Valencia y Burjassot).
+            </li>
+            <li>
+              En la pantalla principal tienes el botón <strong>Imprimir plano</strong>, también
+              como fallero.
+            </li>
             <li>
               Desde ahí puedes <strong>descargar tus datos</strong> (derecho de acceso) y{' '}
               <strong>pedir un cambio</strong> a la comisión: un nombre mal escrito, una plaza que
@@ -174,15 +200,16 @@ export function Manual({ onClose }: { onClose: () => void }) {
           <h3 className="mt-4 font-semibold text-stone-900">Plano</h3>
           <ul className="mt-1 list-disc space-y-1.5 pl-5">
             <li>
-              <strong>Añadir fila</strong>: elige zona y plazas (5; solo la última fila puede
-              tener 3 o 4, según la norma de la ofrenda).
+              <strong>Añadir fila</strong>: elige el bloque y añade una fila de 6 plazas
+              (Familias: 8). Cada ofrenda tiene 7 bloques con 10 filas.
             </li>
             <li>
-              <strong>− / +</strong> quita o añade una plaza a una fila. Solo se puede quitar la
-              última y si está libre; si está ocupada, mueve antes a esa persona.
+              <strong>✕</strong> elimina una fila entera, solo si está vacía. Se pueden añadir o
+              quitar filas por bloque, siempre con las plazas que fija el bloque.
             </li>
             <li>
-              <strong>✕</strong> elimina una fila entera, solo si está vacía.
+              Las dos últimas filas de Mujeres y Hombres de cada ofrenda solo las abre la
+              comisión; si se quitan filas, siguen siendo las dos últimas que queden.
             </li>
             <li>
               <strong>Modo bloquear plazas</strong>: toca una plaza para reservarla (Fallera Mayor,
@@ -223,12 +250,12 @@ export function Manual({ onClose }: { onClose: () => void }) {
 
           <h3 className="mt-4 font-semibold text-stone-900">La Ofrenda del año que viene</h3>
           <p className="mt-1">
-            Arriba en el panel, <strong>Preparar edición 2028</strong> cierra la de este año y
-            crea la siguiente con el mismo plano: las cuatro zonas, las 150 filas y las 750
-            plazas, todas libres y abiertas. Las inscripciones de este año no se borran, pero
-            dejan de verse en «Mi inscripción», porque esa pantalla muestra siempre la edición
-            en curso. Después puedes añadir o quitar filas como cualquier otro año, y cerrar o
-            reabrir las inscripciones cuando quieras.
+            Arriba en el panel, <strong>Preparar edición siguiente</strong> cierra la de este
+            año y crea la siguiente con el mismo plano: las dos ofrendas (Valencia y Burjassot),
+            sus siete bloques, las filas y las plazas, todas libres y abiertas. Las inscripciones
+            de este año no se borran, pero dejan de verse en «Mi inscripción». Después puedes
+            añadir o quitar filas como cualquier otro año, y cerrar o reabrir las inscripciones
+            cuando quieras.
           </p>
 
           <h3 className="mt-4 font-semibold text-stone-900">Solicitudes, cuentas y datos</h3>

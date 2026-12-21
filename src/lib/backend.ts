@@ -43,6 +43,13 @@ export function describeError(error: unknown): string {
     return 'Tu reserva temporal caducó mientras rellenabas los datos. Vuelve a elegir las plazas; no hemos perdido nada de lo que escribiste.'
   }
   if (message.includes('cross_zone')) return 'Todas las plazas deben ser de la misma zona.'
+  if (message.includes('cross_venue')) return 'Todas las plazas deben ser de la misma ofrenda.'
+  if (message.includes('admin_only_row')) {
+    return 'Las dos últimas filas de Mujeres y Hombres solo las abre la comisión.'
+  }
+  if (message.includes('duplicate_name')) {
+    return 'Ese nombre ya está apuntado en esta ofrenda. Cada persona solo puede tener una plaza.'
+  }
   if (message.includes('too_many')) {
     return 'No puedes inscribir a más personas de las que permite esta edición.'
   }
@@ -90,7 +97,7 @@ export function describeError(error: unknown): string {
     return 'No se puede reducir: una de las plazas que se quitarían está ocupada. Reubica antes a esa persona.'
   }
   if (message.includes('jcf_row_size')) {
-    return 'La ofrenda se desfila en filas de 5. Solo la última fila puede tener 3 o 4 plazas.'
+    return 'Las filas de este bloque tienen 6 plazas (Familias: 8).'
   }
   if (message.includes('short_row_last')) {
     return 'Las filas de 3 o 4 plazas solo pueden ser la última de la zona, y solo una.'
@@ -130,7 +137,8 @@ export type Backend = {
   signInWithGoogle: () => Promise<void>
   signOut: () => Promise<void>
   sendReset: (email: string, captchaToken?: string) => Promise<void>
-  loadPlan: () => Promise<Plan>
+  /** Plano de una ofrenda (por defecto, la primera: Valencia). */
+  loadPlan: (venueSlug?: string) => Promise<Plan>
   /** Plazas que se liberaron hace poco y siguen libres. Sin nombres de nadie. */
   releasedSeats: (dias?: number) => Promise<ReleasedSeat[]>
   /** Tope de plazas y norma de zona de la edición abierta, sin necesidad de cuenta. */
@@ -139,10 +147,13 @@ export type Backend = {
   holdSeats: (seatIds: string[]) => Promise<{ expiresAt: string }>
   releaseHolds: () => Promise<void>
   confirm: (seatIds: string[], people: Person[], key: string) => Promise<{ code: string }>
+  /** Inscripciones activas de la cuenta, una por ofrenda. */
+  myInscriptions: () => Promise<MyInscription[]>
+  /** Compatibilidad: la primera inscripción activa, o null. */
   myInscription: () => Promise<MyInscription | null>
   /** Copia completa de los datos de la cuenta, para el derecho de acceso. */
   myData: () => Promise<Record<string, unknown>>
-  requestChange: (message: string) => Promise<void>
+  requestChange: (message: string, inscriptionId?: string) => Promise<void>
   /** Solicitudes de cambio de la cuenta, con su estado. */
   myRequests: () => Promise<MyChangeRequest[]>
   /** Libera una plaza de la propia inscripción; nunca la de otra cuenta. */

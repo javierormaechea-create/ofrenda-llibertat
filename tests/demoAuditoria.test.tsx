@@ -7,7 +7,7 @@ import { demoBackend } from '../src/lib/demoBackend'
 import type { Person } from '../src/lib/types'
 
 const ana: Person = {
-  seatId: 'plaza-infantil-1-3',
+  seatId: 'plaza-valencia-carros-1-3',
   firstName: 'Ana',
   lastName1: 'Pérez',
   lastName2: '',
@@ -35,14 +35,14 @@ describe('la auditoría en modo demostración', () => {
 
     const buscar = async (texto: string) => (await demoBackend.adminListAudit({ texto })).length
 
-    expect(await buscar('infantil')).toBe(1)
+    expect(await buscar('carros')).toBe(1)
     expect(await buscar('fila 1 plaza 3')).toBe(1)
     // Sin acentos, como el servidor: «perez» encuentra «Pérez».
     expect(await buscar('perez')).toBe(1)
     // El resguardo nuevo, tal cual se escribe aunque sea en minúsculas.
     expect(await buscar(' lli-2027-0002 ')).toBe(1)
-    // Otra zona no tiene nada que ver.
-    expect(await buscar('hombres')).toBe(0)
+    // Otro bloque no tiene nada que ver.
+    expect(await buscar('parejas')).toBe(0)
   })
 
   it('sigue el rastro de una inscripción por su código, también al quitar a alguien', async () => {
@@ -179,7 +179,7 @@ describe('la auditoría en modo demostración', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
     expect(await screen.findByText(/Apuntó 1 plaza con el código LLI-2027-0002/)).toBeTruthy()
 
-    fireEvent.change(screen.getByLabelText('Persona o plaza'), { target: { value: 'hombres' } })
+    fireEvent.change(screen.getByLabelText('Persona o plaza'), { target: { value: 'parejas' } })
     fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
     expect(await screen.findByText(/No hay movimientos con esos filtros/)).toBeTruthy()
   })

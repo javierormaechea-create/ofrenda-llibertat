@@ -24,7 +24,8 @@ describe('Manual de uso', () => {
     expect(texto).toMatch(/el plano salta a esa butaca/i)
 
     expect(texto).toMatch(/tocas una plaza ocupada/i)
-    expect(texto).toMatch(/se abre esa lista con la fila/i)
+    expect(texto).toMatch(/su nombre sale flotando encima/i)
+    expect(texto).toMatch(/sin llevarte al final de la página/i)
 
     expect(texto).toMatch(/zonas guardadas que ya no existen/i)
     expect(texto).toMatch(/se descartan/i)
