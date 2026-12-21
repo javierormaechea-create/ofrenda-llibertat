@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AdminPage } from '../src/admin/AdminPage'
 import { AuthContext, type AuthState } from '../src/auth/AuthContext'
@@ -166,12 +166,14 @@ function pintar(
   planParaPintar: Plan = plan,
   solicitudesParaPintar: AdminRequest[] = solicitudes,
   inscripcionesParaPintar = inscripcionesMock,
+  overrides: Partial<Backend> = {},
 ) {
   const backend = {
     adminListInscriptions: async () => inscripcionesParaPintar,
     adminListUsers: async () => [],
     adminListRequests: async () => solicitudesParaPintar,
     adminSeatSummary: async () => resumenMock,
+    ...overrides,
   } as unknown as Backend
   const value: AuthState = {
     backend,
@@ -266,6 +268,26 @@ it('avisa cuando no hay inscripciones de la ofrenda filtrada', async () => {
   fireEvent.change(screen.getByLabelText('Ofrenda'), { target: { value: 'burjassot' } })
   expect(screen.getByText('No hay inscripciones de esa ofrenda.')).toBeTruthy()
   expect(screen.queryByText('LLI-2027-0001')).toBeNull()
+})
+
+it('fija y quita el plazo de cambios y anulaciones', async () => {
+  const adminSetChangeDeadline = vi.fn(async (_deadline: string | null) => {})
+  pintar(plan, solicitudes, inscripcionesMock, { adminSetChangeDeadline })
+  fireEvent.click(screen.getByRole('button', { name: 'Resumen' }))
+
+  expect(await screen.findByText('Plazo para cambios y anulaciones')).toBeTruthy()
+  expect(screen.getByText('Ahora mismo no hay plazo límite.')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Guardar plazo' })).toHaveProperty('disabled', true)
+
+  fireEvent.change(screen.getByLabelText('Fecha y hora'), {
+    target: { value: '2027-03-20T23:59' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar plazo' }))
+
+  await waitFor(() => expect(adminSetChangeDeadline).toHaveBeenCalledTimes(1))
+  const fecha = adminSetChangeDeadline.mock.calls[0][0] as string
+  expect(Number.isNaN(Date.parse(fecha))).toBe(false)
+  expect(fecha).toMatch(/^2027-03-20T/)
 })
 
 it('filtra las solicitudes por ofrenda', async () => {

@@ -54,8 +54,8 @@ export function reglasDeLaOfrenda({
       agota el tiempo, se liberan solas.
     </>,
     <>
-      Al confirmar, las plazas y los nombres solo los cambia la comisión. Tú puedes{' '}
-      <strong>liberar plazas</strong> desde «Mi inscripción».
+      Dentro del plazo, puedes <strong>cambiar de plaza, liberar plazas o anular tu
+      inscripción</strong> desde «Mi inscripción». Los nombres solo los cambia la comisión.
     </>,
     <>
       Cada plaza ocupada dice <strong>quién la reserva</strong> al tocarla, y la lista completa

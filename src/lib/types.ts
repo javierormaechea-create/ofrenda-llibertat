@@ -12,6 +12,8 @@ export type Edition = {
   status: 'draft' | 'open' | 'closed'
   maxPerUser: number
   sameZoneRule: boolean
+  /** Hasta cuándo se puede cambiar de plaza o anular desde «Mi inscripción». */
+  changeDeadline?: string | null
 }
 
 export type PlanSeat = {
@@ -101,6 +103,8 @@ export type MyInscription = {
   createdAt: string
   zoneName: string
   venueName?: string
+  venueSlug?: string
+  changeDeadline?: string | null
   people: { id: string; name: string; seatLabel: string; isFallero?: boolean }[]
 }
 

@@ -812,7 +812,7 @@ export function PlanPage({
         >
           {assisted
             ? 'Inscripción de la comisión sin cuenta ni correo: no se retienen plazas. Al confirmar se genera el resguardo que se entrega al titular.'
-            : 'Las plazas se retienen 10 minutos mientras rellenas los datos. Una vez confirmada, puedes liberar plazas desde «Mi inscripción»; para cambiar una plaza o un nombre, habla con la organización.'}
+            : 'Las plazas se retienen 10 minutos mientras rellenas los datos. Una vez confirmada, puedes cambiar de plaza, liberar plazas o anular la inscripción desde «Mi inscripción» dentro del plazo; para corregir un nombre, habla con la organización.'}
         </p>
 
         {occupied.length > 0 && (
@@ -892,7 +892,7 @@ export function PlanPage({
             <p className="mt-2 text-sm leading-relaxed text-stone-600">
               {assisted
                 ? 'Se creará una inscripción sin cuenta ni correo, a nombre del titular. El resguardo se podrá imprimir al terminar.'
-                : 'Después podrás quitar a personas desde «Mi inscripción», pero no cambiar plazas ni nombres: eso lo hace la organización.'}
+                : 'Después podrás cambiar de plaza, quitar a personas o anular la inscripción desde «Mi inscripción» dentro del plazo; los nombres los corrige la organización.'}
             </p>
             <ul className="mt-3 space-y-1 text-sm text-stone-700">
               {people.map((person) => (

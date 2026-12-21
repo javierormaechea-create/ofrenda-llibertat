@@ -46,3 +46,26 @@ export const fechaLargaDeValencia = (fecha: Date | string) =>
 
 /** El día y la hora en Valencia, como dd/mm/aaaa, hh:mm:ss. */
 export const horaDeValencia = (fecha: Date | string) => CON_HORA.format(new Date(fecha))
+
+/** La hora en Valencia, como hh:mm. */
+const HORA_CORTA = new Intl.DateTimeFormat('es-ES', {
+  timeZone: 'Europe/Madrid',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+export const horaCortaDeValencia = (fecha: Date | string) => HORA_CORTA.format(new Date(fecha))
+
+/** El valor para un input datetime-local, en la hora de Valencia. */
+const LOCAL_VALENCIA = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Madrid',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+
+export const valorLocalDeValencia = (fecha: Date | string) =>
+  LOCAL_VALENCIA.format(new Date(fecha)).replace(' ', 'T')

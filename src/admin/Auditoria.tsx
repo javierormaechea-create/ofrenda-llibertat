@@ -9,10 +9,12 @@ import type { AdminInscription, AuditEntry, AuditFiltros, Plan } from '../lib/ty
 /** Cómo se cuenta cada acción; lo que no esté aquí se enseña tal cual. */
 const ACCIONES: Record<string, string> = {
   'participant.move': 'Cambió una persona de plaza',
+  'participant.move_self': 'Cambió una plaza desde su cuenta',
   'participant.remove': 'Quitó una persona de su plaza',
   'participant.remove_self': 'Liberó una plaza desde su cuenta',
   'participant.rename': 'Corrigió un nombre',
   'inscription.cancel': 'Anuló una inscripción',
+  'inscription.cancel_self': 'Anuló su inscripción desde su cuenta',
   'inscription.create': 'Inscribió',
   'inscription.create_assisted': 'Inscribió desde la comisión',
   'seat.block': 'Bloqueó o desbloqueó una plaza',
@@ -25,6 +27,7 @@ const ACCIONES: Record<string, string> = {
   'zone.update': 'Cambió una zona',
   'zone.delete': 'Eliminó una zona',
   'edition.status': 'Abrió o cerró las inscripciones',
+  'edition.change_deadline': 'Cambió el plazo de cambios y anulaciones',
   'edition.prepare': 'Preparó la edición siguiente',
   'data.purge': 'Borró datos caducados',
   'profile.update': 'Cambió sus datos de perfil',
@@ -77,6 +80,7 @@ const CAMPOS: Record<string, string> = {
   requests: 'Solicitudes',
   personas: 'Personas',
   reserved_for: 'Reservada para',
+  deadline: 'Plazo para cambios y anulaciones',
 }
 
 const etiquetaDeCampo = (campo: string) => CAMPOS[campo] ?? campo
@@ -147,6 +151,12 @@ export function describirAuditoria(entrada: AuditEntry, contexto: Contexto): str
         contexto,
       )}`
 
+    case 'participant.move_self':
+      return `Cambió la plaza de ${quien || 'una persona'} de ${plazaDe(
+        antes.seat,
+        contexto,
+      )} a ${plazaDe(despues.seat, contexto)}`
+
     case 'participant.remove': {
       const quedan = Number(despues.left ?? 0)
       const resto =
@@ -166,7 +176,8 @@ export function describirAuditoria(entrada: AuditEntry, contexto: Contexto): str
     case 'participant.rename':
       return `Corrigió el nombre ${nombreCompleto(antes)} a ${nombreCompleto(despues)}`
 
-    case 'inscription.cancel': {
+    case 'inscription.cancel':
+    case 'inscription.cancel_self': {
       const gente = Array.isArray(entrada.before) ? entrada.before : []
       const nombres = gente
         .map((persona) => {
@@ -175,9 +186,16 @@ export function describirAuditoria(entrada: AuditEntry, contexto: Contexto): str
           return nombre ? `${nombre} (${plazaDe(datos.seat, contexto)})` : ''
         })
         .filter(Boolean)
-      return nombres.length
-        ? `Anuló la inscripción de ${nombres.join(', ')}`
-        : 'Anuló una inscripción'
+      const propia = entrada.action === 'inscription.cancel_self'
+      const prefijo = propia ? 'Anuló su inscripción' : 'Anuló la inscripción'
+      return nombres.length ? `${prefijo} de ${nombres.join(', ')}` : prefijo
+    }
+
+    case 'edition.change_deadline': {
+      const deadline = cadena(despues.deadline)
+      return deadline
+        ? `Fijó el plazo de cambios y anulaciones hasta el ${horaDeValencia(deadline)} (hora de Valencia)`
+        : 'Quitó el plazo de cambios y anulaciones'
     }
 
     case 'inscription.create':
@@ -222,6 +240,7 @@ function valorDe(clave: string, valor: unknown, contexto: Contexto): string {
   }
   if (typeof valor === 'boolean') return valor ? 'Sí' : 'No'
   const texto = String(valor)
+  if (clave === 'deadline') return horaDeValencia(texto)
   if (clave === 'seat') return plazaDe(texto, contexto)
   if (clave === 'inscription') return codigoDe(texto, contexto)
   return texto

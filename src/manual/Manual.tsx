@@ -179,13 +179,17 @@ export function Manual({ onClose }: { onClose: () => void }) {
               hay que mover, una baja.
             </li>
             <li>
-              La comisión la revisa y la marca <strong>resuelta o rechazada</strong>; tú ves el
-              estado en «Tus solicitudes», en esta misma pestaña.
+              Dentro del plazo que marca la comisión, puedes <strong>cambiar una persona a otra
+              plaza libre</strong> de la misma ofrenda, <strong>quitar a alguien</strong> de tu
+              inscripción o <strong>anularla entera</strong>. Todo queda en la auditoría.
             </li>
             <li>
-              Puedes <strong>quitar a una persona de tu propia inscripción</strong>: su plaza
-              queda libre. Nunca puedes tocar plazas de otra cuenta; solo la comisión puede
-              hacerlo.
+              Cuando se acaba el plazo, esas acciones propias se cierran y solo la comisión puede
+              cambiarlas. La comisión revisa las solicitudes y las marca <strong>resuelta o
+              rechazada</strong>; tú ves el estado en «Tus solicitudes», en esta misma pestaña.
+            </li>
+            <li>
+              Nunca puedes tocar plazas de otra cuenta; solo la comisión puede hacerlo.
             </li>
           </ul>
         </section>

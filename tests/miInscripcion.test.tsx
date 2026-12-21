@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MiInscripcion } from '../src/mi/MiInscripcion'
 import { AuthContext, type AuthState } from '../src/auth/AuthContext'
 import type { Backend } from '../src/lib/backend'
+import type { Plan, PlanSeat } from '../src/lib/types'
 
 const inscripcion = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -115,5 +116,125 @@ describe('Bolsa de plazas liberadas', () => {
 
     expect(await screen.findByText('LLI-2027-0001')).toBeTruthy()
     expect(screen.queryByText('Plazas liberadas')).toBeNull()
+  })
+})
+
+describe('Autoservicio con plazo', () => {
+  const abierta = {
+    ...inscripcion,
+    venueSlug: 'valencia',
+    changeDeadline: '2099-01-01T00:00:00.000Z',
+  }
+  const cerrada = {
+    ...inscripcion,
+    venueSlug: 'valencia',
+    changeDeadline: '2020-01-01T00:00:00.000Z',
+  }
+
+  const butaca = (
+    seatId: string,
+    position: number,
+    extra: Partial<PlanSeat> = {},
+  ): PlanSeat => ({
+    seatId,
+    position,
+    rowId: 'r1',
+    rowLabel: 'Fila 1',
+    zoneId: 'z1',
+    zoneName: 'Familias',
+    zoneSlug: 'familias',
+    colorBg: '#eef7f1',
+    colorFg: '#1f6f4a',
+    blocked: false,
+    blockReason: null,
+    participantId: null,
+    name: null,
+    holdUserId: null,
+    holdExpires: null,
+    reservedFor: null,
+    ...extra,
+  })
+
+  const planCambio: Plan = {
+    edition: {
+      id: 'e1',
+      year: 2027,
+      title: 'Ofrenda de Flores 2027',
+      status: 'open',
+      maxPerUser: 6,
+      sameZoneRule: false,
+    },
+    isAdmin: false,
+    zones: [
+      {
+        id: 'z1',
+        name: 'Familias',
+        slug: 'familias',
+        colorBg: '#eef7f1',
+        colorFg: '#1f6f4a',
+        sortOrder: 1,
+        rows: [
+          {
+            id: 'r1',
+            label: 'Fila 1',
+            sortOrder: 1,
+            gapAfter: 0,
+            seats: [
+              butaca('actual', 1, { participantId: 'p1', name: 'Ana Carga' }),
+              butaca('libre', 2),
+              butaca('ocupada', 3, { participantId: 'otro', name: 'Otra Persona' }),
+              butaca('bloqueada', 4, { blocked: true, blockReason: 'Reservada' }),
+            ],
+          },
+        ],
+      },
+    ],
+  }
+
+  it('cambia de plaza solo a una libre y avisa del plazo', async () => {
+    const changeMySeat = vi.fn(async () => {})
+    const loadPlan = vi.fn(async () => planCambio)
+    pintar(estado({ myInscriptions: async () => [abierta], changeMySeat, loadPlan }))
+
+    expect(await screen.findByText(/Puedes cambiar de plaza o anular tu inscripción hasta el/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar plaza' }))
+
+    const dialogo = await screen.findByRole('dialog', { name: 'Cambiar plaza de Ana Carga' })
+    const select = within(dialogo).getByLabelText('Nueva plaza')
+    expect(within(select).getByRole('option', { name: 'Fila 1 · plaza 2' })).toBeTruthy()
+    expect(within(select).queryByRole('option', { name: /plaza 3/ })).toBeNull()
+    expect(within(select).queryByRole('option', { name: /plaza 4/ })).toBeNull()
+
+    fireEvent.change(select, { target: { value: 'libre' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cambio' }))
+
+    await waitFor(() => expect(changeMySeat).toHaveBeenCalledWith('p1', 'libre'))
+    expect(await screen.findByText(/Plaza cambiada/)).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('cierra el cambio, la baja y la anulación cuando termina el plazo', async () => {
+    pintar(estado({ myInscriptions: async () => [cerrada] }))
+
+    expect(await screen.findByText(/El plazo para cambiar plazas o anular la inscripción terminó/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Cambiar plaza' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Quitar' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Anular inscripción' })).toBeNull()
+  })
+
+  it('anula la inscripción completa y deja el aviso', async () => {
+    let mias = [abierta]
+    const cancelMyInscription = vi.fn(async () => {
+      mias = []
+    })
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    pintar(estado({ myInscriptions: async () => mias, cancelMyInscription }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Anular inscripción' }))
+
+    await waitFor(() => expect(cancelMyInscription).toHaveBeenCalledWith(abierta.id))
+    expect(await screen.findByText('Todavía no tienes inscripción')).toBeTruthy()
+    expect(screen.getByText(/Has anulado la inscripción LLI-2027-0001/)).toBeTruthy()
+    confirmar.mockRestore()
   })
 })

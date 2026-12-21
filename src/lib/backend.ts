@@ -91,6 +91,15 @@ export function describeError(error: unknown): string {
   if (message.includes('self_delete')) {
     return 'No puedes eliminar tu propia cuenta: pídeselo a otra administradora.'
   }
+  if (message.includes('self_service_closed')) {
+    return 'El plazo para cambiar plazas o anular la inscripción ya ha terminado. Si necesitas algo excepcional, habla con la comisión.'
+  }
+  if (message.includes('inscription_not_found')) return 'Esa inscripción ya no está activa.'
+  if (message.includes('seat_held')) {
+    return 'Esa plaza está retenida por otra persona. Elige otra.'
+  }
+  if (message.includes('bad_deadline')) return 'La fecha límite no es válida.'
+  if (message.includes('edition_not_found')) return 'La edición ya no existe.'
   if (message.includes('request_closed')) return 'Esa solicitud ya estaba resuelta. Recarga la bandeja.'
   if (message.includes('request_not_found')) return 'Esa solicitud ya no existe.'
   if (message.includes('user_not_found')) return 'Esa cuenta ya no existe.'
@@ -159,6 +168,10 @@ export type Backend = {
   myRequests: () => Promise<MyChangeRequest[]>
   /** Libera una plaza de la propia inscripción; nunca la de otra cuenta. */
   removeMyParticipant: (participantId: string) => Promise<void>
+  /** Cambia a una persona de la propia inscripción a otra plaza libre. */
+  changeMySeat: (participantId: string, seatId: string) => Promise<void>
+  /** Anula la propia inscripción y libera todas sus plazas. */
+  cancelMyInscription: (inscriptionId: string) => Promise<void>
 
   adminAddRow: (zoneId: string, label: string, seats: number) => Promise<void>
   adminSetRowSeats: (rowId: string, seats: number) => Promise<void>
@@ -168,6 +181,8 @@ export type Backend = {
   adminReserveRow: (rowId: string, label: string | null) => Promise<void>
   adminCancelInscription: (id: string) => Promise<void>
   adminSetEditionStatus: (status: 'draft' | 'open' | 'closed') => Promise<void>
+  /** Fija o quita el plazo para que cada cuenta cambie o anule su inscripción. */
+  adminSetChangeDeadline: (deadline: string | null) => Promise<void>
   /** Cierra la edición en curso y crea la del año pedido con el mismo plano. */
   adminPrepareNextEdition: (year: number) => Promise<void>
   adminListInscriptions: () => Promise<AdminInscription[]>

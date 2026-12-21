@@ -2062,6 +2062,156 @@ describe('resumen de plazas y auditoría por ofrenda', () => {
   })
 })
 
+describe('autoservicio de cambios y anulación con plazo', () => {
+  const E = '55555555-5555-4555-8555-555555555555'
+  let miInscripcion = ''
+  let persona = ''
+  let plazaVieja = ''
+  let plazaNueva = ''
+
+  const libresValencia = async (limite: number) =>
+    (
+      await db.query<{ id: string }>(
+        `select s.id from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+           join public.venue v on v.id = z.venue_id
+          where z.slug = 'carros' and v.slug = 'valencia' and not s.blocked
+            and s.reserved_for is null
+            and not exists (select 1 from public.participant p where p.seat_id = s.id)
+          order by r.sort_order, s.position
+          limit $1`,
+        [limite],
+      )
+    ).rows.map((row) => row.id)
+
+  it('prepara una inscripción de Eva para probar el autoservicio', async () => {
+    await db.exec(`
+      insert into auth.users (id, email, raw_user_meta_data)
+      values ('${E}', 'eva@falla.test', '{"full_name":"Eva"}'::jsonb)
+      on conflict (id) do nothing;
+    `)
+    await as(E)
+    const libres = await libresValencia(2)
+    expect(libres).toHaveLength(2)
+    ;[plazaVieja, plazaNueva] = libres
+    await hold([plazaVieja])
+    const res = await confirm([plazaVieja], crypto.randomUUID(), people([plazaVieja], 'Eva'))
+    miInscripcion = res.rows[0].inscription_id
+    persona = (
+      await db.query<{ id: string }>(
+        'select id from public.participant where inscription_id = $1',
+        [miInscripcion],
+      )
+    ).rows[0].id
+  })
+
+  it('cambia a una persona a otra plaza libre y lo anota en la auditoría', async () => {
+    await as(E)
+    await db.query('select public.change_my_seat($1::uuid, $2::uuid)', [persona, plazaNueva])
+
+    const vieja = await db.query('select 1 from public.participant where seat_id = $1', [plazaVieja])
+    expect(vieja.rows).toHaveLength(0)
+    const nueva = await db.query('select 1 from public.participant where seat_id = $1', [plazaNueva])
+    expect(nueva.rows).toHaveLength(1)
+
+    const audit = await db.query<{ before: { seat: string }; after: { seat: string } }>(
+      `select before_json as before, after_json as after from public.audit_log
+        where action = 'participant.move_self' order by id desc limit 1`,
+    )
+    expect(audit.rows[0].before.seat).toBe(plazaVieja)
+    expect(audit.rows[0].after.seat).toBe(plazaNueva)
+  })
+
+  it('no deja tocar la inscripción de otra cuenta ni cambiar a otra ofrenda', async () => {
+    await as(B)
+    await expectCode(
+      () => db.query('select public.change_my_seat($1::uuid, $2::uuid)', [persona, plazaVieja]),
+      'participant_not_found',
+    )
+    await expectCode(
+      () => db.query('select public.cancel_my_inscription($1::uuid)', [miInscripcion]),
+      'inscription_not_found',
+    )
+
+    await as(E)
+    const otraOfrenda = (
+      await db.query<{ id: string }>(
+        `select s.id from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+           join public.venue v on v.id = z.venue_id
+          where z.slug = 'carros' and v.slug = 'burjassot' and not s.blocked
+            and s.reserved_for is null
+            and not exists (select 1 from public.participant p where p.seat_id = s.id)
+          order by r.sort_order, s.position limit 1`,
+      )
+    ).rows[0].id
+    await expectCode(
+      () => db.query('select public.change_my_seat($1::uuid, $2::uuid)', [persona, otraOfrenda]),
+      'cross_venue',
+    )
+  })
+
+  it('respeta el plazo para cambiar, liberar y anular', async () => {
+    await as(E)
+    await expectCode(
+      () => db.query('select public.admin_set_change_deadline($1::uuid, now() - interval \'1 minute\')', [edition]),
+      'LL403',
+    )
+    await as(A)
+    await db.query('select public.admin_set_change_deadline($1::uuid, $2::timestamptz)', [
+      edition,
+      null,
+    ])
+    await db.query('select public.admin_set_change_deadline($1::uuid, now() - interval \'1 minute\')', [
+      edition,
+    ])
+
+    await as(E)
+    await expectCode(
+      () => db.query('select public.change_my_seat($1::uuid, $2::uuid)', [persona, plazaVieja]),
+      'self_service_closed',
+    )
+    await expectCode(
+      () => db.query('select public.cancel_my_inscription($1::uuid)', [miInscripcion]),
+      'self_service_closed',
+    )
+    await expectCode(
+      () => db.query('select public.remove_my_participant($1::uuid)', [persona]),
+      'self_service_closed',
+    )
+
+    await as(A)
+    await db.query('select public.admin_set_change_deadline($1::uuid, now() + interval \'1 day\')', [
+      edition,
+    ])
+    const auditPlazo = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.audit_log where action = 'edition.change_deadline'",
+    )
+    expect(auditPlazo.rows[0].n).toBeGreaterThanOrEqual(3)
+
+    await as(E)
+    await db.query('select public.cancel_my_inscription($1::uuid)', [miInscripcion])
+    const estado = await db.query<{ status: string }>(
+      'select status from public.inscription where id = $1',
+      [miInscripcion],
+    )
+    expect(estado.rows[0].status).toBe('cancelled')
+    const quedan = await db.query<{ n: number }>(
+      'select count(*)::int as n from public.participant where inscription_id = $1',
+      [miInscripcion],
+    )
+    expect(quedan.rows[0].n).toBe(0)
+    const auditAnular = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.audit_log where action = 'inscription.cancel_self'",
+    )
+    expect(auditAnular.rows[0].n).toBe(1)
+
+    await db.query('update public.edition set change_deadline = null where id = $1', [edition])
+  })
+})
+
 describe('las migraciones', () => {
   it('no falta ninguna: los números van del 0001 al último, sin saltos', () => {
     const numeros = migraciones().map((file) => Number(file.match(/(\d{4})_[^\\/]*$/)?.[1]))

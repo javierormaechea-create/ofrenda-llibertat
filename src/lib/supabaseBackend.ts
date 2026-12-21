@@ -260,6 +260,7 @@ export const supabaseBackend: Backend = {
         // La comisión apunta sin tope: el límite de la edición es solo para falleros.
         maxPerUser: isAdmin ? 750 : (editionRow.max_per_user as number),
         sameZoneRule: Boolean(editionRow.same_zone_rule),
+        changeDeadline: (editionRow.change_deadline as string | null) ?? null,
       },
       zones,
       isAdmin,
@@ -355,7 +356,7 @@ export const supabaseBackend: Backend = {
     const { data, error } = await db()
       .from('inscription')
       .select(
-        'id, code, created_at, venue:venue_id(name), zone:zone_id(name), participant(id, first_name, last_name1, last_name2, is_holder, is_fallero, seat:seat_id(position, seat_row:row_id(label, zone:zone_id(name))))',
+        'id, code, created_at, venue:venue_id(name, slug), zone:zone_id(name), edition:edition_id(change_deadline), participant(id, first_name, last_name1, last_name2, is_holder, is_fallero, seat:seat_id(position, seat_row:row_id(label, zone:zone_id(name))))',
       )
       .eq('user_id', userId)
       .eq('status', 'confirmed')
@@ -365,8 +366,9 @@ export const supabaseBackend: Backend = {
       id: string
       code: string
       created_at: string
-      venue: { name: string } | null
+      venue: { name: string; slug: string } | null
       zone: { name: string } | null
+      edition: { change_deadline: string | null } | null
       participant: Array<{
         id: string
         first_name: string
@@ -385,6 +387,8 @@ export const supabaseBackend: Backend = {
       createdAt: row.created_at,
       zoneName: row.zone?.name ?? '',
       venueName: row.venue?.name ?? '',
+      venueSlug: row.venue?.slug ?? '',
+      changeDeadline: row.edition?.change_deadline ?? null,
       people: (row.participant ?? []).map((p) => ({
         id: p.id,
         name: [p.first_name, p.last_name1, p.last_name2].filter(Boolean).join(' '),
@@ -419,6 +423,21 @@ export const supabaseBackend: Backend = {
   async removeMyParticipant(participantId) {
     const { error } = await db().rpc('remove_my_participant', {
       p_participant: participantId,
+    })
+    if (error) fail(error)
+  },
+
+  async changeMySeat(participantId, seatId) {
+    const { error } = await db().rpc('change_my_seat', {
+      p_participant: participantId,
+      p_seat: seatId,
+    })
+    if (error) fail(error)
+  },
+
+  async cancelMyInscription(inscriptionId) {
+    const { error } = await db().rpc('cancel_my_inscription', {
+      p_inscription: inscriptionId,
     })
     if (error) fail(error)
   },
@@ -480,6 +499,15 @@ export const supabaseBackend: Backend = {
     const { error } = await db().rpc('admin_set_edition_status', {
       p_edition: plan.edition.id,
       p_status: status,
+    })
+    if (error) fail(error)
+  },
+
+  async adminSetChangeDeadline(deadline) {
+    const plan = await this.loadPlan()
+    const { error } = await db().rpc('admin_set_change_deadline', {
+      p_edition: plan.edition.id,
+      p_deadline: deadline,
     })
     if (error) fail(error)
   },

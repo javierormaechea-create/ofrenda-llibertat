@@ -39,6 +39,8 @@ type DemoState = {
   roles: Record<string, 'fallero' | 'admin'>
   sequence: number
   editionYear: number
+  /** Plazo para cambios y anulación desde «Mi inscripción»; null = sin plazo. */
+  changeDeadline: string | null
   /** Filas apartadas para las familias de honor: plaza → para quién. */
   reserved: Record<string, string>
   /** Rastro de lo que se hace en la demo, como el de la base real. */
@@ -298,6 +300,7 @@ const emptyState = (): DemoState => {
     // La inscripción sembrada es la 1: las nuevas siguen por la 2.
     sequence: 1,
     editionYear: 2027,
+    changeDeadline: null,
     reserved: {},
     pasadas: [
       {
@@ -464,12 +467,18 @@ function buildPlan(state: DemoState, venueSlug?: string): Plan {
       status: 'open',
       maxPerUser: 6,
       sameZoneRule: false,
+      changeDeadline: state.changeDeadline ?? null,
     },
     zones,
     isAdmin,
     venue: venues.find((item) => item.slug === venue.slug),
     venues,
   }
+}
+
+function selfServiceOpen(state: DemoState) {
+  if (!state.changeDeadline) return true
+  return Date.now() <= Date.parse(state.changeDeadline)
 }
 
 function esAdmin(state: DemoState) {
@@ -1002,6 +1011,8 @@ export const demoBackend: Backend = {
         createdAt: found.createdAt,
         zoneName: found.zoneName,
         venueName: found.venueName,
+        venueSlug: found.venueSlug ?? 'valencia',
+        changeDeadline: state.changeDeadline ?? null,
         people: found.people.map((p) => ({
           id: p.id,
           name: p.name,
@@ -1042,6 +1053,9 @@ export const demoBackend: Backend = {
     if (!inscription || !person) {
       throw new BackendError('LL422', describeError({ message: 'participant_not_found' }))
     }
+    if (!selfServiceOpen(state)) {
+      throw new BackendError('LL422', describeError({ message: 'self_service_closed' }))
+    }
     delete state.taken[person.seatId]
     inscription.people = inscription.people.filter((p) => p.id !== participantId)
     if (inscription.people.length === 0) inscription.status = 'cancelled'
@@ -1053,6 +1067,91 @@ export const demoBackend: Backend = {
       { seat: person.seatId, inscription: inscription.id },
       { left: inscription.people.length },
     )
+    notify(state)
+  },
+
+  async changeMySeat(participantId, seat) {
+    const state = read()
+    const me = currentUser(state)
+    const inscription = state.inscriptions.find(
+      (i) =>
+        i.userEmail === me?.email &&
+        i.status === 'confirmed' &&
+        i.people.some((p) => p.id === participantId),
+    )
+    const person = inscription?.people.find((p) => p.id === participantId)
+    if (!inscription || !person) {
+      throw new BackendError('LL422', describeError({ message: 'participant_not_found' }))
+    }
+    if (!selfServiceOpen(state)) {
+      throw new BackendError('LL422', describeError({ message: 'self_service_closed' }))
+    }
+    if (person.seatId === seat) return
+    const oldSeat = person.seatId
+    const to = parseSeat(seat)
+    const from = parseSeat(oldSeat)
+    if (from.venue !== to.venue) {
+      throw new BackendError('LL422', describeError({ message: 'cross_venue' }))
+    }
+    const plan = buildPlan(state, to.venue)
+    const target = plan.zones
+      .flatMap((zone) => zone.rows.flatMap((row) => row.seats))
+      .find((candidate) => candidate.seatId === seat)
+    if (!target) throw new BackendError('LL422', describeError({ message: 'seat_not_found' }))
+    if (state.taken[seat]) {
+      throw new BackendError('LL409', describeError({ message: 'seat_taken' }))
+    }
+    if (target.blocked) {
+      throw new BackendError('LL422', describeError({ message: 'seat_blocked' }))
+    }
+    if (target.reservedFor) {
+      throw new BackendError('LL422', describeError({ message: 'seat_reserved' }))
+    }
+    if (!esAdmin(state) && isAdminOnlyRow(state, to.venue, to.slug, to.row)) {
+      throw new BackendError('LL422', describeError({ message: 'admin_only_row' }))
+    }
+    delete state.taken[person.seatId]
+    state.taken[seat] = {
+      name: person.name,
+      email: inscription.userEmail,
+      participantId,
+      isFallero: person.isFallero !== false,
+    }
+    person.seatId = seat
+    person.seatLabel = seatLabel(seat)
+    logAudit(
+      state,
+      'participant.move_self',
+      'participant',
+      participantId,
+      { name: person.name, seat: oldSeat, inscription: inscription.id },
+      { seat, inscription: inscription.id },
+    )
+    notify(state)
+  },
+
+  async cancelMyInscription(inscriptionId) {
+    const state = read()
+    const me = currentUser(state)
+    const target = state.inscriptions.find(
+      (i) =>
+        i.id === inscriptionId &&
+        i.userEmail === (me?.email ?? '') &&
+        i.status === 'confirmed',
+    )
+    if (!target) {
+      throw new BackendError('LL422', describeError({ message: 'inscription_not_found' }))
+    }
+    if (!selfServiceOpen(state)) {
+      throw new BackendError('LL422', describeError({ message: 'self_service_closed' }))
+    }
+    const gente = target.people.map((person) => ({ name: person.name, seat: person.seatId }))
+    for (const person of target.people) delete state.taken[person.seatId]
+    target.status = 'cancelled'
+    target.people = []
+    logAudit(state, 'inscription.cancel_self', 'inscription', target.id, gente, {
+      status: 'cancelled',
+    })
     notify(state)
   },
 
@@ -1190,6 +1289,22 @@ export const demoBackend: Backend = {
     }
   },
 
+  async adminSetChangeDeadline(deadline) {
+    const state = read()
+    if (!esAdmin(state)) throw new BackendError('LL403', 'forbidden')
+    if (deadline !== null && Number.isNaN(Date.parse(deadline))) {
+      throw new BackendError('LL422', describeError({ message: 'bad_deadline' }))
+    }
+    const antes = state.changeDeadline ?? null
+    state.changeDeadline = deadline
+    logAudit(state, 'edition.change_deadline', 'edition', `edicion-${state.editionYear}`, {
+      deadline: antes,
+    }, {
+      deadline,
+    })
+    notify(state)
+  },
+
   async adminPrepareNextEdition(year) {
     const state = read()
     if (!Number.isInteger(year) || year <= state.editionYear) {
@@ -1201,6 +1316,7 @@ export const demoBackend: Backend = {
     state.pasadas.push({ year: anterior, inscriptions: state.inscriptions, requests: state.requests })
     // Edición nueva: el mismo plano y todas las plazas libres.
     state.editionYear = year
+    state.changeDeadline = null
     state.layout = defaultLayout()
     state.taken = {}
     state.blocked = {}

@@ -2,7 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { describeError } from '../lib/backend'
 import { descargarCsv } from '../lib/csv'
-import { horaDeValencia } from '../lib/diaValencia'
+import {
+  fechaLargaDeValencia,
+  horaCortaDeValencia,
+  horaDeValencia,
+  valorLocalDeValencia,
+} from '../lib/diaValencia'
 import { ofrendasDelPlan, slugDeOfrenda } from '../lib/ofrendas'
 import type {
   AdminInscription,
@@ -61,6 +66,9 @@ export function AdminPage({
   const [requestVenueFilter, setRequestVenueFilter] = useState('')
   const [purge, setPurge] = useState<PurgeReport[] | null>(null)
   const [printOpen, setPrintOpen] = useState(false)
+  const [deadlineInput, setDeadlineInput] = useState(() =>
+    plan.edition.changeDeadline ? valorLocalDeValencia(plan.edition.changeDeadline) : '',
+  )
   const [dialog, setDialog] = useState<{
     mode: PersonDialogMode
     person: AdminPerson
@@ -480,6 +488,56 @@ export function AdminPage({
                 </div>
               </div>
             ))}
+          </div>
+
+          <div className="mt-6 rounded-xl border border-stone-200 bg-stone-50 p-4">
+            <h4 className="font-semibold text-stone-900">Plazo para cambios y anulaciones</h4>
+            <p className="mt-1 text-sm text-stone-600">
+              Hasta esta fecha y hora (hora de Valencia), cada cuenta puede cambiar plazas o
+              anular su inscripción desde «Mi inscripción». Sin plazo, sigue abierto mientras la
+              edición esté abierta.
+            </p>
+            <p className="mt-2 text-sm text-stone-700">
+              {plan.edition.changeDeadline
+                ? `Ahora mismo termina el ${fechaLargaDeValencia(plan.edition.changeDeadline)} a las ${horaCortaDeValencia(plan.edition.changeDeadline)}.`
+                : 'Ahora mismo no hay plazo límite.'}
+            </p>
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <label className="text-sm text-stone-700">
+                Fecha y hora
+                <input
+                  type="datetime-local"
+                  value={deadlineInput}
+                  onChange={(e) => setDeadlineInput(e.target.value)}
+                  className="mt-1 block rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={busy || !deadlineInput}
+                onClick={() =>
+                  void run(() =>
+                    backend.adminSetChangeDeadline(new Date(deadlineInput).toISOString()),
+                  )
+                }
+                className="rounded-lg bg-[#8a1c2b] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                Guardar plazo
+              </button>
+              {plan.edition.changeDeadline && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setDeadlineInput('')
+                    void run(() => backend.adminSetChangeDeadline(null))
+                  }}
+                  className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 disabled:opacity-60"
+                >
+                  Quitar plazo
+                </button>
+              )}
+            </div>
           </div>
         </section>
       )}
