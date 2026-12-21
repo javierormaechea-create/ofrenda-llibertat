@@ -4,10 +4,11 @@
 // Uso: CARGA_PRODUCCION=1 node --env-file=.env scripts/carga-realtime.mjs
 //
 // Crea 30 cuentas de prueba (el cupo de Auth por IP es 30 cada 5 minutos),
-// cada una confirma 5 plazas a la vez, y abre conexiones Realtime anónimas
-// hasta pasar el límite del proyecto. Mide también la entrega de cambios a
-// oyentes autenticados. Al terminar borra cuentas, inscripciones, integrantes,
-// retenciones y auditoría, y deja la secuencia en 1.
+// cada una confirma una fila completa a la vez (6 plazas; 8 en Familias), y
+// abre conexiones Realtime anónimas hasta pasar el límite del proyecto. Mide
+// también la entrega de cambios a oyentes autenticados. Los nombres son únicos
+// por ofrenda. Al terminar borra cuentas, inscripciones, integrantes,
+// retenciones y auditoría, y deja la secuencia como estaba.
 
 import { readFileSync, existsSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
@@ -52,18 +53,43 @@ const service = await fetch(`https://api.supabase.com/v1/projects/${REF}/api-key
   .then((keys) => keys.find((k) => k.name === 'service_role')?.api_key)
 if (!service) throw new Error('sin clave de servicio para crear y borrar las cuentas')
 
+const inicial = (
+  await sql(`
+    select
+      (select count(*)::int from public.profile) as cuentas,
+      (select count(*)::int from auth.users) as usuarios_auth,
+      (select count(*)::int from public.inscription) as inscripciones,
+      (select count(*)::int from public.participant) as integrantes,
+      (select count(*)::int from public.seat_hold) as retenciones,
+      (select count(*)::int from public.hold_event) as eventos,
+      (select count(*)::int from public.change_request) as solicitudes,
+      (select count(*)::int from public.audit_log) as auditoria,
+      (select count(*)::int from public.seat s
+        where not exists (select 1 from public.participant p where p.seat_id = s.id)) as libres
+  `)
+)[0]
+const secuenciaInicial = (
+  await sql(`select last_value::bigint as v, is_called from public.inscription_seq`)
+)[0]
+
 const filas = await sql(`
-  select e.id::text edition_id, r.id::text row_id, r.label,
+  select e.id::text edition_id, v.name as ofrenda, v.slug as venue,
+         z.name as zona, r.id::text row_id, r.label,
          array_agg(s.id::text order by s.position) seat_ids
     from public.edition e
-    join public.zone z on z.edition_id = e.id
+    join public.venue v on v.edition_id = e.id
+    join public.zone z on z.edition_id = e.id and z.venue_id = v.id
     join public.seat_row r on r.zone_id = z.id
     join public.seat s on s.row_id = r.id
    where e.status = 'open' and not s.blocked
+     and not public.admin_only_seat(s.id)
      and not exists (select 1 from public.participant p where p.seat_id = s.id)
-   group by e.id, z.id, z.sort_order, r.id, r.label, r.sort_order
-  having count(*) = 5
-   order by z.sort_order, r.sort_order`)
+     and not exists (select 1 from public.seat_hold h
+                      where h.seat_id = s.id and h.expires_at > now())
+   group by e.id, v.id, v.sort_order, v.name, v.slug,
+            z.id, z.name, z.sort_order, r.id, r.label, r.sort_order, z.seats_per_row
+  having count(*) = z.seats_per_row
+   order by v.sort_order, z.sort_order, r.sort_order`)
 if (filas.length < USUARIOS) throw new Error(`solo ${filas.length} filas libres; hacen falta ${USUARIOS}`)
 const edition = filas[0].edition_id
 
@@ -135,7 +161,8 @@ try {
   // 1. Cuentas de prueba y sesiones reales (cupo de Auth: 30 por IP).
   const emails = []
   for (let i = 0; i < USUARIOS; i += 10) {
-    emails.push(...(await Promise.all(Array.from({ length: 10 }, (_, k) => crearUsuario(i + k)))))
+    const tanda = Array.from({ length: Math.min(10, USUARIOS - i) }, (_, k) => crearUsuario(i + k))
+    emails.push(...(await Promise.all(tanda)))
   }
   const entradas = await Promise.all(emails.map(entrar))
   resumen('entradas', entradas)
@@ -209,8 +236,8 @@ try {
     `oyentes: ${oyentes.length} conectados · ${oyentes.filter((o) => o.channel.state === 'joined').length} unidos al canal`,
   )
 
-  // 4. Confirmaciones simultáneas: 5 plazas por cuenta.
-  const duenos = sesiones.map((s, i) => ({ ...s, fila: filas[i] }))
+  // 4. Confirmaciones simultáneas: una fila completa por cuenta.
+  const duenos = sesiones.map((s, i) => ({ ...s, indice: i, fila: filas[i] }))
   const retenciones = await Promise.all(
     duenos.map((d) =>
       rpc(d.token, 'hold_seats', { p_seat_ids: d.fila.seat_ids, p_edition: edition }),
@@ -227,7 +254,7 @@ try {
           seat_id: seatId,
           first_name: `Persona${n + 1}`,
           last_name1: 'Carga',
-          last_name2: null,
+          last_name2: `${stamp} U${d.indice}`,
           is_holder: n === 0,
         })),
         p_edition: edition,
@@ -239,7 +266,7 @@ try {
   await sleep(6000)
 
   const recibidos = oyentes.map((o) => o.eventos.length)
-  const esperados = conRetencion.length * 5
+  const esperados = conRetencion.reduce((sum, d) => sum + d.fila.seat_ids.length, 0)
   const latenciasEvento = oyentes
     .flatMap((o) => o.eventos.map((t) => t - antes))
     .sort((a, b) => a - b)
@@ -286,20 +313,39 @@ try {
       delete from public.inscription where user_id in (select id from auth.users where email like '${prefijo}%');
       delete from public.seat_hold where user_id in (select id from auth.users where email like '${prefijo}%');
       delete from public.hold_event where user_id in (select id from auth.users where email like '${prefijo}%');
-      delete from public.change_request where user_id in (select id from auth.users where email like '${prefijo}%');
+      delete from public.change_request where user_id in (select id from auth.users where email like '${prefijo}%')
+         or resolved_by in (select id from auth.users where email like '${prefijo}%');
       delete from public.profile where id in (select id from auth.users where email like '${prefijo}%');
       delete from auth.users where email like '${prefijo}%';
-      alter sequence public.inscription_seq restart with 1;
+      select setval('public.inscription_seq', ${Number(secuenciaInicial.v)}, ${secuenciaInicial.is_called ? 'true' : 'false'});
     `)
     const [fin] = await sql(`
-      select (select count(*)::int from public.profile) as cuentas,
-             (select count(*)::int from public.inscription) as inscripciones,
-             (select count(*)::int from public.participant) as integrantes,
-             (select count(*)::int from public.seat_hold) as retenciones,
-             (select count(*)::int from public.seat s
-               where not exists (select 1 from public.participant p where p.seat_id = s.id)) as libres,
-             (select last_value from public.inscription_seq) as secuencia`)
-    console.log(`Limpieza: ${JSON.stringify(fin)}`)
+      select
+        (select count(*)::int from public.profile) as cuentas,
+        (select count(*)::int from auth.users) as usuarios_auth,
+        (select count(*)::int from public.inscription) as inscripciones,
+        (select count(*)::int from public.participant) as integrantes,
+        (select count(*)::int from public.seat_hold) as retenciones,
+        (select count(*)::int from public.hold_event) as eventos,
+        (select count(*)::int from public.change_request) as solicitudes,
+        (select count(*)::int from public.audit_log) as auditoria,
+        (select count(*)::int from public.seat s
+          where not exists (select 1 from public.participant p where p.seat_id = s.id)) as libres,
+        (select count(*)::int from auth.users where email like '${prefijo}%') as restos_auth,
+        (select last_value::bigint from public.inscription_seq) as secuencia,
+        (select is_called from public.inscription_seq) as secuencia_usada`)
+    const diferencias = Object.keys(inicial).filter((clave) => fin[clave] !== inicial[clave])
+    if (
+      diferencias.length > 0 ||
+      fin.restos_auth !== 0 ||
+      Number(fin.secuencia) !== Number(secuenciaInicial.v) ||
+      fin.secuencia_usada !== secuenciaInicial.is_called
+    ) {
+      console.error(`LIMPIEZA INCOMPLETA (${prefijo}): ${JSON.stringify({ inicial, fin, diferencias })}`)
+      process.exitCode = 1
+    } else {
+      console.log(`Limpieza: ${JSON.stringify(fin)} · base igual que al empezar`)
+    }
   } catch (err) {
     console.error(`LIMPIEZA INCOMPLETA (${prefijo}): ${err.message}`)
     process.exitCode = 1

@@ -7,7 +7,7 @@
 //
 // Uso:
 //   CARGA_PRODUCCION=1 node scripts/carga.mjs
-//   CARGA_PRODUCCION=1 CARGA_FILAS=149 CARGA_CORREDORES=9 node scripts/carga.mjs
+//   CARGA_PRODUCCION=1 CARGA_FILAS=131 CARGA_CORREDORES=9 node scripts/carga.mjs
 //
 // Nunca toca la cuenta de administración: solo borra correos «carga.<marca>.*».
 
@@ -36,7 +36,7 @@ if (REF !== 'ldwuxloszrvmqfeotcim') {
   process.exit(1)
 }
 
-const FILAS = Number(process.env.CARGA_FILAS ?? 149)
+const FILAS = Number(process.env.CARGA_FILAS ?? 131)
 const CORREDORES = Number(process.env.CARGA_CORREDORES ?? 9)
 const stamp = Date.now()
 const prefijo = `carga.${stamp}.`
@@ -60,18 +60,44 @@ const service = await fetch(
   .then((keys) => keys.find((k) => k.name === 'service_role')?.api_key)
 if (!service) throw new Error('No se pudo obtener la clave de servicio')
 
+const inicial = (
+  await sql(`
+    select
+      (select count(*)::int from public.profile) as cuentas,
+      (select count(*)::int from auth.users) as usuarios_auth,
+      (select count(*)::int from public.inscription) as inscripciones,
+      (select count(*)::int from public.participant) as integrantes,
+      (select count(*)::int from public.seat_hold) as retenciones,
+      (select count(*)::int from public.hold_event) as eventos,
+      (select count(*)::int from public.change_request) as solicitudes,
+      (select count(*)::int from public.audit_log) as auditoria,
+      (select count(*)::int from public.seat s
+        where not exists (select 1 from public.participant p where p.seat_id = s.id)) as libres
+  `)
+)[0]
+const secuenciaInicial = (
+  await sql(`select last_value::bigint as v, is_called from public.inscription_seq`)
+)[0]
+
 const filas = await sql(`
-  select e.id::text as edition_id, z.slug, z.name as zona, r.label as fila,
+  select e.id::text as edition_id, v.name as ofrenda, v.slug as venue,
+         z.slug, z.name as zona, r.label as fila,
          r.id::text as row_id, array_agg(s.id::text order by s.position) as seat_ids
     from public.edition e
-    join public.zone z on z.edition_id = e.id
+    join public.venue v on v.edition_id = e.id
+    join public.zone z on z.edition_id = e.id and z.venue_id = v.id
     join public.seat_row r on r.zone_id = z.id
     join public.seat s on s.row_id = r.id
    where e.status = 'open' and not s.blocked
+     and not public.admin_only_seat(s.id)
      and not exists (select 1 from public.participant p where p.seat_id = s.id)
-   group by e.id, z.id, z.slug, z.name, z.sort_order, r.id, r.label, r.sort_order
-  having count(*) = 5
-   order by z.sort_order, r.sort_order`)
+     and not exists (select 1 from public.seat_hold h
+                      where h.seat_id = s.id and h.expires_at > now())
+   group by e.id, v.id, v.sort_order, v.name, v.slug,
+            z.id, z.slug, z.name, z.sort_order,
+            r.id, r.label, r.sort_order, z.seats_per_row
+  having count(*) = z.seats_per_row
+   order by v.sort_order, z.sort_order, r.sort_order`)
 
 if (filas.length < FILAS + 1) {
   throw new Error(`Solo hay ${filas.length} filas completas libres; hacen falta ${FILAS + 1}`)
@@ -79,18 +105,21 @@ if (filas.length < FILAS + 1) {
 const edition = filas[0].edition_id
 const carrera = filas.at(-1)
 const propias = filas.slice(0, FILAS)
+const plazasPropias = propias.reduce((sum, fila) => sum + fila.seat_ids.length, 0)
 
-console.log(`Carga ${stamp}: ${FILAS} filas (${FILAS * 5} plazas) + ${CORREDORES} por la misma butaca`)
-console.log(`Carrera: ${carrera.zona} · ${carrera.fila} · butaca ${carrera.seat_ids[2]}`)
+console.log(`Carga ${stamp}: ${FILAS} filas (${plazasPropias} plazas) + ${CORREDORES} por la misma butaca`)
+console.log(`Carrera: ${carrera.ofrenda} · ${carrera.zona} · ${carrera.fila} · butaca ${carrera.seat_ids[2]}`)
 
 const usuarios = [
   ...propias.map((fila, i) => ({
     kind: 'fila',
+    indice: i,
     email: `${prefijo}f${i}@example.com`,
     fila,
   })),
   ...Array.from({ length: CORREDORES }, (_, i) => ({
     kind: 'carrera',
+    indice: i,
     email: `${prefijo}c${i}@example.com`,
   })),
 ]
@@ -210,7 +239,7 @@ try {
             seat_id: asientoCarrera,
             first_name: 'Carrera',
             last_name1: 'Controlada',
-            last_name2: null,
+            last_name2: `${stamp}`,
             is_holder: true,
           },
         ],
@@ -227,7 +256,7 @@ try {
   const retenciones = await Promise.all(
     duenos.map((u) => rpc(u.token, 'hold_seats', { p_seat_ids: u.fila.seat_ids, p_edition: edition })),
   )
-  resumen('llenado · retener 5 plazas', retenciones)
+  resumen('llenado · retener la fila completa', retenciones)
 
   const conRetencion = duenos.filter((_, i) => retenciones[i].status === 200)
   const confirmaciones = await Promise.all(
@@ -238,7 +267,7 @@ try {
           seat_id: seatId,
           first_name: `Persona${n + 1}`,
           last_name1: 'Carga',
-          last_name2: null,
+          last_name2: `${stamp} F${u.indice}`,
           is_holder: n === 0,
         })),
         p_edition: edition,
@@ -248,6 +277,10 @@ try {
   )
   resumen('llenado · confirmar', confirmaciones)
   const filasOk = confirmaciones.filter((r) => r.status === 200).length
+  const plazasOk = confirmaciones.reduce(
+    (sum, r, i) => sum + (r.status === 200 ? conRetencion[i].fila.seat_ids.length : 0),
+    0,
+  )
 
   // 5. Lo que ha quedado de verdad en la base.
   const [estado] = await sql(`
@@ -265,7 +298,7 @@ try {
   salida = [
     `Sesiones: ${conSesion.length}/${usuarios.length}`,
     `Carrera: ${ganadores.length} ganaron la retención, ${ganadoresOk} confirmaron (se esperaba 1)`,
-    `Llenado: ${filasOk}/${duenos.length} filas confirmadas (${filasOk * 5} plazas)`,
+    `Llenado: ${filasOk}/${duenos.length} filas confirmadas (${plazasOk} plazas)`,
     `Base: ${JSON.stringify(estado)}`,
   ].join('\n')
   console.log('\n' + salida)
@@ -284,7 +317,7 @@ try {
       delete from public.hold_event where user_id in (select id from auth.users where email like '${prefijo}%');
       delete from public.profile where id in (select id from auth.users where email like '${prefijo}%');
       delete from auth.users where email like '${prefijo}%';
-      alter sequence public.inscription_seq restart with 1;
+      select setval('public.inscription_seq', ${Number(secuenciaInicial.v)}, ${secuenciaInicial.is_called ? 'true' : 'false'});
     `)
     const [fin] = await sql(`
       select
@@ -293,10 +326,27 @@ try {
         (select count(*)::int from public.inscription) as inscripciones,
         (select count(*)::int from public.participant) as integrantes,
         (select count(*)::int from public.seat_hold) as retenciones,
+        (select count(*)::int from public.hold_event) as eventos,
+        (select count(*)::int from public.change_request) as solicitudes,
+        (select count(*)::int from public.audit_log) as auditoria,
         (select count(*)::int from public.seat s
-          where not exists (select 1 from public.participant p where p.seat_id = s.id)) as libres
+          where not exists (select 1 from public.participant p where p.seat_id = s.id)) as libres,
+        (select count(*)::int from auth.users where email like '${prefijo}%') as restos_auth,
+        (select last_value::bigint from public.inscription_seq) as secuencia,
+        (select is_called from public.inscription_seq) as secuencia_usada
     `)
-    console.log(`Limpieza: ${JSON.stringify(fin)}`)
+    const diferencias = Object.keys(inicial).filter((clave) => fin[clave] !== inicial[clave])
+    if (
+      diferencias.length > 0 ||
+      fin.restos_auth !== 0 ||
+      Number(fin.secuencia) !== Number(secuenciaInicial.v) ||
+      fin.secuencia_usada !== secuenciaInicial.is_called
+    ) {
+      console.error(`LIMPIEZA INCOMPLETA (${prefijo}): ${JSON.stringify({ inicial, fin, diferencias })}`)
+      process.exitCode = 1
+    } else {
+      console.log(`Limpieza: ${JSON.stringify(fin)} · base igual que al empezar`)
+    }
   } catch (err) {
     console.error(`LIMPIEZA INCOMPLETA (${prefijo}): ${err.message}`)
     process.exitCode = 1
