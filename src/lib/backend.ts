@@ -48,6 +48,9 @@ export function describeError(error: unknown): string {
   if (message.includes('admin_only_row')) {
     return 'Las dos últimas filas de Mujeres y Hombres solo las abre la comisión.'
   }
+  if (message.includes('not_admin_only_seat')) {
+    return 'Solo se pueden abrir plazas de las dos últimas filas de Mujeres y Hombres.'
+  }
   if (message.includes('duplicate_name')) {
     return 'Ese nombre ya está apuntado en esta ofrenda. Cada persona solo puede tener una plaza.'
   }
@@ -177,6 +180,8 @@ export type Backend = {
   adminSetRowSeats: (rowId: string, seats: number) => Promise<void>
   adminDeleteRow: (rowId: string) => Promise<void>
   adminBlockSeat: (seatId: string, blocked: boolean, reason: string) => Promise<void>
+  /** Abre o cierra una plaza de las filas de la comisión para que la use un fallero. */
+  adminReleaseSeat: (seatId: string, released: boolean) => Promise<void>
   /** Aparta una fila entera para una familia de honor; null la libera. */
   adminReserveRow: (rowId: string, label: string | null) => Promise<void>
   adminCancelInscription: (id: string) => Promise<void>

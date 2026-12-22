@@ -218,4 +218,60 @@ describe('Plano responsivo', () => {
       'Infantil, Fila 1, plaza 2, solo comisión',
     )
   })
+
+  it('el gris de comisión no cambia los demás estados de una plaza', () => {
+    conAnchoDeTarjeta(900)
+    const base = seat('infantil', 'Infantil', 'fila-1', 1)
+    const conEstados: Plan = {
+      ...plan,
+      isAdmin: true,
+      zones: [
+        {
+          ...plan.zones[0],
+          rows: [
+            {
+              ...plan.zones[0].rows[0],
+              seats: [
+                { ...base, seatId: 'sel', adminOnly: true },
+                { ...base, seatId: 'taken', adminOnly: true, participantId: 'p-1', name: 'Ana' },
+                { ...base, seatId: 'reserved', adminOnly: true, reservedFor: 'Familia' },
+                { ...base, seatId: 'blocked', adminOnly: true, blocked: true },
+                { ...base, seatId: 'held', adminOnly: true, holdUserId: 'u-9' },
+                { ...base, seatId: 'free', adminOnly: true },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const { container } = render(
+      <SeatMap
+        plan={conEstados}
+        userId="u-1"
+        selected={['sel']}
+        onSeatClick={() => {}}
+      />,
+    )
+    const caras = [...container.querySelectorAll('g.seat rect[data-face="true"]')]
+    const etiquetas = [...container.querySelectorAll('g.seat')].map((g) =>
+      g.getAttribute('aria-label'),
+    )
+    // Solo la libre de comisión cambia a gris; el resto conserva su color y su texto.
+    expect(caras.map((c) => c.getAttribute('fill'))).toEqual([
+      '#2f6fed',
+      '#c9453d',
+      '#b45309',
+      '#9aa3ad',
+      'url(#held)',
+      '#9aa3ad',
+    ])
+    expect(etiquetas).toEqual([
+      'Infantil, Fila 1, plaza 1, seleccionada',
+      'Infantil, Fila 1, plaza 1, ocupada por Ana',
+      'Infantil, Fila 1, plaza 1, apartada para Familia',
+      'Infantil, Fila 1, plaza 1, bloqueada',
+      'Infantil, Fila 1, plaza 1, retenida por otra persona',
+      'Infantil, Fila 1, plaza 1, solo comisión',
+    ])
+  })
 })

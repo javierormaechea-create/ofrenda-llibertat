@@ -1957,6 +1957,73 @@ describe('reglas de las dos ofrendas', () => {
       'admin_only_row',
     )
   })
+
+  it('solo la comisión puede abrir una plaza de sus filas para un fallero', async () => {
+    const ultima = (
+      await db.query<{ id: string }>(
+        `select s.id from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+           join public.venue v on v.id = z.venue_id
+          where z.slug = 'mujeres' and v.slug = 'valencia' and r.sort_order = 10
+            and s.position = 1`,
+      )
+    ).rows[0].id
+    const normal = (
+      await db.query<{ id: string }>(
+        `select s.id from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+           join public.venue v on v.id = z.venue_id
+          where z.slug = 'mujeres' and v.slug = 'valencia' and r.sort_order = 1
+            and s.position = 1`,
+      )
+    ).rows[0].id
+
+    await as(H)
+    await expectCode(
+      () => db.query('select public.admin_release_seat($1::uuid, true)', [ultima]),
+      'forbidden',
+    )
+    await expectCode(() => hold([ultima]), 'admin_only_row')
+
+    await as(A)
+    await db.query('select public.release_my_holds()')
+    await db.query('select public.admin_release_seat($1::uuid, true)', [ultima])
+    const abierta = await db.query<{ solo_admin: boolean; fila_comision: boolean }>(
+      `select public.admin_only_seat($1::uuid) as solo_admin,
+              public.commission_row_seat($1::uuid) as fila_comision`,
+      [ultima],
+    )
+    expect(abierta.rows[0]).toEqual({ solo_admin: false, fila_comision: true })
+    const vista = await db.query<{ admin_only: boolean; admin_released: boolean }>(
+      'select admin_only, admin_released from public.seat_map where seat_id = $1',
+      [ultima],
+    )
+    expect(vista.rows[0]).toEqual({ admin_only: true, admin_released: true })
+    await expectCode(
+      () => db.query('select public.admin_release_seat($1::uuid, true)', [normal]),
+      'not_admin_only_seat',
+    )
+
+    await as(H)
+    const ok = await hold([ultima])
+    expect(ok.rows).toHaveLength(1)
+    await db.query('select public.release_my_holds()')
+
+    await as(A)
+    await db.query('select public.admin_release_seat($1::uuid, false)', [ultima])
+    await as(H)
+    await expectCode(() => hold([ultima]), 'admin_only_row')
+
+    await as(A)
+    const rastro = await db.query<{ n: number }>(
+      `select count(*)::int as n from public.audit_log
+        where action = 'seat.admin_release' and entity_id = $1`,
+      [ultima],
+    )
+    expect(rastro.rows[0].n).toBe(2)
+  })
 })
 
 describe('resumen de plazas y auditoría por ofrenda', () => {

@@ -43,6 +43,8 @@ type DemoState = {
   changeDeadline: string | null
   /** Filas apartadas para las familias de honor: plaza → para quién. */
   reserved: Record<string, string>
+  /** Plazas de las filas de la comisión que la comisión abrió para todos. */
+  released: Record<string, boolean>
   /** Rastro de lo que se hace en la demo, como el de la base real. */
   audit: AuditEntry[]
   auditSequence: number
@@ -302,6 +304,7 @@ const emptyState = (): DemoState => {
     editionYear: 2027,
     changeDeadline: null,
     reserved: {},
+    released: {},
     pasadas: [
       {
         year: PASADA.year,
@@ -430,7 +433,9 @@ function buildPlan(state: DemoState, venueSlug?: string): Plan {
         seats: Array.from({ length: seatCount }, (_, i) => {
           const id = seatId(venue.slug, zone.slug, rowIndex + 1, i + 1)
           const taken = state.taken[id]
-          const adminOnly = isAdminOnlyRow(state, venue.slug, zone.slug, rowIndex + 1)
+          const commissionRow = isAdminOnlyRow(state, venue.slug, zone.slug, rowIndex + 1)
+          const released = commissionRow && Boolean(state.released?.[id])
+          const adminOnly = commissionRow && !released
           const blocked = Boolean(state.blocked[id]) || (!isAdmin && adminOnly)
           const seat: PlanSeat = {
             seatId: id,
@@ -443,6 +448,8 @@ function buildPlan(state: DemoState, venueSlug?: string): Plan {
             colorBg: zone.bg,
             colorFg: zone.fg,
             adminOnly,
+            adminReleased: released,
+            commissionRow,
             blocked,
             blockReason:
               state.blocked[id] ??
@@ -823,7 +830,11 @@ export const demoBackend: Backend = {
       if (!seat) throw new BackendError('LL422', 'Esa plaza no existe.')
       if (seat.participantId) throw new BackendError('LL409', describeError({ message: 'seat_taken' }))
       const parsed = parseSeat(id)
-      if (!admin && isAdminOnlyRow(state, venue, parsed.slug, parsed.row)) {
+      if (
+        !admin &&
+        isAdminOnlyRow(state, venue, parsed.slug, parsed.row) &&
+        !state.released?.[id]
+      ) {
         throw new BackendError('LL422', describeError({ message: 'admin_only_row' }))
       }
       if (seat.blocked) throw new BackendError('LL422', describeError({ message: 'seat_blocked' }))
@@ -863,7 +874,11 @@ export const demoBackend: Backend = {
       if (!seat) throw new BackendError('LL422', describeError({ message: 'seat_not_found' }))
       if (state.taken[id]) throw new BackendError('LL409', describeError({ message: 'seat_taken' }))
       const parsed = parseSeat(id)
-      if (!admin && isAdminOnlyRow(state, venue, parsed.slug, parsed.row)) {
+      if (
+        !admin &&
+        isAdminOnlyRow(state, venue, parsed.slug, parsed.row) &&
+        !state.released?.[id]
+      ) {
         throw new BackendError('LL422', describeError({ message: 'admin_only_row' }))
       }
       if (seat.blocked) throw new BackendError('LL422', describeError({ message: 'seat_blocked' }))
@@ -1108,7 +1123,11 @@ export const demoBackend: Backend = {
     if (target.reservedFor) {
       throw new BackendError('LL422', describeError({ message: 'seat_reserved' }))
     }
-    if (!esAdmin(state) && isAdminOnlyRow(state, to.venue, to.slug, to.row)) {
+    if (
+      !esAdmin(state) &&
+      isAdminOnlyRow(state, to.venue, to.slug, to.row) &&
+      !state.released?.[seat]
+    ) {
       throw new BackendError('LL422', describeError({ message: 'admin_only_row' }))
     }
     delete state.taken[person.seatId]
@@ -1266,6 +1285,21 @@ export const demoBackend: Backend = {
     notify(state)
   },
 
+  async adminReleaseSeat(seat, released) {
+    const state = read()
+    if (!esAdmin(state)) throw new BackendError('LL403', 'forbidden')
+    const parsed = parseSeat(seat)
+    if (!isAdminOnlyRow(state, parsed.venue, parsed.slug, parsed.row)) {
+      throw new BackendError('LL422', describeError({ message: 'not_admin_only_seat' }))
+    }
+    const antes = Boolean(state.released?.[seat])
+    state.released = { ...(state.released ?? {}) }
+    if (released) state.released[seat] = true
+    else delete state.released[seat]
+    logAudit(state, 'seat.admin_release', 'seat', seat, { admin_released: antes }, { admin_released: released })
+    notify(state)
+  },
+
   async adminCancelInscription(id) {
     const state = read()
     const target = state.inscriptions.find((i) => i.id === id)
@@ -1321,6 +1355,7 @@ export const demoBackend: Backend = {
     state.layout = defaultLayout()
     state.taken = {}
     state.blocked = {}
+    state.released = {}
     state.inscriptions = []
     state.requests = []
     state.sequence = 0

@@ -36,8 +36,12 @@ export type PlanSeat = {
   reservedFor: string | null
   /** Solo cuando la plaza está ocupada: false = no fallero/a (lleva asterisco). */
   isFallero?: boolean | null
-  /** Fila reservada a la comisión: se ve en gris, pero la comisión sí puede elegirla. */
+  /** Fila reservada a la comisión y aún no abierta: se ve en gris y el fallero no la elige. */
   adminOnly?: boolean
+  /** Plaza de las filas de la comisión que la comisión abrió para todos. */
+  adminReleased?: boolean
+  /** Plaza de las dos últimas filas (abierta o no), para la acción de la comisión. */
+  commissionRow?: boolean
 }
 
 export type PlanRow = {

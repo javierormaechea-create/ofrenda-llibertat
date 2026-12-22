@@ -62,6 +62,7 @@ export function AdminPage({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [blockMode, setBlockMode] = useState(false)
+  const [releaseMode, setReleaseMode] = useState(false)
   const [zoneForRow, setZoneForRow] = useState(plan.zones[0]?.id ?? '')
   const [query, setQuery] = useState('')
   const [venueFilter, setVenueFilter] = useState('')
@@ -138,6 +139,11 @@ export function AdminPage({
   }
 
   function onSeatClick(seat: PlanSeat) {
+    if (releaseMode) {
+      if (!seat.commissionRow) return
+      void run(() => backend.adminReleaseSeat(seat.seatId, !seat.adminReleased))
+      return
+    }
     if (!blockMode) return
     const reason = seat.blocked
       ? ''
@@ -448,10 +454,25 @@ export function AdminPage({
                 <input
                   type="checkbox"
                   checked={blockMode}
-                  onChange={(e) => setBlockMode(e.target.checked)}
+                  onChange={(e) => {
+                    setBlockMode(e.target.checked)
+                    if (e.target.checked) setReleaseMode(false)
+                  }}
                   className="h-4 w-4"
                 />
                 Modo bloquear plazas
+              </label>
+              <label className="flex items-center gap-2 text-stone-700">
+                <input
+                  type="checkbox"
+                  checked={releaseMode}
+                  onChange={(e) => {
+                    setReleaseMode(e.target.checked)
+                    if (e.target.checked) setBlockMode(false)
+                  }}
+                  className="h-4 w-4"
+                />
+                Modo abrir plazas de comisión
               </label>
               <select
                 value={zoneForRow}
@@ -484,7 +505,8 @@ export function AdminPage({
           </div>
           <p className="mb-3 text-xs text-stone-500">
             Filas de 6 plazas (Familias: 8). Se pueden añadir o quitar filas por bloque. Las dos
-            últimas filas de Mujeres y Hombres solo las abre la comisión.
+            últimas filas de Mujeres y Hombres solo las abre la comisión. Con «Modo abrir plazas de
+            comisión», toca una plaza de esas filas para abrirla o cerrarla a los falleros.
           </p>
 
           <SeatMap plan={plan} userId={null} selected={[]} onSeatClick={onSeatClick} />

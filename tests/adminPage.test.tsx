@@ -462,6 +462,38 @@ it('abre Inscripciones filtrada al pulsar una ofrenda o un bloque del Resumen', 
   expect(screen.queryByText('LLI-2027-0002')).toBeNull()
 })
 
+it('abre o cierra plazas de comisión solo en las filas de la comisión', async () => {
+  const adminReleaseSeat = vi.fn(async (_seatId: string, _released: boolean) => {})
+  const conComision: Plan = {
+    ...plan,
+    zones: [
+      {
+        ...plan.zones[0],
+        rows: [
+          {
+            ...plan.zones[0].rows[0],
+            seats: [
+              { ...plaza('plaza-infantil-1-1', 1), commissionRow: true },
+              plaza('plaza-infantil-1-2', 2),
+            ],
+          },
+        ],
+      },
+    ],
+  }
+  pintar(conComision, solicitudes, inscripcionesMock, { adminReleaseSeat })
+  fireEvent.click(screen.getByLabelText('Modo abrir plazas de comisión'))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, libre' }))
+  await waitFor(() =>
+    expect(adminReleaseSeat).toHaveBeenCalledWith('plaza-infantil-1-1', true),
+  )
+
+  // Una plaza normal no se puede abrir por esta vía.
+  fireEvent.click(screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 2, libre' }))
+  expect(adminReleaseSeat).toHaveBeenCalledTimes(1)
+})
+
 it('filtra por estado, sin correo y con solicitud pendiente, y enlaza los avisos del Resumen', async () => {
   const conAvisos: AdminInscription[] = [
     { ...inscripcionesMock[0], assisted: true },

@@ -44,13 +44,17 @@ export function seatState(
 const nombreVisible = (seat: PlanSeat) =>
   seat.name ? `${seat.name}${seat.isFallero === false ? ' *' : ''}` : null
 
+/** Plaza libre de las filas de la comisión: se pinta gris, pero se puede elegir. */
+const esSoloComision = (seat: PlanSeat, state: SeatState) =>
+  state === 'free' && Boolean(seat.adminOnly)
+
 function ariaLabel(seat: PlanSeat, state: SeatState) {
   const base = `${seat.zoneName}, ${seat.rowLabel}, plaza ${seat.position}`
   if (state === 'taken' && seat.name) return `${base}, ocupada por ${nombreVisible(seat)}`
   if (state === 'selected') return `${base}, seleccionada`
   if (state === 'mine') return `${base}, retenida por ti`
   if (state === 'blocked') return `${base}, bloqueada`
-  if (state === 'free' && seat.adminOnly) return `${base}, solo comisión`
+  if (esSoloComision(seat, state)) return `${base}, solo comisión`
   if (state === 'reserved') {
     return `${base}, apartada para ${seat.reservedFor ?? 'una familia de honor'}`
   }
@@ -244,7 +248,7 @@ export function SeatMap({
                       const state = seatState(seat, selected, userId)
                       // Las filas de la comisión se pintan en gris también para la
                       // comisión, aunque ella sí puede elegirlas (se ponen en azul).
-                      const soloComision = state === 'free' && Boolean(seat.adminOnly)
+                      const soloComision = esSoloComision(seat, state)
                       const x = PAD + LABEL_W + (seat.position - 1) * (layout.seatW + GAP)
                       // Solo las plazas ocupadas tienen un nombre que enseñar.
                       const nombre = state === 'taken' ? nombreVisible(seat) : null

@@ -58,6 +58,7 @@ type SeatRow = {
   seats_per_row: number
   admin_only_last_rows: number
   admin_only: boolean
+  admin_released: boolean
   venue_id: string
   venue_name: string
   venue_slug: string
@@ -214,6 +215,10 @@ export const supabaseBackend: Backend = {
         byRow.set(raw.row_id, row)
         zone.rows.push(row)
       }
+      // Si la comisión abre una plaza de sus filas, deja de estar reservada.
+      const commissionRow = raw.admin_only
+      const adminReleased = commissionRow && raw.admin_released
+      const adminOnly = commissionRow && !adminReleased
       const seat: PlanSeat = {
         seatId: raw.seat_id,
         position: raw.position,
@@ -224,13 +229,15 @@ export const supabaseBackend: Backend = {
         zoneSlug: raw.zone_slug,
         colorBg: raw.color_bg,
         colorFg: '#1c1917',
-        // Las filas reservadas a la comisión se ven en gris; el fallero no las
+        // Las plazas reservadas a la comisión se ven en gris; el fallero no las
         // elige y la comisión sí (por eso para ella no cuentan como bloqueadas).
-        adminOnly: raw.admin_only,
-        blocked: raw.blocked || (!isAdmin && raw.admin_only),
+        adminOnly,
+        adminReleased,
+        commissionRow,
+        blocked: raw.blocked || (!isAdmin && adminOnly),
         blockReason:
           raw.block_reason ??
-          (!isAdmin && raw.admin_only ? 'Solo la comisión puede apuntar en estas filas' : null),
+          (!isAdmin && adminOnly ? 'Solo la comisión puede apuntar en estas filas' : null),
         participantId: raw.participant_id,
         name: fullName(raw.first_name, raw.last_name1, raw.last_name2),
         holdUserId: raw.hold_user_id,
@@ -487,6 +494,14 @@ export const supabaseBackend: Backend = {
       p_seat: seatId,
       p_blocked: blocked,
       p_reason: reason,
+    })
+    if (error) fail(error)
+  },
+
+  async adminReleaseSeat(seatId, released) {
+    const { error } = await db().rpc('admin_release_seat', {
+      p_seat: seatId,
+      p_released: released,
     })
     if (error) fail(error)
   },
