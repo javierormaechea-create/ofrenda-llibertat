@@ -7,7 +7,7 @@ import {
   horaDeValencia,
 } from '../lib/diaValencia'
 import type { MyChangeRequest, MyInscription, Plan } from '../lib/types'
-import { zonasDePersonas } from '../lib/zonas'
+import { zonaDePersona, zonasDePersonas } from '../lib/zonas'
 import { freeSeat } from '../plano/SeatMap'
 import { BolsaLiberadas } from './BolsaLiberadas'
 
@@ -238,10 +238,13 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
     }
   }
 
-  // Cuando la edición exige un solo bloque, solo se puede cambiar dentro del
-  // bloque actual: se ocultan los demás para no ofrecer algo que el servidor
-  // rechazaría con cross_zone.
-  const zonaActualCambio = changing?.currentSeat.split(' · ')[0]?.trim() ?? ''
+  const unSoloBloque = changePlan?.edition.sameZoneRule ?? false
+  const zonaActualCambio = unSoloBloque
+    ? zonaDePersona(
+        { seatLabel: changing?.currentSeat ?? '' },
+        changing?.inscription.zoneName ?? '',
+      )
+    : ''
   const zonasCambio =
     changePlan?.zones
       .map((zone) => ({
@@ -254,7 +257,7 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
         ),
       }))
       .filter((zone) => zone.seats.length > 0)
-      .filter((zone) => !changePlan?.edition.sameZoneRule || zone.name === zonaActualCambio) ?? []
+      .filter((zone) => !unSoloBloque || zone.name === zonaActualCambio) ?? []
   const hayLibres = zonasCambio.length > 0
 
   return (
@@ -497,7 +500,7 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
               </p>
             )}
 
-            {changePlan?.edition.sameZoneRule && (
+            {unSoloBloque && (
               <p className="mt-3 rounded-lg bg-stone-50 px-3 py-2 text-xs leading-relaxed text-stone-600">
                 Esta edición exige un solo bloque: solo puedes cambiar a una plaza libre de tu
                 bloque actual.
@@ -508,7 +511,7 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
               <>
                 {!hayLibres ? (
                   <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                    {changePlan?.edition.sameZoneRule
+                    {unSoloBloque
                       ? 'No hay plazas libres en tu bloque. Prueba más tarde o habla con la comisión.'
                       : 'No hay plazas libres en esta ofrenda. Prueba más tarde o habla con la comisión.'}
                   </p>
