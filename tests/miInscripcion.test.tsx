@@ -226,6 +226,65 @@ describe('Autoservicio con plazo', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('con un solo bloque permitido solo muestra plazas de ese bloque', async () => {
+    const planUnBloque: Plan = {
+      edition: { ...planCambio.edition, sameZoneRule: true },
+      isAdmin: false,
+      zones: [
+        {
+          id: 'z1',
+          name: 'Familias',
+          slug: 'familias',
+          colorBg: '#eef7f1',
+          colorFg: '#1f6f4a',
+          sortOrder: 1,
+          rows: [
+            {
+              id: 'r1',
+              label: 'Fila 1',
+              sortOrder: 1,
+              gapAfter: 0,
+              seats: [
+                butaca('actual', 1, { participantId: 'p1', name: 'Ana Carga' }),
+                butaca('libre-fam', 2),
+              ],
+            },
+          ],
+        },
+        {
+          id: 'z2',
+          name: 'Carros',
+          slug: 'carros',
+          colorBg: '#eef7f1',
+          colorFg: '#1f6f4a',
+          sortOrder: 2,
+          rows: [
+            {
+              id: 'r2',
+              label: 'Fila 2',
+              sortOrder: 1,
+              gapAfter: 0,
+              seats: [butaca('libre-carros', 2)],
+            },
+          ],
+        },
+      ],
+    }
+    const changeMySeat = vi.fn(async () => {})
+    const loadPlan = vi.fn(async () => planUnBloque)
+    pintar(estado({ myInscriptions: async () => [abierta], changeMySeat, loadPlan }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar plaza' }))
+
+    const dialogo = await screen.findByRole('dialog', { name: 'Cambiar plaza de Ana Carga' })
+    expect(
+      within(dialogo).getByText(/Esta edición exige un solo bloque/),
+    ).toBeTruthy()
+    const select = within(dialogo).getByLabelText('Nueva plaza')
+    expect(within(select).getByRole('option', { name: 'Fila 1 · plaza 2' })).toBeTruthy()
+    expect(within(select).queryByRole('option', { name: 'Fila 2 · plaza 2' })).toBeNull()
+  })
+
   it('cierra el cambio, la baja y la anulación cuando termina el plazo', async () => {
     pintar(estado({ myInscriptions: async () => [cerrada] }))
 

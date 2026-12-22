@@ -36,6 +36,8 @@ export type PlanSeat = {
   reservedFor: string | null
   /** Solo cuando la plaza está ocupada: false = no fallero/a (lleva asterisco). */
   isFallero?: boolean | null
+  /** Fila reservada a la comisión: se ve en gris, pero la comisión sí puede elegirla. */
+  adminOnly?: boolean
 }
 
 export type PlanRow = {

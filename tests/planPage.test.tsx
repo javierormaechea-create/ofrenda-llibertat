@@ -132,6 +132,81 @@ describe('Plano', () => {
     expect(within(infantil).queryByText(/solo comisión/)).toBeNull()
   })
 
+  it('la comisión ve en gris las plazas de la comisión, pero sí puede elegirlas', () => {
+    const conComision: Plan = {
+      ...plan,
+      isAdmin: true,
+      zones: [
+        {
+          ...plan.zones[0],
+          rows: plan.zones[0].rows.map((row, index) =>
+            index === 0
+              ? {
+                  ...row,
+                  seats: row.seats.map((seat, position) =>
+                    position === 0 ? { ...seat, adminOnly: true } : seat,
+                  ),
+                }
+              : row,
+          ),
+        },
+        plan.zones[1],
+      ],
+    }
+    render(
+      <AuthContext.Provider value={estado()}>
+        <PlanPage plan={conComision} onRefresh={async () => {}} />
+      </AuthContext.Provider>,
+    )
+
+    // El fallero la ve bloqueada y no puede elegirla; la comisión la ve igual,
+    // en gris, pero al tocarla la desbloquea para su inscripción.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, solo comisión' }),
+    )
+    expect(screen.getByRole('button', { name: 'Continuar' })).toHaveProperty('disabled', false)
+  })
+
+  it('el fallero no puede desbloquear una plaza de la comisión', () => {
+    const conComision: Plan = {
+      ...plan,
+      zones: [
+        {
+          ...plan.zones[0],
+          rows: plan.zones[0].rows.map((row, index) =>
+            index === 0
+              ? {
+                  ...row,
+                  seats: row.seats.map((seat, position) =>
+                    position === 0
+                      ? {
+                          ...seat,
+                          adminOnly: true,
+                          blocked: true,
+                          blockReason: 'Solo la comisión puede apuntar en estas filas',
+                        }
+                      : seat,
+                  ),
+                }
+              : row,
+          ),
+        },
+        plan.zones[1],
+      ],
+    }
+    render(
+      <AuthContext.Provider value={estado()}>
+        <PlanPage plan={conComision} onRefresh={async () => {}} />
+      </AuthContext.Provider>,
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Infantil, Fila 1, plaza 1, bloqueada' }),
+    )
+    expect(screen.getByRole('button', { name: 'Continuar' })).toHaveProperty('disabled', true)
+    expect(screen.getByRole('status').textContent).toContain('Solo la comisión puede apuntar')
+  })
+
   it('bloquea el plano cuando ya se están rellenando los datos', async () => {
     pintar()
 

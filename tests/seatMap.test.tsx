@@ -188,4 +188,34 @@ describe('Plano responsivo', () => {
     fireEvent.click(grupos[1])
     expect(container.querySelector('[data-tooltip]')).toBeNull()
   })
+
+  it('pinta en gris las plazas de la comisión aunque estén libres', () => {
+    conAnchoDeTarjeta(900)
+    const conComision: Plan = {
+      ...plan,
+      isAdmin: true,
+      zones: [
+        {
+          ...plan.zones[0],
+          rows: [
+            {
+              ...plan.zones[0].rows[0],
+              seats: plan.zones[0].rows[0].seats.map((s, i) =>
+                i === 1 ? { ...s, adminOnly: true } : s,
+              ),
+            },
+          ],
+        },
+      ],
+    }
+    const { container } = render(
+      <SeatMap plan={conComision} userId={null} selected={[]} onSeatClick={() => {}} />,
+    )
+    const caras = [...container.querySelectorAll('g.seat rect[data-face="true"]')]
+    expect(caras[0].getAttribute('fill')).toBe('#2e9e5b')
+    expect(caras[1].getAttribute('fill')).toBe('#9aa3ad')
+    expect(caras[1].parentElement?.getAttribute('aria-label')).toBe(
+      'Infantil, Fila 1, plaza 2, solo comisión',
+    )
+  })
 })

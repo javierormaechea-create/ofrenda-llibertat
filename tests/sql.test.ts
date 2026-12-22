@@ -1597,6 +1597,7 @@ describe('bolsa de plazas liberadas', () => {
          join public.seat_row r on r.id = s.row_id
          join public.zone z on z.id = r.zone_id
         where z.slug = 'hombres' and not s.blocked
+          and not public.admin_only_seat(s.id)
           and ($1::uuid is null or s.id <> $1::uuid)
           and not exists (select 1 from public.participant p where p.seat_id = s.id)
           and not exists (
@@ -1668,6 +1669,39 @@ describe('bolsa de plazas liberadas', () => {
       [libre],
     )
     expect(otraVez.rows).toHaveLength(1)
+  })
+
+  it('no enseña al fallero las plazas de las filas que solo abre la comisión', async () => {
+    const soloComision = (
+      await db.query<{ id: string }>(
+        `select s.id from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+           join public.venue v on v.id = z.venue_id
+          where z.slug = 'hombres' and v.slug = 'valencia' and r.sort_order = 10
+            and not s.blocked
+            and not exists (select 1 from public.participant p where p.seat_id = s.id)
+            and not exists (
+              select 1 from public.seat_hold h where h.seat_id = s.id and h.expires_at > now()
+            )
+          order by s.position limit 1`,
+      )
+    ).rows[0].id
+    await anotarLiberacion(soloComision, '1 hour')
+
+    await as(C)
+    const fallero = await db.query<{ seat_id: string }>(
+      'select seat_id from public.released_seats() where seat_id = $1',
+      [soloComision],
+    )
+    expect(fallero.rows).toHaveLength(0)
+
+    await as(A)
+    const comision = await db.query<{ seat_id: string }>(
+      'select seat_id from public.released_seats() where seat_id = $1',
+      [soloComision],
+    )
+    expect(comision.rows).toHaveLength(1)
   })
 
   it('no la puede leer quien no tiene sesión', async () => {
@@ -1886,6 +1920,42 @@ describe('reglas de las dos ofrendas', () => {
       [fila8.rows[0].seat],
     )
     expect(despues.rows[0].solo_admin).toBe(true)
+  })
+
+  it('la base rechaza por sí sola retener o asignar esas filas a un fallero', async () => {
+    const ultima = (
+      await db.query<{ id: string }>(
+        `select s.id from public.seat s
+           join public.seat_row r on r.id = s.row_id
+           join public.zone z on z.id = r.zone_id
+           join public.venue v on v.id = z.venue_id
+          where z.slug = 'mujeres' and v.slug = 'valencia' and r.sort_order = 10
+            and s.position = 1`,
+      )
+    ).rows[0].id
+
+    await as(C)
+    await expectCode(
+      () =>
+        db.query(
+          `insert into public.seat_hold (seat_id, user_id, expires_at)
+           values ($1, $2, now() + interval '10 minutes')`,
+          [ultima, C],
+        ),
+      'admin_only_row',
+    )
+
+    const persona = (
+      await db.query<{ id: string }>('select id from public.participant limit 1')
+    ).rows[0].id
+    await expectCode(
+      () =>
+        db.query('update public.participant set seat_id = $1 where id = $2', [
+          ultima,
+          persona,
+        ]),
+      'admin_only_row',
+    )
   })
 })
 

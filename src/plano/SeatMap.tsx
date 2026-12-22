@@ -50,6 +50,7 @@ function ariaLabel(seat: PlanSeat, state: SeatState) {
   if (state === 'selected') return `${base}, seleccionada`
   if (state === 'mine') return `${base}, retenida por ti`
   if (state === 'blocked') return `${base}, bloqueada`
+  if (state === 'free' && seat.adminOnly) return `${base}, solo comisión`
   if (state === 'reserved') {
     return `${base}, apartada para ${seat.reservedFor ?? 'una familia de honor'}`
   }
@@ -241,6 +242,9 @@ export function SeatMap({
                     </text>
                     {row.seats.map((seat) => {
                       const state = seatState(seat, selected, userId)
+                      // Las filas de la comisión se pintan en gris también para la
+                      // comisión, aunque ella sí puede elegirlas (se ponen en azul).
+                      const soloComision = state === 'free' && Boolean(seat.adminOnly)
                       const x = PAD + LABEL_W + (seat.position - 1) * (layout.seatW + GAP)
                       // Solo las plazas ocupadas tienen un nombre que enseñar.
                       const nombre = state === 'taken' ? nombreVisible(seat) : null
@@ -318,7 +322,7 @@ export function SeatMap({
                             width={layout.seatW}
                             height={layout.seatH}
                             rx={6}
-                            fill={FILL[state]}
+                            fill={soloComision ? FILL.blocked : FILL[state]}
                             stroke={state === 'selected' ? '#1e3a8a' : '#00000018'}
                             strokeWidth={state === 'selected' ? 2 : 1}
                           />
@@ -329,7 +333,7 @@ export function SeatMap({
                             dominantBaseline="central"
                             fontSize={Math.min(16, Math.max(10, Math.round(layout.seatH * 0.45)))}
                             fontWeight={600}
-                            fill={state === 'blocked' ? '#2b2b2b' : '#ffffff'}
+                            fill={state === 'blocked' || soloComision ? '#2b2b2b' : '#ffffff'}
                           >
                             {seat.position}
                           </text>

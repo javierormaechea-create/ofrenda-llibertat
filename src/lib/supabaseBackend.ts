@@ -224,7 +224,9 @@ export const supabaseBackend: Backend = {
         zoneSlug: raw.zone_slug,
         colorBg: raw.color_bg,
         colorFg: '#1c1917',
-        // Las filas reservadas a la comisión se ven, pero el fallero no las elige.
+        // Las filas reservadas a la comisión se ven en gris; el fallero no las
+        // elige y la comisión sí (por eso para ella no cuentan como bloqueadas).
+        adminOnly: raw.admin_only,
         blocked: raw.blocked || (!isAdmin && raw.admin_only),
         blockReason:
           raw.block_reason ??

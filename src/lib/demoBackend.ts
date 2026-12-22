@@ -442,6 +442,7 @@ function buildPlan(state: DemoState, venueSlug?: string): Plan {
             zoneSlug: zone.slug,
             colorBg: zone.bg,
             colorFg: zone.fg,
+            adminOnly,
             blocked,
             blockReason:
               state.blocked[id] ??
