@@ -238,6 +238,10 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
     }
   }
 
+  // Cuando la edición exige un solo bloque, solo se puede cambiar dentro del
+  // bloque actual: se ocultan los demás para no ofrecer algo que el servidor
+  // rechazaría con cross_zone.
+  const zonaActualCambio = changing?.currentSeat.split(' · ')[0]?.trim() ?? ''
   const zonasCambio =
     changePlan?.zones
       .map((zone) => ({
@@ -249,7 +253,8 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
             .map((seat) => ({ id: seat.seatId, label: `${row.label} · plaza ${seat.position}` })),
         ),
       }))
-      .filter((zone) => zone.seats.length > 0) ?? []
+      .filter((zone) => zone.seats.length > 0)
+      .filter((zone) => !changePlan?.edition.sameZoneRule || zone.name === zonaActualCambio) ?? []
   const hayLibres = zonasCambio.length > 0
 
   return (
@@ -492,11 +497,20 @@ export function MiInscripcion({ onVerPlano }: { onVerPlano?: () => void } = {}) 
               </p>
             )}
 
+            {changePlan?.edition.sameZoneRule && (
+              <p className="mt-3 rounded-lg bg-stone-50 px-3 py-2 text-xs leading-relaxed text-stone-600">
+                Esta edición exige un solo bloque: solo puedes cambiar a una plaza libre de tu
+                bloque actual.
+              </p>
+            )}
+
             {!changeLoading && changePlan && (
               <>
                 {!hayLibres ? (
                   <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                    No hay plazas libres en esta ofrenda. Prueba más tarde o habla con la comisión.
+                    {changePlan?.edition.sameZoneRule
+                      ? 'No hay plazas libres en tu bloque. Prueba más tarde o habla con la comisión.'
+                      : 'No hay plazas libres en esta ofrenda. Prueba más tarde o habla con la comisión.'}
                   </p>
                 ) : (
                   <label className="mt-4 block text-sm font-medium text-stone-700">
