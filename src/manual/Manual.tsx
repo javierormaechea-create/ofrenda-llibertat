@@ -224,12 +224,14 @@ export function Manual({ onClose }: { onClose: () => void }) {
             <li>El plano se actualiza solo cuando alguien reserva, bloquea una plaza o confirma.</li>
           </ul>
 
-          <h3 className="mt-4 font-semibold text-stone-900">Apuntar a alguien sin correo</h3>
+          <h3 className="mt-4 font-semibold text-stone-900">Apuntar a alguien sin cuenta ni correo</h3>
           <p className="mt-1">
-            En la pestaña <strong>Plano</strong>, marca <strong>«Apuntar sin correo»</strong> antes
-            de elegir las plazas. Esa inscripción no crea cuenta ni pide email: solo los nombres
-            de los integrantes, como cualquier otra. Al confirmar se genera su <strong>resguardo
-            con código</strong>, que se imprime o se guarda y se entrega al titular.
+            Sirve para personas que no van a entrar en la web, por ejemplo familiares mayores o
+            gente que no tiene correo. En la pestaña <strong>Plano</strong>, marca{' '}
+            <strong>«Apuntar sin correo»</strong> antes de elegir las plazas. Esa inscripción no
+            crea cuenta ni pide email: solo los nombres de los integrantes, como cualquier otra.
+            Al confirmar se genera su <strong>resguardo con código</strong>, que se imprime o se
+            guarda y se entrega al titular.
           </p>
           <p className="mt-1">
             En <strong>Inscripciones</strong> aparece como «Sin correo · apuntada por la comisión» y

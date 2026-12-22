@@ -747,8 +747,10 @@ export function AdminPage({
             </div>
           </div>
           <p className="mb-3 text-xs text-stone-500">
-            Para apuntar a alguien sin correo, ve a <strong>Plano</strong> y marca{' '}
-            <strong>«Apuntar sin correo»</strong>: se genera su resguardo sin crear cuenta.
+            ¿La persona no tiene cuenta ni correo? Ve a <strong>Plano</strong>, marca{' '}
+            <strong>«Apuntar sin correo»</strong> y elige sus plazas. Tú rellenas sus datos y al
+            confirmar se genera un resguardo con código para entregárselo. Esa persona no podrá
+            entrar en «Mi inscripción»; los cambios los harás tú desde aquí.
           </p>
 
           <div className="overflow-x-auto">

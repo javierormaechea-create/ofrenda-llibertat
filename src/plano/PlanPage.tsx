@@ -645,8 +645,11 @@ export function PlanPage({
                     className="mt-0.5 h-4 w-4"
                   />
                   <span>
-                    <strong>Apuntar sin correo.</strong> No se crea cuenta: la inscripción
-                    queda a nombre del titular y con su resguardo. No se retienen plazas.
+                    <strong>Apuntar sin correo (solo comisión).</strong> Marca esta casilla si la
+                    persona no tiene cuenta en la web ni correo. Tú escribes sus datos y sus
+                    plazas, y al confirmar se genera un resguardo con código para entregárselo.
+                    Esa persona no podrá entrar en «Mi inscripción»; los cambios los hará la
+                    comisión. No se retienen plazas.
                   </span>
                 </label>
               )}
